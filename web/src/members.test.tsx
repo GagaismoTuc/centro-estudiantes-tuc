@@ -330,3 +330,33 @@ test("R3 (#134) inviting with an empty email asks for the person's email and sen
   expect(message).not.toContain("Escribí tu mail.");
   expect(sentTo(sent, "POST /members/invitations")).toHaveLength(0);
 });
+
+
+test("position error focuses the field in the invalid commit", async () => {
+  mockApi({
+    "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied" })),
+    "GET /members": ok([]),
+    "GET /roster": ok([{ id: "m2", fullName: "Beto Ficticio", documentNumber: "30111223", hasActiveCode: false, hasAccount: false }]),
+    "POST /members/m2/officer": fail(409, "position_taken"),
+  });
+  window.history.replaceState(null, "", "/miembros");
+  render(<App />);
+  await screen.findByRole("option", { name: "Beto Ficticio" });
+  fireEvent.change(screen.getByLabelText("Alumno del padr\u00f3n"), { target: { value: "m2" } });
+  const field = screen.getByLabelText("Cargo");
+  let focused: Element | null = null;
+  let linkedError: string | null = null;
+  const observer = new MutationObserver(() => {
+    if (field.getAttribute("aria-invalid") !== "true") return;
+    focused = document.activeElement;
+    linkedError = document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ?? null;
+    observer.disconnect();
+  });
+  observer.observe(field, { attributes: true, attributeFilter: ["aria-invalid"] });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Asignar cargo" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(focused).toBe(field);
+    expect(linkedError).toContain("Ese cargo ya est\u00e1 ocupado.");
+  } finally { observer.disconnect(); }
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
@@ -37,7 +37,7 @@ export function Members() {
     removeInvoker.current?.focus();
   });
   useEffect(() => { if (status) statusRef.current?.focus(); }, [status]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (fieldError) (fieldError.field === "position" ? positionRef : memberRef).current?.focus();
   }, [fieldError]);
   const failed = useCallback((code: string) => {
