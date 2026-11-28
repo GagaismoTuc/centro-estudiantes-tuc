@@ -112,7 +112,7 @@ function RejectListForm({
   const statusRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusNext.current) return;
     focusNext.current.focus();
     focusNext.current = null;

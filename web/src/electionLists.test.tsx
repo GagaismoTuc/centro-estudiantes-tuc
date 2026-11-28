@@ -450,3 +450,38 @@ test("ListForm focuses list name in the same commit that marks aria-invalid on l
     observer.disconnect();
   }
 });
+
+
+test("RejectListForm focuses the reason in the invalid commit on server error", async () => {
+  const pending = {
+    id: "l1", electionId: "e1", name: "Lista Azul", status: "pending", rejectionReason: null,
+    representativeRosterMemberId: "r-ciro", representativeFullName: "Ciro Inventado", candidates: [],
+    reviewedAt: null, createdAt: "2027-03-01T12:00:00Z", updatedAt: "2027-03-01T12:00:00Z",
+  };
+  mockApi({
+    "GET /auth/me": ok(me({ role: "student", mfa: "satisfied" })),
+    "GET /electoral-commission": ok({ commission: { id: "c1", createdAt: "2026-11-01T12:00:00Z", members: [ana, beto] }, isMember: true, canDesignate: false }),
+    "GET /elections/current": ok(submissionElection),
+    "GET /elections/e1/lists": ok({ rosterMemberId: "r-ana", lists: [pending] }),
+    "POST /elections/e1/lists/l1/reject": fail(422, "reason_required"),
+  });
+  renderAt("/centro-de-estudiantes");
+  fireEvent.click(await screen.findByRole("button", { name: "Rechazar Lista Azul" }));
+  const field = screen.getByLabelText("Motivo del rechazo");
+  fireEvent.change(field, { target: { value: "Motivo" } });
+  let focused: Element | null = null;
+  let linkedError: string | null = null;
+  const observer = new MutationObserver(() => {
+    if (field.getAttribute("aria-invalid") !== "true") return;
+    focused = document.activeElement;
+    linkedError = document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ?? null;
+    observer.disconnect();
+  });
+  observer.observe(field, { attributes: true, attributeFilter: ["aria-invalid"] });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar rechazo" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(focused).toBe(field);
+    expect(linkedError).toBeTruthy();
+  } finally { observer.disconnect(); }
+});
