@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -306,21 +307,26 @@ func (s *server) GetSharedContacts(w http.ResponseWriter, r *http.Request, param
 }
 
 func decodeContactStrict(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large")
+		} else {
+			writeError(w, http.StatusBadRequest, "bad_request")
+		}
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(v)
+	err = dec.Decode(v)
 	if err == nil {
 		err = dec.Decode(&struct{}{})
 		if err == io.EOF {
 			return true
 		}
 	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		writeError(w, http.StatusRequestEntityTooLarge, "body_too_large")
-	} else {
-		writeError(w, http.StatusBadRequest, "bad_request")
-	}
+	writeError(w, http.StatusBadRequest, "bad_request")
 	return false
 }
 
