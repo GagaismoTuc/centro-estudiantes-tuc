@@ -375,6 +375,54 @@ test("R1, R6, and R7 detail downloads and uploads respect roles", async () => {
   expect(sentTo(sent, "POST /finance/entries/e1/receipts")).toHaveLength(1);
 });
 
+test("finance detail still uploads a valid receipt", async () => {
+  const receipt = { id: "r1", contentType: "application/pdf", sizeBytes: 8, uploadedAt: "2026-11-14T12:05:00Z" };
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    ...reads,
+    "GET /finance/entries/e1/receipts": [ok([]), ok([receipt])],
+    "POST /finance/entries/e1/receipts": ok(receipt, 201),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Ver detalle/ }));
+  fireEvent.change(await screen.findByLabelText("Subir comprobante"), {
+    target: { files: [new File(["%PDF-1.4"], "receipt.pdf", { type: "application/pdf" })] },
+  });
+  expect(await screen.findByRole("link", { name: "Descargar comprobante 1" })).toBeTruthy();
+  expect(sentTo(sent, "POST /finance/entries/e1/receipts")).toHaveLength(1);
+});
+
+test("receipt upload error focuses the invalid field in the same commit", async () => {
+  mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    ...reads,
+    "GET /finance/entries/e1/receipts": ok([]),
+    "POST /finance/entries/e1/receipts": fail(415, "unsupported_media_type"),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Ver detalle/ }));
+  const input = await screen.findByLabelText("Subir comprobante");
+  let focused: Element | null = null;
+  let linked = "";
+  const observer = new MutationObserver(() => {
+    if (input.getAttribute("aria-invalid") !== "true") return;
+    focused = document.activeElement;
+    linked = (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    observer.disconnect();
+  });
+  observer.observe(input, { attributes: true, attributeFilter: ["aria-invalid"] });
+  try {
+    fireEvent.change(input, { target: { files: [new File(["GIF89a"], "anim.gif", { type: "image/gif" })] } });
+    await waitFor(() => expect(linked).toContain("El archivo tiene que ser JPG, PNG o PDF."));
+    expect(focused).toBe(input);
+    expect(document.activeElement).toBe(input);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test("R2 and R3 detail upload shows Spanish error and moves focus to invalid input", async () => {
   mockApi({
     "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),

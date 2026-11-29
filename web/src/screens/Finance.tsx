@@ -132,7 +132,7 @@ export function Finance() {
     return () => { cancelled = true; };
   }, [eventBudgetId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusDetailFile.current || busy || !detailReceiptError) return;
     focusDetailFile.current = false;
     detailFileRef.current?.focus();

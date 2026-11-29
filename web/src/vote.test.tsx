@@ -152,6 +152,39 @@ test("S12/S16: the turnout shows X de Y votaron and a student who already voted 
   expect(sentTo(sent, "POST /elections/e1/vote")).toHaveLength(0);
 });
 
+test("vote confirmation still focuses the confirmation heading", async () => {
+  openElection({ "GET /elections/e1/turnout": turnout(3, false) });
+  const heading = await pick("Lista Azul");
+  expect(document.activeElement).toBe(heading);
+});
+
+test("vote error focuses its status in the same commit", async () => {
+  openElection({
+    "GET /elections/e1/turnout": turnout(3, false),
+    "POST /elections/e1/vote": fail(403, "not_in_electorate"),
+  });
+  await pick("Lista Azul");
+  const status = screen.getByRole("region", { name: "Votaci\u00f3n" }).querySelector<HTMLElement>(".form-status[aria-live]")!;
+  let focused: Element | null = null;
+  let shown = "";
+  const observer = new MutationObserver(() => {
+    if (!status.textContent) return;
+    focused = document.activeElement;
+    shown = status.textContent;
+    observer.disconnect();
+  });
+  observer.observe(status, { childList: true, subtree: true });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(shown).toContain("No est\u00e1s en el padr\u00f3n electoral de esta elecci\u00f3n."));
+    expect(focused).toBe(status);
+    expect(document.activeElement).toBe(status);
+    expect(status.getAttribute("aria-live")).toBe("polite");
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test("S16: another error shows its message and keeps the choice so retrying is one tap", async () => {
   const sent = openElection({
     "GET /elections/e1/turnout": turnout(3, false),
