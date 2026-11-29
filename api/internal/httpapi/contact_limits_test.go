@@ -47,9 +47,6 @@ func TestContactFieldCaps(t *testing.T) {
 				t.Fatalf("patch at max: %d %s", patched.Code, patched.Body)
 			}
 			over := strings.Repeat("\u00f1", tc.max+1)
-			if tc.field == "phone" {
-				over = strings.Repeat("1", 31)
-			}
 			body[tc.field] = over
 			raw, _ = json.Marshal(body)
 			wantResponse(t, f.do(http.MethodPost, "/api/contacts", string(raw), ip, officer, nil), 422, fmt.Sprintf(`{"error":%q}`, tc.code))
