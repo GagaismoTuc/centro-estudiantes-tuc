@@ -148,8 +148,7 @@ const downloads = {
 };
 const screens = Object.keys(downloads) as (keyof typeof downloads)[];
 
-/** Holds every /auth/me after the first until released; returns how many were asked for and the release. */
-function holdReloads() {
+function holdMeReloadsAfterFirst() {
   const handler = vi.mocked(fetch).getMockImplementation()!;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -196,6 +195,7 @@ test.each(screens)("R2 a server error on the %s PDF download shows its message a
   const sent = mockApi({ "GET /auth/me": ok(officer), ...download.routes, [download.pdf]: fail(500, "server_error") });
   await download.click();
   await waitFor(() => expect(sentTo(sent, download.pdf)).toHaveLength(1));
+  expect(await screen.findByText("Algo salió mal de nuestro lado. Probá de nuevo en un rato.")).toBeTruthy();
   await settle();
   expect(screen.queryByText("No tenés permiso para hacer esto.")).toBeNull();
   expect(screen.getAllByRole("link", { name: "Calculadora" }).length).toBeGreaterThan(0);
@@ -214,7 +214,7 @@ test.each(screens)("R2 unauthenticated on the %s PDF download keeps its single s
 test.each(screens)("R3 a forbidden %s PDF download and a forbidden call arriving during its reload share one /auth/me", async (name) => {
   const download = downloads[name];
   const sent = mockApi({ "GET /auth/me": [ok(officer), ok(student)], ...download.routes, [download.pdf]: fail(403, "forbidden"), "GET /finance/balance": fail(403, "forbidden") });
-  const { asked, release } = holdReloads();
+  const { asked, release } = holdMeReloadsAfterFirst();
   await download.click();
   await waitFor(() => expect(asked.me).toBe(2));
   expect(await call(apiClient.GET("/finance/balance"))).toEqual({ ok: false, code: "forbidden", body: { error: "forbidden" } });
