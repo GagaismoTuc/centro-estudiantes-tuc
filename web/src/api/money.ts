@@ -1,3 +1,5 @@
+import { reportFailure } from "./call.ts";
+
 export type MoneyResult<T> = { ok: true; data: T } | { ok: false; code: string };
 
 // Money keys whose int64 cents must reach the screen as exact decimal strings.
@@ -44,7 +46,10 @@ export async function moneyRequest<T>(path: string, init?: RequestInit): Promise
   try {
     const response = await fetch(new Request(new URL(`/api${path}`, window.location.origin), init));
     const body = exactMoneyJSON(await response.text()) as (T & { error?: string }) | undefined;
-    return response.ok ? { ok: true, data: body as T } : { ok: false, code: body?.error ?? "server_error" };
+    if (response.ok) return { ok: true, data: body as T };
+    const code = body?.error ?? "server_error";
+    reportFailure(code);
+    return { ok: false, code };
   } catch {
     return { ok: false, code: "network" };
   }
