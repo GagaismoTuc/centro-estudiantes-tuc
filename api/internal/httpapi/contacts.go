@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -121,7 +123,7 @@ func (s *server) PostContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.PostContactJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeContactStrict(w, r, &req) {
 		return
 	}
 	c, err := s.contacts.CreateContact(r.Context(), sess, contacts.CreateContactInput{
@@ -149,7 +151,7 @@ func (s *server) PatchContact(w http.ResponseWriter, r *http.Request, id string)
 		return
 	}
 	var req oapi.PatchContactJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeContactStrict(w, r, &req) {
 		return
 	}
 	c, err := s.contacts.UpdateContact(r.Context(), sess, id, contacts.UpdateContactInput{
@@ -303,6 +305,25 @@ func (s *server) GetSharedContacts(w http.ResponseWriter, r *http.Request, param
 	})
 }
 
+func decodeContactStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		err = dec.Decode(&struct{}{})
+		if err == io.EOF {
+			return true
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "body_too_large")
+	} else {
+		writeError(w, http.StatusBadRequest, "bad_request")
+	}
+	return false
+}
+
 func writeContactsError(w http.ResponseWriter, op string, err error) {
 	switch {
 	case errors.Is(err, contacts.ErrForbidden):
@@ -323,6 +344,16 @@ func writeContactsError(w http.ResponseWriter, op string, err error) {
 		writeError(w, http.StatusConflict, "heading_in_use")
 	case errors.Is(err, contacts.ErrReservedHeading):
 		writeError(w, http.StatusConflict, "reserved_heading")
+	case errors.Is(err, contacts.ErrNameTooLong):
+		writeError(w, http.StatusUnprocessableEntity, "name_too_long")
+	case errors.Is(err, contacts.ErrZoneTooLong):
+		writeError(w, http.StatusUnprocessableEntity, "zone_too_long")
+	case errors.Is(err, contacts.ErrPhoneTooLong):
+		writeError(w, http.StatusUnprocessableEntity, "phone_too_long")
+	case errors.Is(err, contacts.ErrNotesTooLong):
+		writeError(w, http.StatusUnprocessableEntity, "notes_too_long")
+	case errors.Is(err, contacts.ErrInvalidPhone):
+		writeError(w, http.StatusUnprocessableEntity, "invalid_phone")
 	case errors.Is(err, contacts.ErrNameRequired):
 		writeError(w, http.StatusUnprocessableEntity, "name_required")
 	case errors.Is(err, contacts.ErrInvalidHeading):
