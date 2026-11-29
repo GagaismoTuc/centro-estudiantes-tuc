@@ -1001,3 +1001,62 @@ func TestSharedContactsConcurrentWithdrawRemoveRace(t *testing.T) {
 		wantResponse(t, fA.do(http.MethodDelete, "/api/contacts/"+cA.ID+"/share", "", ip, officerA, nil), http.StatusNotFound, `{"error":"not_shared"}`)
 	}
 }
+
+func TestCopySharedContactReusesAccentEquivalentHeading(t *testing.T) {
+	ctx := integration(t)
+	fA := newFixture(t, ctx)
+	fB := newFixture(t, ctx)
+	fC := newFixture(t, ctx)
+	seedHeadingsForTenant(t, ctx, fA.tenant)
+	seedHeadingsForTenant(t, ctx, fB.tenant)
+	headingsC := seedHeadingsForTenant(t, ctx, fC.tenant)
+	_, officerA, _, _ := fA.signInMFA(t, ctx, "officer")
+	_, officerB, _, _ := fB.signInMFA(t, ctx, "officer")
+	_, officerC, _, _ := fC.signInMFA(t, ctx, "officer")
+	const ip = "198.51.100.46"
+
+	rec := fA.do(http.MethodPost, "/api/contacts/headings", `{"name":"fotografia"}`, ip, officerA, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create heading A = %d body=%s", rec.Code, rec.Body)
+	}
+	headingA := decodeJSON[headingDTO](t, rec, http.StatusCreated)
+
+	rec = fB.do(http.MethodPost, "/api/contacts/headings", `{"name":"Fotografía"}`, ip, officerB, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create heading B = %d body=%s", rec.Code, rec.Body)
+	}
+	headingB := decodeJSON[headingDTO](t, rec, http.StatusCreated)
+
+	rec = fA.do(http.MethodPost, "/api/contacts", `{"name":"Estudio Luz","headingId":"`+headingA.ID+`","phone":"381 555-1234"}`, ip, officerA, nil)
+	cA := decodeJSON[contactWithShareDTO](t, rec, http.StatusCreated)
+	rec = fA.do(http.MethodPost, "/api/contacts/"+cA.ID+"/share", "", ip, officerA, nil)
+	sh := decodeJSON[shareResponseDTO](t, rec, http.StatusCreated)
+	t.Cleanup(func() {
+		_, _ = tdb.Super.Exec(context.Background(), `DELETE FROM shared_contacts WHERE id = $1`, sh.ID)
+	})
+	if err := contacts.ApproveShared(ctx, tdb.Super, sh.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	beforeHeadingsB := decodeJSON[[]headingDTO](t, fB.do(http.MethodGet, "/api/contacts/headings", "", ip, officerB, nil), http.StatusOK)
+
+	rec = fB.do(http.MethodPost, "/api/shared-contacts/"+sh.ID+"/copy", "", ip, officerB, nil)
+	copiedB := decodeJSON[contactWithShareDTO](t, rec, http.StatusCreated)
+	if copiedB.HeadingID != headingB.ID || copiedB.HeadingName != "Fotografía" {
+		t.Fatalf("copiedB heading = %q (%s), want Fotografía (%s)", copiedB.HeadingName, copiedB.HeadingID, headingB.ID)
+	}
+
+	afterHeadingsB := decodeJSON[[]headingDTO](t, fB.do(http.MethodGet, "/api/contacts/headings", "", ip, officerB, nil), http.StatusOK)
+	if len(afterHeadingsB) != len(beforeHeadingsB) {
+		t.Fatalf("school B headings count changed from %d to %d", len(beforeHeadingsB), len(afterHeadingsB))
+	}
+
+	if _, err := tdb.Super.Exec(ctx, `DELETE FROM contact_headings WHERE tenant_id = $1 AND id = $2`, fC.tenant, headingsC["otros"]); err != nil {
+		t.Fatal(err)
+	}
+	rec = fC.do(http.MethodPost, "/api/shared-contacts/"+sh.ID+"/copy", "", ip, officerC, nil)
+	copiedC := decodeJSON[contactWithShareDTO](t, rec, http.StatusCreated)
+	if copiedC.HeadingName != "otros" {
+		t.Fatalf("copiedC fallback heading = %q, want otros", copiedC.HeadingName)
+	}
+}
