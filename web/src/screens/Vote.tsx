@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
@@ -80,7 +80,7 @@ export function VotePanel({ election, lists, canVote = true }: { election: Elect
     void loadTurnout();
   }, [loadTurnout]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusTarget) return;
     const refs = { confirm: confirmRef, done: doneRef, status: statusRef, choice: choiceRef, turnout: turnoutRef };
     refs[focusTarget.to].current?.focus();
