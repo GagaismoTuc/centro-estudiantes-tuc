@@ -64,12 +64,17 @@ const (
 	shutdownTimeout = 15 * time.Second
 	drainTimeout    = 10 * time.Second
 	cleanupInterval = 10 * time.Minute
-	publishInterval = 30 * time.Second
 )
+
+var publishInterval = 30 * time.Second
 
 func run(getenv func(string) string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	return runContext(ctx, getenv)
+}
+
+func runContext(ctx context.Context, getenv func(string) string) error {
 	appDSN, migrateDSN := getenv("DATABASE_URL"), getenv("MIGRATE_DATABASE_URL")
 	if appDSN == "" || migrateDSN == "" {
 		return errors.New("DATABASE_URL and MIGRATE_DATABASE_URL must be set")

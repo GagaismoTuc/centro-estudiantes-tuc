@@ -505,11 +505,36 @@ func TestPublishDueCounts5000BallotsUnderLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var timings []elections.ResultTiming
+	elections.SetResultTimingHook(st, func(rt elections.ResultTiming) {
+		timings = append(timings, rt)
+	})
+	t.Cleanup(func() { elections.SetResultTimingHook(st, nil) })
+
 	pubStart := time.Now()
 	err := st.PublishDue(ctx)
-	publishElapsed := time.Since(pubStart)
+	pubEnd := time.Now()
+	publishElapsed := pubEnd.Sub(pubStart)
+	elections.SetResultTimingHook(st, nil)
 	if err != nil {
 		t.Fatalf("PublishDue = %v, want nil", err)
+	}
+	if len(timings) != 1 {
+		t.Fatalf("result timings count = %d, want 1", len(timings))
+	}
+	rt := timings[0]
+	lockToCommit := pubEnd.Sub(rt.LockAcquired)
+	if rt.Moved != 5000 {
+		t.Fatalf("flushed ballots = %d, want 5000", rt.Moved)
+	}
+	if rt.Flush <= 0 || rt.Count <= 0 || rt.Publish <= 0 || rt.UnderLock <= 0 {
+		t.Fatalf("non-positive timing phase: %+v", rt)
+	}
+	if rt.UnderLock < rt.Flush+rt.Electorate+rt.Count+rt.Publish {
+		t.Fatalf("UnderLock %s < sum of phases %s", rt.UnderLock, rt.Flush+rt.Electorate+rt.Count+rt.Publish)
+	}
+	if lockToCommit < rt.UnderLock || publishElapsed < lockToCommit {
+		t.Fatalf("invalid timing nesting: publish=%s lock_to_commit=%s under_lock=%s", publishElapsed, lockToCommit, rt.UnderLock)
 	}
 
 	wantVotes := storedVotes{electorates: 1, members: 5000, voters: 5000, pending: 0, box: 5000}
@@ -524,9 +549,7 @@ func TestPublishDueCounts5000BallotsUnderLock(t *testing.T) {
 	}
 
 	ana := auth.Session{UserID: v.anaUser, TenantID: v.tenant}
-	readStart := time.Now()
 	res, err := st.ViewResult(ctx, ana, v.election)
-	rereadElapsed := time.Since(readStart)
 	if err != nil {
 		t.Fatalf("ViewResult = %v", err)
 	}
@@ -536,5 +559,6 @@ func TestPublishDueCounts5000BallotsUnderLock(t *testing.T) {
 		t.Fatalf("ViewResult = %+v, want 2600/2100/300 out of 5000", res)
 	}
 
-	t.Logf("5000-ballot PublishDue elapsed=%s reread=%s", publishElapsed, rereadElapsed)
+	t.Logf("5000-ballot under-lock: count=%s flush=%s electorate=%s publish=%s under_lock=%s lock_to_commit=%s publish_due=%s",
+		rt.Count, rt.Flush, rt.Electorate, rt.Publish, rt.UnderLock, lockToCommit, publishElapsed)
 }
