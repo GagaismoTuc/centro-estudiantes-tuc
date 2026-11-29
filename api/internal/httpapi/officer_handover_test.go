@@ -18,7 +18,7 @@ func TestOutgoingOfficerCannotRecordEntryAfterElectionCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	var category string
-	if err := tdb.Super.QueryRow(ctx, `SELECT id::text FROM finance_categories WHERE tenant_id=$1 AND direction='income' LIMIT 1`, v.tenant).Scan(&category); err != nil {
+	if err := tdb.Super.QueryRow(ctx, `SELECT id::text FROM finance_categories WHERE tenant_id=$1 AND direction='income' AND NOT reserved LIMIT 1`, v.tenant).Scan(&category); err != nil {
 		t.Fatal(err)
 	}
 	v.clk.t = vEnd
