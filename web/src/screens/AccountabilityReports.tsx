@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { downloadFile } from "../api/download.ts";
 import { errorMessage } from "../api/errors.ts";
 import { moneyRequest } from "../api/money.ts";
 import type { components } from "../api/schema.gen.ts";
@@ -196,22 +197,19 @@ function ReportView({ report }: { report: Report }) {
   async function downloadPdf() {
     setPdfBusy(true); setPdfStatus(null);
     try {
-      const response = await fetch(new Request(new URL(`/api/finance/accountability-reports/${encodeURIComponent(report.id)}.pdf`, window.location.origin)));
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({})) as { error?: string };
-        if (!mounted.current) return;
-        const code = body.error ?? "server_error";
+      const result = await downloadFile(`/finance/accountability-reports/${encodeURIComponent(report.id)}.pdf`);
+      if (!mounted.current) return;
+      if (!result.ok) {
+        const { code } = result;
         if (code === "mfa_required" || code === "unauthenticated") void refresh();
         setPdfStatus({ tone: "error", text: errorMessage(code, "finance") });
         pdfForm.failed(code);
         return;
       }
-      const blob = await response.blob();
-      if (!mounted.current) return;
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = /filename="([^";]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "rendicion-de-cuentas.pdf";
+      link.download = /filename="([^";]+)"/.exec(result.headers.get("Content-Disposition") ?? "")?.[1] ?? "rendicion-de-cuentas.pdf";
       link.click(); URL.revokeObjectURL(url);
     } catch {
       if (!mounted.current) return;
