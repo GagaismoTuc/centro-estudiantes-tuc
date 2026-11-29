@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -74,7 +74,7 @@ export function useFormErrors() {
   // Focus moves after the render that shows the message, so it is read with it.
   const focusNext = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusNext.current) return;
     focusNext.current.focus();
     focusNext.current = null;

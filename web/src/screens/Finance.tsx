@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
@@ -87,7 +87,7 @@ export function Finance() {
   const [confirmOverdraft, setConfirmOverdraft] = useState<string | null>(null);
   const form = useFormErrors();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusEventField.current || busy) return;
     if (focusEventField.current === "heading" && eventHeadingsLoading) return;
     const target = focusEventField.current;

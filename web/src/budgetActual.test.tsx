@@ -347,3 +347,47 @@ test("PRESERVE unlinked movement omits eventBudgetId and headingId and renders w
   expect(await screen.findByText("Rifa escolar")).toBeTruthy();
   expect(screen.queryByText(/^Evento:/)).toBeNull();
 });
+
+
+test("server rejection focuses the event heading in the invalid commit", async () => {
+  mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    "GET /finance/categories": ok(categories),
+    "GET /finance/balance": ok({ balanceCents: 11000000 }),
+    "GET /finance/entries": ok([]),
+    "GET /event-budgets": ok([activeBudget]),
+    "GET /event-budgets/b1": ok(budgetDetail),
+    "POST /finance/entries": fail(422, "heading_not_in_budget"),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nuevo movimiento" }));
+  const event = await screen.findByLabelText("Evento (opcional)");
+  await waitFor(() => expect(within(event).getByRole("option", { name: "Semana del Estudiante 2026" })).toBeTruthy());
+  fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "expense" } });
+  fireEvent.change(screen.getByLabelText("Categor\u00eda"), { target: { value: "c-alq" } });
+  fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-11-14" } });
+  fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "110000" } });
+  fireEvent.change(screen.getByLabelText("Descripci\u00f3n"), { target: { value: "Alquiler de sillas" } });
+  fireEvent.change(event, { target: { value: "b1" } });
+  const field = await screen.findByLabelText("Rubro del evento");
+  await waitFor(() => expect(within(field).getByRole("option", { name: "mesas y sillas" })).toBeTruthy());
+  fireEvent.change(field, { target: { value: "h-chairs" } });
+  expect(document.activeElement).not.toBe(field);
+  let focused: Element | null = null;
+  let linked = "";
+  const observer = new MutationObserver(() => {
+    if (field.getAttribute("aria-invalid") !== "true") return;
+    focused = document.activeElement;
+    linked = document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+    observer.disconnect();
+  });
+  observer.observe(field, { attributes: true, attributeFilter: ["aria-invalid"] });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(focused).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(linked).toContain("no tiene l\u00edneas");
+  } finally { observer.disconnect(); }
+});
