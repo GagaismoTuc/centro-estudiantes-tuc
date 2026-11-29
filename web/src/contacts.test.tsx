@@ -305,11 +305,11 @@ test("contact form exposes limits and labels observaciones", async () => {
   }
 });
 
-test.each([["name_too_long","Nombre"],["zone_too_long","Zona o ciudad"],["phone_too_long","Tel\u00e9fono / WhatsApp"],["notes_too_long","Observaciones"],["invalid_phone","Tel\u00e9fono / WhatsApp"]])("contact form focuses field for %s", async (code,label) => {
+test.each([["name_too_long","Nombre","El nombre puede tener hasta 120 caracteres."],["zone_too_long","Zona o ciudad","La zona puede tener hasta 120 caracteres."],["phone_too_long","Tel\u00e9fono / WhatsApp","El tel\u00e9fono puede tener hasta 30 caracteres."],["notes_too_long","Observaciones","Las observaciones pueden tener hasta 2000 caracteres."],["invalid_phone","Tel\u00e9fono / WhatsApp","Revis\u00e1 el tel\u00e9fono: ingres\u00e1 entre 6 y 15 d\u00edgitos."]])("contact form focuses field for %s", async (code,label,message) => {
   mockApi({"GET /auth/me":ok(me({role:"officer",roles:["student","officer"],mfa:"satisfied"})),"GET /contacts/headings":ok(sampleHeadings),"GET /contacts":ok(sampleContacts),"POST /contacts":fail(422,code)});
   window.history.replaceState(null,"","/contactos"); render(<App />); await screen.findByText("Gazebos Ficticios SRL"); fireEvent.click(screen.getByRole("button",{name:"Nuevo contacto"}));
   const form=screen.getByRole("form",{name:"Nuevo contacto"}); fireEvent.change(within(form).getByLabelText("Nombre"),{target:{value:"Example"}}); fireEvent.submit(form);
-  const input=within(form).getByLabelText(label); await waitFor(()=>{expect(input.getAttribute("aria-invalid")).toBe("true"); expect(input.getAttribute("aria-describedby")).toBeTruthy(); expect(document.activeElement).toBe(input)});
+  const input=within(form).getByLabelText(label); await waitFor(()=>{expect(input.getAttribute("aria-invalid")).toBe("true"); const describedBy=input.getAttribute("aria-describedby"); expect(describedBy).toBeTruthy(); expect(document.getElementById(describedBy!)?.textContent).toBe(message); expect(document.activeElement).toBe(input)});
 });
 
 test("contact form shows a JSON body limit message", async () => {
