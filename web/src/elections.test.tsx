@@ -347,3 +347,34 @@ test("Veedor annulment error moves focus to its message", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Anular definitivamente" }));
   await waitFor(() => expect(document.activeElement?.getAttribute("data-tone")).toBe("error"));
 });
+
+
+test("server validation focuses the election field in the invalid commit", async () => {
+  const draft = { ...election, state: "draft" };
+  mockApi({
+    "GET /auth/me": ok(me({ role: "student", mfa: "satisfied" })),
+    "GET /electoral-commission": status({ isMember: true }),
+    "GET /elections/current": ok(draft),
+    "PUT /elections/e1": fail(422, "invalid_window"),
+  });
+  renderAt("/centro-de-estudiantes");
+  await screen.findByRole("heading", { level: 2, name: "Edit\u00e1 la elecci\u00f3n" });
+  const field = screen.getByLabelText("Inicio de la votaci\u00f3n");
+  expect(document.activeElement).not.toBe(field);
+  let focused: Element | null = null;
+  let linked = "";
+  const observer = new MutationObserver(() => {
+    if (field.getAttribute("aria-invalid") !== "true") return;
+    focused = document.activeElement;
+    linked = document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+    observer.disconnect();
+  });
+  observer.observe(field, { attributes: true, attributeFilter: ["aria-invalid"] });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(focused).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(linked).toContain("Revis\u00e1 las fechas de votaci\u00f3n");
+  } finally { observer.disconnect(); }
+});
