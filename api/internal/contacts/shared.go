@@ -389,7 +389,7 @@ func resolveCopyHeadingID(ctx context.Context, tx pgx.Tx, tenantID, headingName 
 	err := tx.QueryRow(ctx, `
 		SELECT id::text
 		FROM contact_headings
-		WHERE tenant_id = $1 AND archived_at IS NULL AND lower(name) = lower($2)
+		WHERE tenant_id = $1 AND archived_at IS NULL AND normalize_name_key(name) = normalize_name_key($2)
 		LIMIT 1`,
 		tenantID, headingName,
 	).Scan(&headingID)
@@ -417,7 +417,7 @@ func resolveCopyHeadingID(ctx context.Context, tx pgx.Tx, tenantID, headingName 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO contact_headings (tenant_id, name)
 		VALUES ($1, 'otros')
-		ON CONFLICT (tenant_id, lower(name)) DO NOTHING`,
+		ON CONFLICT (tenant_id, normalize_name_key(name)) DO NOTHING`,
 		tenantID,
 	); err != nil {
 		return "", fmt.Errorf("contacts: ensure otros heading: %w", err)

@@ -42,7 +42,7 @@ func seedHeadingsForTenant(t *testing.T, ctx context.Context, tenant string) map
 	if _, err := tdb.Super.Exec(ctx, `
 		INSERT INTO contact_headings (tenant_id, name)
 		SELECT $1, name FROM unnest($2::text[]) AS name
-		ON CONFLICT (tenant_id, lower(name)) DO NOTHING`, tenant, auth.DefaultContactHeadings); err != nil {
+		ON CONFLICT (tenant_id, normalize_name_key(name)) DO NOTHING`, tenant, auth.DefaultContactHeadings); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tdb.Super.Query(ctx, `SELECT id::text, name FROM contact_headings WHERE tenant_id = $1`, tenant)
