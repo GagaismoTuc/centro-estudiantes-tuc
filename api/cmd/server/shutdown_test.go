@@ -122,3 +122,73 @@ func TestServeShutsDownGracefully(t *testing.T) {
 		t.Fatalf("shutdown order = %q, want drain after the background loop stopped", order)
 	}
 }
+
+func TestPublishIntervalIsThirtySeconds(t *testing.T) {
+	if publishInterval != 30*time.Second {
+		t.Fatalf("publishInterval = %s, want 30s", publishInterval)
+	}
+	if shutdownTimeout+drainTimeout > 25*time.Second {
+		t.Fatalf("shutdown %s + drain %s; want at most 25s", shutdownTimeout, drainTimeout)
+	}
+}
+
+func TestServeStopsAllBackgroundLoopsBeforeDrain(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFlight, release := make(chan struct{}), make(chan struct{})
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(inFlight)
+		<-release
+		_, _ = io.WriteString(w, "done")
+	})}
+	var order []string
+	var sessionsStopped, electionsStopped atomic.Bool
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() {
+		served <- serve(ctx, srv, ln,
+			func(bg context.Context) {
+				runBackground(bg,
+					func(c context.Context) { <-c.Done(); sessionsStopped.Store(true) },
+					func(c context.Context) { <-c.Done(); electionsStopped.Store(true) },
+				)
+			},
+			func(context.Context) error {
+				if !sessionsStopped.Load() || !electionsStopped.Load() {
+					order = append(order, "drain before all background loops stopped")
+				}
+				order = append(order, "drain")
+				return nil
+			})
+	}()
+	body := make(chan string, 1)
+	go func() {
+		resp, err := http.Get("http://" + ln.Addr().String())
+		if err != nil {
+			body <- err.Error()
+			return
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		body <- string(b)
+	}()
+	<-inFlight
+	cancel()
+	select {
+	case err := <-served:
+		t.Fatalf("serve returned %v with a request in flight", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if got := <-body; got != "done" {
+		t.Fatalf("in-flight response = %q, want done", got)
+	}
+	if err := <-served; err != nil {
+		t.Fatalf("serve = %v, want nil", err)
+	}
+	if !reflect.DeepEqual(order, []string{"drain"}) {
+		t.Fatalf("shutdown order = %q, want drain after all background loops stopped", order)
+	}
+}
