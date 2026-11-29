@@ -76,15 +76,18 @@ export function homeFor(me: Me): string {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>({ status: "loading" });
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (keepOnError: boolean) => {
     const result = await call(apiClient.GET("/auth/me"));
     if (result.ok) {
       setSession({ status: "user", me: result.data });
       return result.data;
     }
-    setSession(result.code === "unauthenticated" ? { status: "anon" } : { status: "error", code: result.code });
+    if (result.code === "unauthenticated") setSession({ status: "anon" });
+    else if (!keepOnError) setSession({ status: "error", code: result.code });
     return null;
   }, []);
+
+  const refresh = useCallback(() => load(false), [load]);
 
   const afterSignIn = useCallback(
     async (next?: string) => {
@@ -114,18 +117,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  // Forbidden answers arriving while a reload is in flight share it, including one from /auth/me itself (#163).
+  // Forbidden answers arriving while a reload is in flight share it, including one from /auth/me itself; a failed
+  // reload keeps the current user so the refused screen and its message stay (#163).
   const reloading = useRef(false);
   useEffect(
     () =>
       onForbidden(() => {
         if (reloading.current) return;
         reloading.current = true;
-        void refresh().finally(() => {
+        void load(true).finally(() => {
           reloading.current = false;
         });
       }),
-    [refresh],
+    [load],
   );
 
   const value = useMemo(() => ({ session, refresh, afterSignIn, signOut }), [session, refresh, afterSignIn, signOut]);

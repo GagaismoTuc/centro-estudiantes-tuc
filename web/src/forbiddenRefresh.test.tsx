@@ -4,7 +4,7 @@ import { App } from "./App.tsx";
 import { call, type Result } from "./api/call.ts";
 import { apiClient } from "./api/client.ts";
 import { roleLabels, SessionProvider, useSession } from "./auth/session.tsx";
-import { fail, me, mockApi, ok, sentTo } from "./test/api.ts";
+import { fail, me, mockApi, ok, sentTo, settle } from "./test/api.ts";
 
 const officer = me({ role: "officer", mfa: "satisfied" });
 const student = me({ role: "student", mfa: "not_required" });
@@ -89,10 +89,22 @@ test("R2 R3 after forbidden the menu drops the Officer options and the screen sh
   expect(sentTo(sent, "POST /finance/entries")).toHaveLength(1);
 });
 
+test.each([["a server error", fail(500, "server_error")], ["forbidden", fail(403, "forbidden")]])("R3 when the reload after forbidden answers %s the screen keeps the user and the forbidden message", async (_, reload) => {
+  const sent = mockApi({ "GET /auth/me": [ok(officer), reload], ...reads, "POST /finance/entries": fail(403, "forbidden") });
+  await submitEntry();
+  expect(await screen.findByText("No tenés permiso para hacer esto.")).toBeTruthy();
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  await settle();
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+  expect(screen.getByText("No tenés permiso para hacer esto.")).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: "Calculadora" }).length).toBeGreaterThan(0);
+  expect(window.location.pathname).toBe("/caja");
+});
+
 test("R4 no screen or component carries its own refresh on forbidden", () => {
   const sources = import.meta.glob(["./screens/*.tsx", "./components/*.tsx", "./App.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   expect(Object.keys(sources).length).toBeGreaterThan(10);
-  const offenders = Object.entries(sources).filter(([, source]) => source.includes('"forbidden"')).map(([path]) => path);
+  const offenders = Object.entries(sources).filter(([, source]) => /["'`]forbidden["'`]|onForbidden|reportFailure/.test(source)).map(([path]) => path);
   expect(offenders).toEqual([]);
 });
 
