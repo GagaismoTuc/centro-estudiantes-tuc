@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { call } from "../api/call.ts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { call, onForbidden } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import type { components } from "../api/schema.gen.ts";
 import { destinationFor, readNext, safeNext } from "../lib/next.ts";
@@ -113,6 +113,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Forbidden answers arriving while a reload is in flight share it, including one from /auth/me itself (#163).
+  const reloading = useRef(false);
+  useEffect(
+    () =>
+      onForbidden(() => {
+        if (reloading.current) return;
+        reloading.current = true;
+        void refresh().finally(() => {
+          reloading.current = false;
+        });
+      }),
+    [refresh],
+  );
 
   const value = useMemo(() => ({ session, refresh, afterSignIn, signOut }), [session, refresh, afterSignIn, signOut]);
   return <SessionContext value={value}>{children}</SessionContext>;
