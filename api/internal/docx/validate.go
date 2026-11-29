@@ -40,9 +40,51 @@ func Validate(template []byte) error {
 	if err != nil {
 		return err
 	}
+	var types struct {
+		Defaults []struct {
+			Extension string `xml:"Extension,attr"`
+			Type      string `xml:"ContentType,attr"`
+		} `xml:"Default"`
+		Overrides []struct {
+			Part string `xml:"PartName,attr"`
+			Type string `xml:"ContentType,attr"`
+		} `xml:"Override"`
+	}
+	for _, file := range archive.File {
+		if file.Name != "[Content_Types].xml" {
+			continue
+		}
+		reader, err := file.Open()
+		if err != nil {
+			return err
+		}
+		err = xml.NewDecoder(reader).Decode(&types)
+		closeErr := reader.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	defaults := make(map[string]string)
+	overrides := make(map[string]string)
+	for _, d := range types.Defaults {
+		defaults[strings.ToLower(d.Extension)] = strings.ToLower(d.Type)
+	}
+	for _, o := range types.Overrides {
+		overrides[strings.TrimPrefix(o.Part, "/")] = strings.ToLower(o.Type)
+	}
 	for _, file := range archive.File {
 		name := strings.ToLower(file.Name)
-		if !strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".rels") {
+		contentType := overrides[file.Name]
+		if contentType == "" {
+			if i := strings.LastIndexByte(name, '.'); i >= 0 {
+				contentType = defaults[name[i+1:]]
+			}
+		}
+		isXML := contentType == "application/xml" || contentType == "text/xml" || strings.HasSuffix(contentType, "+xml")
+		if !isXML && !strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".rels") {
 			continue
 		}
 		reader, err := file.Open()

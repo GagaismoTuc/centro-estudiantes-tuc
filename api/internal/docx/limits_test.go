@@ -56,6 +56,13 @@ func TestFillRejectsOversizedArchive(t *testing.T) {
 			}
 		})
 	}
+	input := archive(t, map[string]string{"exact.bin": strings.Repeat("x", 16*1024*1024)})
+	if out, err := docx.Fill(input, nil, nil); err != nil || len(out) == 0 {
+		t.Fatalf("exact size limit: %v", err)
+	}
+	if err := docx.Validate(input); err != nil {
+		t.Fatalf("validate exact size limit: %v", err)
+	}
 }
 
 func TestFillRejectsTooManyEntries(t *testing.T) {
@@ -63,7 +70,25 @@ func TestFillRejectsTooManyEntries(t *testing.T) {
 	for i := 0; i < 1025; i++ {
 		entries[fmt.Sprintf("%d", i)] = ""
 	}
+	delete(entries, "1024")
 	input := archive(t, entries)
+	if out, err := docx.Fill(input, nil, nil); err != nil || len(out) == 0 {
+		t.Fatalf("exact count limit: %v", err)
+	}
+	if err := docx.Validate(input); err != nil {
+		t.Fatalf("validate exact count limit: %v", err)
+	}
+	entries["1024"] = ""
+	input = archive(t, entries)
+	zr, err := zip.NewReader(bytes.NewReader(input), int64(len(input)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset, err := zr.File[0].DataOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input[offset] ^= 0xff
 	out, err := docx.Fill(input, nil, nil)
 	if !errors.Is(err, docx.ErrArchiveLimit) || len(out) != 0 {
 		t.Fatalf("expected limit error and no output, got %v, %d bytes", err, len(out))
@@ -87,6 +112,13 @@ func TestValidateRejectsIncludePicture(t *testing.T) {
 	}
 	testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText>INCLUDE</w:instrText><w:instrText>PICTURE "http://example.test/image"</w:instrText></w:document>`, "word/document.xml")
 	testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:fldSimple w:instr="INCLUDETEXT &quot;http://example.test&quot;"/></w:document>`, "word/document.xml")
+	parts := map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.dat" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"word/document.dat":   `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText> INCLUDEPICTURE "http://example.test" </w:instrText></w:document>`,
+	}
+	if err := docx.Validate(archive(t, parts)); !errors.Is(err, docx.ErrUnsafeTemplate) {
+		t.Fatalf("renamed XML part: %v", err)
+	}
 }
 func testUnsafe(t *testing.T, xml, name string) {
 	t.Helper()
