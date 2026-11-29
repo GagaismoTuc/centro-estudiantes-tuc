@@ -4121,7 +4121,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed: `name_required`, `invalid_email`, or `invalid_heading` (missing or archived heading). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4199,7 +4208,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed (`name_required`, `invalid_email`, or `invalid_heading`). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;

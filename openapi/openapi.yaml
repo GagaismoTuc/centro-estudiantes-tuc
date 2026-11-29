@@ -1274,10 +1274,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body too large (`body_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: >
-            Validation failed: `name_required`, `invalid_email`, or `invalid_heading` (missing or
-            archived heading).
+            Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`,
+            `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`).
           content:
             application/json:
               schema:
@@ -1318,8 +1324,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body too large (`body_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
-          description: Validation failed (`name_required`, `invalid_email`, or `invalid_heading`).
+          description: >
+            Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`,
+            `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`).
           content:
             application/json:
               schema:
@@ -4825,32 +4839,40 @@ components:
       properties:
         name:
           type: string
+          maxLength: 120
         headingId:
           type: string
         phone:
           type: string
+          maxLength: 30
         email:
           type: string
         zone:
           type: string
+          maxLength: 120
         notes:
           type: string
+          maxLength: 2000
     UpdateContactRequest:
       type: object
       additionalProperties: false
       properties:
         name:
           type: string
+          maxLength: 120
         headingId:
           type: string
         phone:
           type: string
+          maxLength: 30
         email:
           type: string
         zone:
           type: string
+          maxLength: 120
         notes:
           type: string
+          maxLength: 2000
     CreateReferencePriceRequest:
       type: object
       required: [description, amountCents, date]

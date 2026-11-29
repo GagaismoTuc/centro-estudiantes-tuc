@@ -294,3 +294,32 @@ describe("Contacts and Headings screens", () => {
     expect(screen.getByRole("link", { name: "381 555-0199" }).getAttribute("href")).toBe("tel:3815550199");
   });
 });
+
+test("contact form exposes limits and labels observaciones", async () => {
+  mockApi({"GET /auth/me":ok(me({role:"officer",roles:["student","officer"],mfa:"satisfied"})),"GET /contacts/headings":ok(sampleHeadings),"GET /contacts":ok(sampleContacts)});
+  window.history.replaceState(null,"","/contactos"); render(<App />);
+  await screen.findByText("Gazebos Ficticios SRL"); fireEvent.click(screen.getByRole("button",{name:"Nuevo contacto"}));
+  const form = screen.getByRole("form",{name:"Nuevo contacto"});
+  for (const [label, max] of [["Nombre","120"],["Tel\u00e9fono / WhatsApp","30"],["Zona o ciudad","120"],["Observaciones","2000"]]) {
+    const input = within(form).getByLabelText(label!); expect(input.getAttribute("maxlength")).toBe(max); expect(form.textContent).toContain(max);
+  }
+});
+
+test.each([["name_too_long","Nombre","El nombre puede tener hasta 120 caracteres."],["zone_too_long","Zona o ciudad","La zona puede tener hasta 120 caracteres."],["phone_too_long","Tel\u00e9fono / WhatsApp","El tel\u00e9fono puede tener hasta 30 caracteres."],["notes_too_long","Observaciones","Las observaciones pueden tener hasta 2000 caracteres."],["invalid_phone","Tel\u00e9fono / WhatsApp","Revis\u00e1 el tel\u00e9fono: ingres\u00e1 entre 6 y 15 d\u00edgitos."]])("contact form focuses field for %s", async (code,label,message) => {
+  mockApi({"GET /auth/me":ok(me({role:"officer",roles:["student","officer"],mfa:"satisfied"})),"GET /contacts/headings":ok(sampleHeadings),"GET /contacts":ok(sampleContacts),"POST /contacts":fail(422,code)});
+  window.history.replaceState(null,"","/contactos"); render(<App />); await screen.findByText("Gazebos Ficticios SRL"); fireEvent.click(screen.getByRole("button",{name:"Nuevo contacto"}));
+  const form=screen.getByRole("form",{name:"Nuevo contacto"}); fireEvent.change(within(form).getByLabelText("Nombre"),{target:{value:"Example"}}); fireEvent.submit(form);
+  const input=within(form).getByLabelText(label); await waitFor(()=>{expect(input.getAttribute("aria-invalid")).toBe("true"); const describedBy=input.getAttribute("aria-describedby"); expect(describedBy).toBeTruthy(); expect(document.getElementById(describedBy!)?.textContent).toBe(message); expect(document.activeElement).toBe(input)});
+});
+
+test("contact form shows a JSON body limit message", async () => {
+ mockApi({"GET /auth/me":ok(me({role:"officer",roles:["student","officer"],mfa:"satisfied"})),"GET /contacts/headings":ok(sampleHeadings),"GET /contacts":ok(sampleContacts),"POST /contacts":fail(413,"body_too_large")});
+ window.history.replaceState(null,"","/contactos"); render(<App />); await screen.findByText("Gazebos Ficticios SRL"); fireEvent.click(screen.getByRole("button",{name:"Nuevo contacto"})); const form=screen.getByRole("form",{name:"Nuevo contacto"}); fireEvent.change(within(form).getByLabelText("Nombre"),{target:{value:"Example"}}); fireEvent.submit(form); expect(await within(form).findByText("El pedido es demasiado grande." )).toBeTruthy();
+});
+
+test("editing a contact keeps existing observaciones and limits", async () => {
+  mockApi({"GET /auth/me":ok(me({role:"officer",roles:["student","officer"],mfa:"satisfied"})),"GET /contacts/headings":ok(sampleHeadings),"GET /contacts":ok(sampleContacts)});
+  window.history.replaceState(null,"","/contactos"); render(<App />); await screen.findByText("Gazebos Ficticios SRL");
+  fireEvent.click(within(screen.getByTestId("contact-c-1")).getByRole("button",{name:"Editar"}));
+  const field=screen.getByLabelText("Observaciones") as HTMLTextAreaElement; expect(field.value).toBe("Armado incluido"); expect(field.maxLength).toBe(2000);
+});
