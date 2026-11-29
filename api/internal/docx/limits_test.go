@@ -1,0 +1,120 @@
+package docx_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx"
+)
+
+func archive(t *testing.T, entries map[string]string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	for name, data := range entries {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestFillRejectsOversizedArchive(t *testing.T) {
+	for name, entries := range map[string]map[string]string{
+		"single":    {"large.bin": strings.Repeat("x", 16*1024*1024+1)},
+		"aggregate": {"first.bin": strings.Repeat("x", 8*1024*1024), "second.bin": strings.Repeat("x", 8*1024*1024+1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := archive(t, entries)
+			zr, err := zip.NewReader(bytes.NewReader(input), int64(len(input)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			offset, err := zr.File[0].DataOffset()
+			if err != nil {
+				t.Fatal(err)
+			}
+			input[offset] ^= 0xff
+			out, err := docx.Fill(input, nil, nil)
+			if !errors.Is(err, docx.ErrArchiveLimit) || len(out) != 0 {
+				t.Fatalf("expected limit error before expanding and no output, got %v, %d bytes", err, len(out))
+			}
+			if err := docx.Validate(input); !errors.Is(err, docx.ErrArchiveLimit) {
+				t.Fatalf("validate: %v", err)
+			}
+		})
+	}
+}
+
+func TestFillRejectsTooManyEntries(t *testing.T) {
+	entries := make(map[string]string)
+	for i := 0; i < 1025; i++ {
+		entries[fmt.Sprintf("%d", i)] = ""
+	}
+	input := archive(t, entries)
+	out, err := docx.Fill(input, nil, nil)
+	if !errors.Is(err, docx.ErrArchiveLimit) || len(out) != 0 {
+		t.Fatalf("expected limit error and no output, got %v, %d bytes", err, len(out))
+	}
+	if err := docx.Validate(input); !errors.Is(err, docx.ErrArchiveLimit) {
+		t.Fatalf("validate: %v", err)
+	}
+}
+
+func TestValidateRejectsExternalImage(t *testing.T) {
+	testUnsafe(t, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="image" Target="http://example.test/image" TargetMode="External"/></Relationships>`, "word/_rels/document.xml.rels")
+}
+func TestValidateRejectsExternalTemplate(t *testing.T) {
+	testUnsafe(t, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="template" Target="http://example.test/template" TargetMode="External"/></Relationships>`, "word/_rels/settings.xml.rels")
+}
+func TestValidateRejectsIncludePicture(t *testing.T) {
+	for _, field := range []string{"INCLUDEPICTURE", "INCLUDETEXT", "INCLUDE"} {
+		t.Run(field, func(t *testing.T) {
+			testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText> `+field+` "http://example.test/image" </w:instrText></w:document>`, "word/document.xml")
+		})
+	}
+	testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText>INCLUDE</w:instrText><w:instrText>PICTURE "http://example.test/image"</w:instrText></w:document>`, "word/document.xml")
+	testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:fldSimple w:instr="INCLUDETEXT &quot;http://example.test&quot;"/></w:document>`, "word/document.xml")
+}
+func testUnsafe(t *testing.T, xml, name string) {
+	t.Helper()
+	if err := docx.Validate(archive(t, map[string]string{name: xml})); !errors.Is(err, docx.ErrUnsafeTemplate) {
+		t.Fatalf("expected unsafe template error, got %v", err)
+	}
+}
+func TestValidateAcceptsPlainTemplate(t *testing.T) {
+	template, err := os.ReadFile("testdata/word-template.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := docx.Validate(template); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFillBuiltInTemplates(t *testing.T) {
+	for _, name := range []string{"accountability", "report"} {
+		t.Run(name, func(t *testing.T) {
+			template, err := os.ReadFile("../httpapi/templates/" + name + ".docx")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := docx.Fill(template, nil, nil)
+			if err != nil || len(out) == 0 {
+				t.Fatalf("fill: %v, %d bytes", err, len(out))
+			}
+		})
+	}
+}

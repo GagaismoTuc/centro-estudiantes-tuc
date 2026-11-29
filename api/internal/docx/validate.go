@@ -1,0 +1,111 @@
+package docx
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"io"
+	"regexp"
+	"strings"
+)
+
+const maxUncompressedSize = 16 * 1024 * 1024
+const maxEntries = 1024
+
+var ErrArchiveLimit = errors.New("docx_archive_limit")
+var ErrUnsafeTemplate = errors.New("docx_unsafe_template")
+var includeField = regexp.MustCompile(`(?i)(?:^|\s)(?:INCLUDEPICTURE|INCLUDETEXT|INCLUDE)(?:\s|$)`)
+
+func openArchive(template []byte) (*zip.Reader, error) {
+	archive, err := zip.NewReader(bytes.NewReader(template), int64(len(template)))
+	if err != nil {
+		return nil, err
+	}
+	if len(archive.File) > maxEntries {
+		return nil, ErrArchiveLimit
+	}
+	var total uint64
+	for _, file := range archive.File {
+		if file.UncompressedSize64 > maxUncompressedSize-total {
+			return nil, ErrArchiveLimit
+		}
+		total += file.UncompressedSize64
+	}
+	return archive, nil
+}
+
+func Validate(template []byte) error {
+	archive, err := openArchive(template)
+	if err != nil {
+		return err
+	}
+	for _, file := range archive.File {
+		name := strings.ToLower(file.Name)
+		if !strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".rels") {
+			continue
+		}
+		reader, err := file.Open()
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(reader)
+		closeErr := reader.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		decoder := xml.NewDecoder(bytes.NewReader(data))
+		var instructions strings.Builder
+		inInstruction := false
+		for {
+			token, err := decoder.Token()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			switch v := token.(type) {
+			case xml.StartElement:
+				if v.Name.Local == "Relationship" {
+					for _, a := range v.Attr {
+						if a.Name.Local == "TargetMode" && strings.EqualFold(strings.TrimSpace(a.Value), "External") {
+							return ErrUnsafeTemplate
+						}
+					}
+				}
+				if v.Name.Local == "instrText" {
+					inInstruction = true
+				}
+				if v.Name.Local == "fldChar" {
+					if includeField.MatchString(instructions.String()) {
+						return ErrUnsafeTemplate
+					}
+					instructions.Reset()
+				}
+				if v.Name.Local == "fldSimple" {
+					for _, a := range v.Attr {
+						if a.Name.Local == "instr" && includeField.MatchString(a.Value) {
+							return ErrUnsafeTemplate
+						}
+					}
+				}
+			case xml.CharData:
+				if inInstruction {
+					instructions.Write(v)
+				}
+			case xml.EndElement:
+				if v.Name.Local == "instrText" {
+					inInstruction = false
+				}
+			}
+		}
+		if includeField.MatchString(instructions.String()) {
+			return ErrUnsafeTemplate
+		}
+	}
+	return nil
+}
