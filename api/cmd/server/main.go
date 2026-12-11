@@ -36,6 +36,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -43,6 +44,7 @@ import (
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/elections"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/httpapi"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/mail"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
@@ -64,9 +66,15 @@ const (
 	cleanupInterval = 10 * time.Minute
 )
 
+var publishInterval = 30 * time.Second
+
 func run(getenv func(string) string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	return runContext(ctx, getenv)
+}
+
+func runContext(ctx context.Context, getenv func(string) string) error {
 	appDSN, migrateDSN := getenv("DATABASE_URL"), getenv("MIGRATE_DATABASE_URL")
 	if appDSN == "" || migrateDSN == "" {
 		return errors.New("DATABASE_URL and MIGRATE_DATABASE_URL must be set")
@@ -124,9 +132,27 @@ func run(getenv func(string) string) error {
 	}
 	slog.Info("listening", "addr", addr)
 	store := auth.NewStore(pool, time.Now)
+	electionStore := elections.NewStore(pool, time.Now)
 	return serve(ctx, srv, ln,
-		func(bg context.Context) { store.CleanSessionsEvery(bg, cleanupInterval) },
+		func(bg context.Context) {
+			runBackground(bg,
+				func(c context.Context) { store.CleanSessionsEvery(c, cleanupInterval) },
+				func(c context.Context) { electionStore.PublishDueEvery(c, publishInterval) },
+			)
+		},
 		queue.Close)
+}
+
+func runBackground(ctx context.Context, jobs ...func(context.Context)) {
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			job(ctx)
+		}()
+	}
+	wg.Wait()
 }
 
 // serve runs srv on ln and background (the session cleanup) until ctx is done. Then it stops

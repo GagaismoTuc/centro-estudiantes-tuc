@@ -3,11 +3,22 @@ package elections
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 )
+
+type resultTiming struct {
+	LockAcquired time.Time
+	Moved        int
+	Flush        time.Duration
+	Electorate   time.Duration
+	Count        time.Duration
+	Publish      time.Duration
+	UnderLock    time.Duration
+}
 
 // ErrResultsNotAvailable means the election has not reached its EndsAt, by the store's clock or by
 // the database's.
@@ -70,6 +81,12 @@ func (s *Store) result(ctx context.Context, tx pgx.Tx, tenant, id string) (Resul
 	if err != nil {
 		return out, err
 	}
+	var timing resultTiming
+	var lockStart, phaseStart time.Time
+	if s.resultTiming != nil {
+		lockStart = time.Now()
+		timing.LockAcquired = lockStart
+	}
 	if s.now().Before(e.endsAt) {
 		return out, ErrResultsNotAvailable
 	}
@@ -77,6 +94,10 @@ func (s *Store) result(ctx context.Context, tx pgx.Tx, tenant, id string) (Resul
 		out.Annulled = true
 		err := tx.QueryRow(ctx, `SELECT annulment_reason FROM elections WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&out.AnnulmentReason)
 		return out, err
+	}
+	var flushStart time.Time
+	if s.resultTiming != nil {
+		flushStart = time.Now()
 	}
 	var moved int
 	err = tx.QueryRow(ctx, `
@@ -88,8 +109,19 @@ func (s *Store) result(ctx context.Context, tx pgx.Tx, tenant, id string) (Resul
 	if err != nil {
 		return out, err
 	}
+	if s.resultTiming != nil {
+		now := time.Now()
+		timing.Moved = moved
+		timing.Flush = now.Sub(flushStart)
+		phaseStart = now
+	}
 	if err := ensureElectorate(ctx, tx, tenant, id); err != nil {
 		return out, err
+	}
+	if s.resultTiming != nil {
+		now := time.Now()
+		timing.Electorate = now.Sub(phaseStart)
+		phaseStart = now
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT l.id::text, l.name, count(b.list_id)
@@ -115,6 +147,11 @@ func (s *Store) result(ctx context.Context, tx pgx.Tx, tenant, id string) (Resul
 		tenant, id).Scan(&out.Blank, &out.Voted, &out.Electorate); err != nil {
 		return out, err
 	}
+	if s.resultTiming != nil {
+		now := time.Now()
+		timing.Count = now.Sub(phaseStart)
+		phaseStart = now
+	}
 	switch {
 	case len(out.Lists) == 0:
 		out.Outcome = OutcomeNoLists
@@ -126,5 +163,12 @@ func (s *Store) result(ctx context.Context, tx pgx.Tx, tenant, id string) (Resul
 		out.Outcome = OutcomeWinner
 		out.Winner = &out.Lists[0]
 	}
-	return out, s.publish(ctx, tx, tenant, id, out)
+	err = s.publish(ctx, tx, tenant, id, out)
+	if err == nil && s.resultTiming != nil {
+		now := time.Now()
+		timing.Publish = now.Sub(phaseStart)
+		timing.UnderLock = now.Sub(lockStart)
+		s.resultTiming(timing)
+	}
+	return out, err
 }

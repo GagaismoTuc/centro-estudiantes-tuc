@@ -100,6 +100,7 @@ type Store struct {
 	// handoverFault, set only by tests (export_test.go), fails a Board handover between removing the
 	// old Board and writing the new one.
 	handoverFault func() error
+	resultTiming  func(resultTiming)
 }
 
 // NewStore returns a Store with the clock now. It panics when now is nil.
