@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { downloadFile } from "../api/download.ts";
 import { errorMessage } from "../api/errors.ts";
 import { moneyRequest } from "../api/money.ts";
 import type { components } from "../api/schema.gen.ts";
@@ -58,16 +59,15 @@ export function FundReport() {
   async function downloadPdf() {
     setPdfBusy(true); setStatus(null);
     try {
-      const response = await fetch(new Request(new URL(`/api/finance/report.pdf${query(from, to)}`, window.location.origin)));
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({})) as { error?: string };
-        const code = body.error ?? "server_error";
+      const result = await downloadFile(`/finance/report.pdf${query(from, to)}`);
+      if (!result.ok) {
+        const { code } = result;
         if (code === "mfa_required" || code === "unauthenticated") void refresh();
         setStatus({ tone: "error", text: errorMessage(code, "finance") });
         form.failed(code);
         return;
       }
-      const url = URL.createObjectURL(await response.blob());
+      const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = `informe-de-caja-${from}-a-${to}.pdf`;

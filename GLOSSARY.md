@@ -1,6 +1,6 @@
 # Student centers (Centros de estudiantes)
 
-A multi-tenant platform where secondary schools in Tucumán run their student center: its roster, its officers, its elections and its finances. Each term lists the Spanish word the UI shows beside it.
+A multi-tenant platform where secondary schools in Tucumán run their student center: its roster, its officers, its elections, its finances and its formal notes. Each term lists the Spanish word the UI shows beside it.
 
 ## Language
 
@@ -199,3 +199,17 @@ _Avoid_: Quote, list price, cost
 **Shared directory** (UI: "Directorio compartido"):
 The Contacts that Student centers chose to share with the other Schools of the same installation, each one visible only after the Platform admin approves it; it never shows which School shared a Contact.
 _Avoid_: Marketplace, public directory, Contact directory
+
+### Notes
+
+**Note** (UI: "Nota"):
+A formal letter the Board issues on behalf of the Student center, such as a request or an invitation to School authorities, filled from a Template and numbered in the Note register; once issued it never changes.
+_Avoid_: Letter, memo, document
+
+**Template** (UI: "Plantilla"):
+A Word document with fields from which Notes are filled; the platform provides generic ones and each Student center can upload its own, with its letterhead.
+_Avoid_: Model, form, format
+
+**Note register** (UI: "Registro de notas"):
+The record of every Note a Student center has issued, numbered per calendar year; it outlives every Term.
+_Avoid_: Archive, history, outbox
