@@ -121,6 +121,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /public/schools/{slug}:
+    get:
+      operationId: getPublicSchool
+      summary: Read a school's public portal metadata without authentication
+      description: >
+        Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any
+        tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII
+        school identity fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs
+        without enumerating tenants or matching municipalities.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public school summary metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSchool"
+        "404":
+          description: Unknown, unassigned or invalid school slug (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/login:
     post:
       operationId: postAuthLogin
@@ -4437,6 +4465,17 @@ components:
         status:
           type: string
           enum: [ok]
+    PublicSchool:
+      type: object
+      additionalProperties: false
+      required: [slug, schoolName, publicAccountabilityEnabled]
+      properties:
+        slug:
+          type: string
+        schoolName:
+          type: string
+        publicAccountabilityEnabled:
+          type: boolean
     Error:
       type: object
       required: [error]

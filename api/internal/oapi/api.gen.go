@@ -2517,6 +2517,13 @@ type PasswordResetRequest struct {
 	Token    string `json:"token"`
 }
 
+// PublicSchool defines model for PublicSchool.
+type PublicSchool struct {
+	PublicAccountabilityEnabled bool   `json:"publicAccountabilityEnabled"`
+	SchoolName                  string `json:"schoolName"`
+	Slug                        string `json:"slug"`
+}
+
 // RecoveryCodes defines model for RecoveryCodes.
 type RecoveryCodes struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
@@ -3413,6 +3420,9 @@ type ServerInterface interface {
 	// PostMemberOfficer Assign an officer position to a roster member
 	// (POST /members/{memberId}/officer)
 	PostMemberOfficer(w http.ResponseWriter, r *http.Request, memberId string)
+	// GetPublicSchool Read a school's public portal metadata without authentication
+	// (GET /public/schools/{slug})
+	GetPublicSchool(w http.ResponseWriter, r *http.Request, slug string)
 	// GetRoster List the roster of the active tenant
 	// (GET /roster)
 	GetRoster(w http.ResponseWriter, r *http.Request)
@@ -5556,6 +5566,32 @@ func (siw *ServerInterfaceWrapper) PostMemberOfficer(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetPublicSchool operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicSchool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicSchool(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRoster operation middleware
 func (siw *ServerInterfaceWrapper) GetRoster(w http.ResponseWriter, r *http.Request) {
 
@@ -5832,6 +5868,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/members/invitations", wrapper.PostMemberInvitation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/invitations/accept", wrapper.PostAuthInvitationAccept)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health", wrapper.GetHealth)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}", wrapper.GetPublicSchool)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.PostAuthLogout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/me", wrapper.GetAuthMe)
