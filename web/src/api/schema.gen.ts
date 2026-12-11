@@ -4350,6 +4350,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description Contact shareable fields exceed limits or contain an invalid phone (`name_too_long`, `zone_too_long`, `phone_too_long`, `invalid_phone`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "name_too_long" | "zone_too_long" | "phone_too_long" | "invalid_phone";
+                    };
+                };
+            };
         };
     };
     deleteContactShare: {

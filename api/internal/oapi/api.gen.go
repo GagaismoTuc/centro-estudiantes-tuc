@@ -668,6 +668,30 @@ func (e PostContactShare409JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PostContactShare422JSONResponseBodyError.
+const (
+	InvalidPhone PostContactShare422JSONResponseBodyError = "invalid_phone"
+	NameTooLong  PostContactShare422JSONResponseBodyError = "name_too_long"
+	PhoneTooLong PostContactShare422JSONResponseBodyError = "phone_too_long"
+	ZoneTooLong  PostContactShare422JSONResponseBodyError = "zone_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PostContactShare422JSONResponseBodyError enum.
+func (e PostContactShare422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case InvalidPhone:
+		return true
+	case NameTooLong:
+		return true
+	case PhoneTooLong:
+		return true
+	case ZoneTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostElection409JSONResponseBodyError.
 const (
 	ElectionInProgress PostElection409JSONResponseBodyError = "election_in_progress"
@@ -2762,6 +2786,9 @@ type DeleteContactShare404JSONResponseBodyError string
 
 // PostContactShare409JSONResponseBodyError defines parameters for PostContactShare.
 type PostContactShare409JSONResponseBodyError string
+
+// PostContactShare422JSONResponseBodyError defines parameters for PostContactShare.
+type PostContactShare422JSONResponseBodyError string
 
 // PostElection409JSONResponseBodyError defines parameters for PostElection.
 type PostElection409JSONResponseBodyError string

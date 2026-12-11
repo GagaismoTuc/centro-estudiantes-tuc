@@ -1477,6 +1477,17 @@ paths:
                   error:
                     type: string
                     enum: [already_pending]
+        "422":
+          description: Contact shareable fields exceed limits or contain an invalid phone (`name_too_long`, `zone_too_long`, `phone_too_long`, `invalid_phone`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [name_too_long, zone_too_long, phone_too_long, invalid_phone]
     delete:
       operationId: deleteContactShare
       summary: Withdraw a shared contact from the shared directory

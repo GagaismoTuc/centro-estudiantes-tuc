@@ -260,4 +260,74 @@ func TestContactOpenAPIContract(t *testing.T) {
 			}
 		}
 	}
+	shareResponses := obj(obj(obj(paths["/contacts/{id}/share"])["post"])["responses"])
+	shareDesc := fmt.Sprint(shareResponses["422"])
+	for _, code := range []string{"name_too_long", "zone_too_long", "phone_too_long", "invalid_phone"} {
+		if !strings.Contains(shareDesc, code) {
+			t.Fatalf("share missing %s", code)
+		}
+	}
+}
+
+func TestLegacyOutOfBoundsContactCannotBeShared(t *testing.T) {
+	ctx := integration(t)
+	f := newFixture(t, ctx)
+	h := seedHeadingsForTenant(t, ctx, f.tenant)
+	_, officer, _, _ := f.signInMFA(t, ctx, "officer")
+	_, admin, _, _ := f.signInMFA(t, ctx, "school_admin")
+	_, veedor, _, _ := f.signInMFA(t, ctx, "veedor")
+	const ip = "198.51.100.180"
+
+	insertLegacy := func(name, phone, zone, notes string) string {
+		t.Helper()
+		var id string
+		if err := tdb.Super.QueryRow(ctx, `INSERT INTO contacts (tenant_id, heading_id, name, phone, email, zone, notes, created_at, updated_at) VALUES ($1, $2, $3, $4, '', $5, $6, now(), now()) RETURNING id::text`,
+			f.tenant, h["gazebos"], name, phone, zone, notes).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	for _, tc := range []struct {
+		label string
+		name  string
+		phone string
+		zone  string
+		notes string
+		code  string
+	}{
+		{"name too long", strings.Repeat("n", 130), "+54 381 555-1234", "Centro", "", "name_too_long"},
+		{"invalid phone", "Legacy Proveedor", "abc", "Centro", "", "invalid_phone"},
+		{"phone too long", "Legacy Proveedor", strings.Repeat("1-", 16), "Centro", "", "phone_too_long"},
+		{"zone too long", "Legacy Proveedor", "+54 381 555-1234", strings.Repeat("z", 130), "", "zone_too_long"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			id := insertLegacy(tc.name, tc.phone, tc.zone, tc.notes)
+			for role, tok := range map[string]string{"officer": officer, "school_admin": admin, "veedor": veedor} {
+				rec := f.do(http.MethodGet, "/api/contacts", "", ip, tok, nil)
+				if rec.Code != 200 || !strings.Contains(rec.Body.String(), id) {
+					t.Fatalf("%s cannot read legacy contact: %d %s", role, rec.Code, rec.Body)
+				}
+			}
+			rec := f.do(http.MethodPost, "/api/contacts/"+id+"/share", "", ip, officer, nil)
+			wantResponse(t, rec, 422, fmt.Sprintf(`{"error":%q}`, tc.code))
+			var linked int
+			if err := tdb.Super.QueryRow(ctx, `SELECT count(*) FROM shared_contact_links WHERE tenant_id = $1 AND contact_id = $2`, f.tenant, id).Scan(&linked); err != nil {
+				t.Fatal(err)
+			}
+			if linked != 0 {
+				t.Fatalf("shared_contact_links rows = %d, want 0", linked)
+			}
+		})
+	}
+
+	longNotesID := insertLegacy("Legacy Con Notas", "+54 381 555-1234", "Centro", strings.Repeat("o", 5000))
+	rec := f.do(http.MethodPost, "/api/contacts/"+longNotesID+"/share", "", ip, officer, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("valid shareable fields with legacy long notes: %d %s", rec.Code, rec.Body)
+	}
+	share := decodeJSON[shareResponseDTO](t, rec, 201)
+	t.Cleanup(func() {
+		_, _ = tdb.Super.Exec(context.Background(), `DELETE FROM shared_contacts WHERE id = $1`, share.ID)
+	})
 }
