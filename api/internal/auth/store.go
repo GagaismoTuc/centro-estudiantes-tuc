@@ -30,6 +30,10 @@ var (
 	ErrNoSession = errors.New("auth: no session")
 	// ErrEmailTaken is returned when an account with the same email (case-insensitive) exists.
 	ErrEmailTaken = errors.New("auth: email already registered")
+	// ErrSlugTaken is returned when the requested public School slug is already used by another School.
+	ErrSlugTaken = errors.New("auth: slug already in use")
+	// ErrInvalidSlug is returned when the requested public School slug violates format constraints.
+	ErrInvalidSlug = errors.New("auth: slug_invalid")
 	// ErrWeakPassword is returned by ValidatePassword.
 	ErrWeakPassword = fmt.Errorf("auth: password must have %d to %d characters", MinPasswordLen, MaxPasswordLen)
 )
@@ -357,6 +361,12 @@ var DefaultContactHeadings = []string{
 // Bootstrap creates a school, its default contact headings, its first user and a school_admin
 // membership in one transaction.
 func (s *Store) Bootstrap(ctx context.Context, orgName, email, password string) (orgID string, err error) {
+	return s.BootstrapWithSlug(ctx, orgName, email, password, "")
+}
+
+// BootstrapWithSlug creates a school (optionally with a unique public portal slug), its default
+// contact headings, its first user and a school_admin membership in one atomic transaction.
+func (s *Store) BootstrapWithSlug(ctx context.Context, orgName, email, password, slug string) (orgID string, err error) {
 	if err := ValidatePassword(password); err != nil {
 		return "", err
 	}
@@ -368,8 +378,14 @@ func (s *Store) Bootstrap(ctx context.Context, orgName, email, password string) 
 		return "", err
 	}
 	err = db.WithTenant(ctx, s.pool, orgID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO organizations (id, kind, name) VALUES ($1, 'school', $2)`, orgID, orgName); err != nil {
-			return err
+		if slug == "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO organizations (id, kind, name) VALUES ($1, 'school', $2)`, orgID, orgName); err != nil {
+				return err
+			}
+		} else {
+			if _, err := tx.Exec(ctx, `INSERT INTO organizations (id, kind, name, slug) VALUES ($1, 'school', $2, $3)`, orgID, orgName, slug); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `SELECT seed_finance_categories($1)`, orgID); err != nil {
 			return err
@@ -389,8 +405,15 @@ func (s *Store) Bootstrap(ctx context.Context, orgName, email, password string) 
 		return err
 	})
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_lower_key" {
-		return "", ErrEmailTaken
+	if errors.As(err, &pgErr) {
+		switch pgErr.ConstraintName {
+		case "users_email_lower_key":
+			return "", ErrEmailTaken
+		case "organizations_slug_key":
+			return "", ErrSlugTaken
+		case "organizations_slug_format_check":
+			return "", ErrInvalidSlug
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("auth: bootstrap: %w", err)
