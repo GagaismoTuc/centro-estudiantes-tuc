@@ -393,7 +393,7 @@ func (s *Store) BootstrapWithSlug(ctx context.Context, orgName, email, password,
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO contact_headings (tenant_id, name)
 			SELECT $1, name FROM unnest($2::text[]) AS name
-			ON CONFLICT (tenant_id, lower(name)) DO NOTHING`, orgID, DefaultContactHeadings); err != nil {
+			ON CONFLICT (tenant_id, normalize_name_key(name)) DO NOTHING`, orgID, DefaultContactHeadings); err != nil {
 			return err
 		}
 		var userID string

@@ -42,7 +42,7 @@ func seedHeadingsForTenant(t *testing.T, ctx context.Context, tenant string) map
 	if _, err := tdb.Super.Exec(ctx, `
 		INSERT INTO contact_headings (tenant_id, name)
 		SELECT $1, name FROM unnest($2::text[]) AS name
-		ON CONFLICT (tenant_id, lower(name)) DO NOTHING`, tenant, auth.DefaultContactHeadings); err != nil {
+		ON CONFLICT (tenant_id, normalize_name_key(name)) DO NOTHING`, tenant, auth.DefaultContactHeadings); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tdb.Super.Query(ctx, `SELECT id::text, name FROM contact_headings WHERE tenant_id = $1`, tenant)
@@ -411,4 +411,113 @@ func TestContactsAuthorizationMatrixAndIsolation(t *testing.T) {
 	wantResponse(t, f.do(http.MethodDelete, "/api/contacts/"+foreignContact, "", ip, officerMFA, nil), http.StatusNotFound, `{"error":"not_found"}`)
 	wantResponse(t, f.do(http.MethodPost, "/api/contacts/"+foreignContact+"/reference-prices", `{"description":"X","amountCents":1000,"date":"2026-09-01"}`, ip, officerMFA, nil), http.StatusNotFound, `{"error":"not_found"}`)
 	wantResponse(t, f.do(http.MethodDelete, "/api/contacts/"+foreignContact+"/reference-prices/"+foreignPrice, "", ip, officerMFA, nil), http.StatusNotFound, `{"error":"not_found"}`)
+}
+
+func TestHeadingsAccentInsensitiveUniqueness(t *testing.T) {
+	ctx := integration(t)
+	f := newFixture(t, ctx)
+	seedHeadingsForTenant(t, ctx, f.tenant)
+	_, officer, _, _ := f.signInMFA(t, ctx, "officer")
+	const ip = "198.51.100.32"
+
+	snapshotHeadings := func() string {
+		r := f.do(http.MethodGet, "/api/contacts/headings", "", ip, officer, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET /api/contacts/headings = %d body=%s", r.Code, r.Body)
+		}
+		return r.Body.String()
+	}
+
+	rec := f.do(http.MethodPost, "/api/contacts/headings", `{"name":"Fotografía"}`, ip, officer, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create Fotografía = %d body=%s", rec.Code, rec.Body)
+	}
+	var photo headingDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &photo); err != nil {
+		t.Fatal(err)
+	}
+	if photo.Name != "Fotografía" {
+		t.Fatalf("created heading name = %q, want %q", photo.Name, "Fotografía")
+	}
+
+	before := snapshotHeadings()
+	for _, dup := range []string{"fotografia", "  FOTOGRAFIA  ", "Fotografi\u0301a", "  Fotografía  ", "FOTOGRAFÍA"} {
+		body, _ := json.Marshal(map[string]string{"name": dup})
+		wantResponse(t, f.do(http.MethodPost, "/api/contacts/headings", string(body), ip, officer, nil), http.StatusConflict, `{"error":"heading_exists"}`)
+	}
+	if got := snapshotHeadings(); got != before {
+		t.Fatalf("headings changed after rejected creates:\nwant: %s\ngot:  %s", before, got)
+	}
+
+	rec = f.do(http.MethodPost, "/api/contacts/headings", `{"name":"Video"}`, ip, officer, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create Video = %d body=%s", rec.Code, rec.Body)
+	}
+	var video headingDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &video); err != nil {
+		t.Fatal(err)
+	}
+
+	beforeRename := snapshotHeadings()
+	for _, dup := range []string{"fotografia", "  FOTOGRAFIA  ", "Fotografi\u0301a", "FOTOGRAFÍA"} {
+		body, _ := json.Marshal(map[string]string{"name": dup})
+		wantResponse(t, f.do(http.MethodPatch, "/api/contacts/headings/"+video.ID, string(body), ip, officer, nil), http.StatusConflict, `{"error":"heading_exists"}`)
+	}
+	if got := snapshotHeadings(); got != beforeRename {
+		t.Fatalf("headings changed after rejected renames:\nwant: %s\ngot:  %s", beforeRename, got)
+	}
+
+	rec = f.do(http.MethodPatch, "/api/contacts/headings/"+photo.ID, `{"name":"fotografia"}`, ip, officer, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename self to fotografia = %d body=%s", rec.Code, rec.Body)
+	}
+	var selfRenamed headingDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &selfRenamed); err != nil {
+		t.Fatal(err)
+	}
+	if selfRenamed.Name != "fotografia" {
+		t.Fatalf("self rename name = %q, want %q", selfRenamed.Name, "fotografia")
+	}
+
+	rec = f.do(http.MethodPatch, "/api/contacts/headings/"+photo.ID, `{"name":"  Fotografía Aérea  "}`, ip, officer, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename to accented spelling = %d body=%s", rec.Code, rec.Body)
+	}
+	var spelled headingDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &spelled); err != nil {
+		t.Fatal(err)
+	}
+	if spelled.Name != "Fotografía Aérea" {
+		t.Fatalf("spelled name = %q, want %q", spelled.Name, "Fotografía Aérea")
+	}
+	if !strings.Contains(snapshotHeadings(), `"name":"Fotografía Aérea"`) {
+		t.Fatalf("GET headings missing preserved spelling: %s", snapshotHeadings())
+	}
+
+	for _, distinct := range []string{"Peña", "Pena"} {
+		body, _ := json.Marshal(map[string]string{"name": distinct})
+		r := f.do(http.MethodPost, "/api/contacts/headings", string(body), ip, officer, nil)
+		if r.Code != http.StatusCreated {
+			t.Fatalf("create %q = %d body=%s", distinct, r.Code, r.Body)
+		}
+	}
+}
+
+func TestHeadingsUniquenessScopedPerSchool(t *testing.T) {
+	ctx := integration(t)
+	fA := newFixture(t, ctx)
+	fB := newFixture(t, ctx)
+	seedHeadingsForTenant(t, ctx, fA.tenant)
+	seedHeadingsForTenant(t, ctx, fB.tenant)
+	_, officerA, _, _ := fA.signInMFA(t, ctx, "officer")
+	_, officerB, _, _ := fB.signInMFA(t, ctx, "officer")
+	const ip = "198.51.100.33"
+
+	if r := fA.do(http.MethodPost, "/api/contacts/headings", `{"name":"Fotografía"}`, ip, officerA, nil); r.Code != http.StatusCreated {
+		t.Fatalf("school A create = %d body=%s", r.Code, r.Body)
+	}
+	if r := fB.do(http.MethodPost, "/api/contacts/headings", `{"name":"Fotografía"}`, ip, officerB, nil); r.Code != http.StatusCreated {
+		t.Fatalf("school B create = %d body=%s", r.Code, r.Body)
+	}
+	wantResponse(t, fB.do(http.MethodPost, "/api/contacts/headings", `{"name":"fotografia"}`, ip, officerB, nil), http.StatusConflict, `{"error":"heading_exists"}`)
 }
