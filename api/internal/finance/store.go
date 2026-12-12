@@ -84,8 +84,9 @@ type NewEntry struct {
 	EventBudgetID, HeadingID                 string
 }
 type Store struct {
-	pool *pgxpool.Pool
-	now  func() time.Time
+	pool     *pgxpool.Pool
+	now      func() time.Time
+	officers *auth.OfficerChecker
 	// afterReportRead runs, when set by a test, while a publication holds its snapshot: after the
 	// Fund report was read and before the Due totals are.
 	afterReportRead func()
@@ -95,7 +96,20 @@ func NewStore(pool *pgxpool.Pool, now func() time.Time) *Store {
 	if now == nil {
 		panic("finance: clock required")
 	}
-	return &Store{pool: pool, now: now}
+	return &Store{pool: pool, now: now, officers: auth.NewOfficerChecker(nil)}
+}
+
+// SetPublisher installs the closed-election publisher invoked by Officer write checks (ADR 0007, #160).
+func (s *Store) SetPublisher(publish auth.ElectionPublisher) {
+	s.officers = auth.NewOfficerChecker(publish)
+}
+
+func (s *Store) requireOfficer(ctx context.Context, tx pgx.Tx, sess auth.Session) error {
+	err := s.officers.RequireOfficer(ctx, tx, sess)
+	if errors.Is(err, auth.ErrForbidden) {
+		return ErrForbidden
+	}
+	return err
 }
 
 // withMember rechecks the active tenant membership on every operation.
@@ -103,30 +117,36 @@ func (s *Store) withMember(ctx context.Context, sess auth.Session, officer bool,
 	return s.withMemberOptions(ctx, sess, officer, pgx.TxOptions{}, fn)
 }
 
+const maxRepeatableReadAttempts = 3
+
+func isSerializationFailure(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40001"
+}
+
 // withMemberOptions is withMember with explicit transaction options.
 func (s *Store) withMemberOptions(ctx context.Context, sess auth.Session, officer bool, opts pgx.TxOptions, fn func(pgx.Tx) error) error {
 	if sess.TenantID == "" || sess.UserID == "" {
 		return ErrForbidden
 	}
-	return db.WithTenantOptions(ctx, s.pool, sess.TenantID, opts, func(tx pgx.Tx) error {
-		var member, isOfficer, isVeedor bool
-		err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memberships WHERE tenant_id=$1 AND user_id=$2),
-   EXISTS(SELECT 1 FROM memberships m WHERE m.tenant_id=$1 AND m.user_id=$2 AND (m.role='officer' OR EXISTS
-     (SELECT 1 FROM officer_positions p WHERE p.tenant_id=m.tenant_id AND p.roster_member_id=m.roster_member_id))),
-   EXISTS(SELECT 1 FROM memberships WHERE tenant_id=$1 AND user_id=$2 AND role='veedor')`, sess.TenantID, sess.UserID).Scan(&member, &isOfficer, &isVeedor)
-		if err != nil {
+	attempts := 1
+	if opts.IsoLevel == pgx.RepeatableRead {
+		attempts = maxRepeatableReadAttempts
+	}
+	var err error
+	for range attempts {
+		err = s.runMemberTx(ctx, sess, officer, opts, fn)
+		if !isSerializationFailure(err) {
 			return err
 		}
-		if !member || (officer && !isOfficer) {
-			return ErrForbidden
-		}
-		if !officer && isVeedor {
-			if err := auth.RequireMFA(sess); err != nil {
-				return err
-			}
-		}
+	}
+	return err
+}
+
+func (s *Store) runMemberTx(ctx context.Context, sess auth.Session, officer bool, opts pgx.TxOptions, fn func(pgx.Tx) error) error {
+	return db.WithTenantOptions(ctx, s.pool, sess.TenantID, opts, func(tx pgx.Tx) error {
 		if officer {
-			if err := auth.RequireMFA(sess); err != nil {
+			if err := s.requireOfficer(ctx, tx, sess); err != nil {
 				return err
 			}
 			var hasRosterName bool
@@ -135,6 +155,21 @@ func (s *Store) withMemberOptions(ctx context.Context, sess auth.Session, office
 			}
 			if !hasRosterName {
 				return ErrForbidden
+			}
+			return fn(tx)
+		}
+		var member, isVeedor bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memberships WHERE tenant_id=$1 AND user_id=$2),
+   EXISTS(SELECT 1 FROM memberships WHERE tenant_id=$1 AND user_id=$2 AND role='veedor')`, sess.TenantID, sess.UserID).Scan(&member, &isVeedor)
+		if err != nil {
+			return err
+		}
+		if !member {
+			return ErrForbidden
+		}
+		if isVeedor {
+			if err := auth.RequireMFA(sess); err != nil {
+				return err
 			}
 		}
 		return fn(tx)
