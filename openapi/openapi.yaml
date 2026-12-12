@@ -128,8 +128,8 @@ paths:
       description: >
         Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any
         tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII
-        school identity fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs
-        without enumerating tenants or matching municipalities.
+        school identity and school year summary fields. Answers 404 `not_found` for unknown,
+        malformed or unassigned slugs without enumerating tenants or matching municipalities.
       parameters:
         - name: slug
           in: path
@@ -138,7 +138,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Public school summary metadata.
+          description: Public school summary metadata and public school years.
           content:
             application/json:
               schema:
@@ -148,7 +148,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/NotFoundError"
   /auth/login:
     post:
       operationId: postAuthLogin
@@ -3551,6 +3551,130 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NotFoundError" }
+  /school-years:
+    get:
+      operationId: getSchoolYears
+      summary: List school years in the active school
+      description: >
+        Any member of the active school may list school years; Officers, school admins and veedors
+        must hold a verified two-factor session (`mfa_required` otherwise). Publishes due closed
+        elections before computing whether the signed-in user may manage student life modules
+        (`canManage`: true for active Officers, or for school admins only when zero active Officers
+        hold office).
+      responses:
+        "200":
+          description: School years ordered active first, then most recently created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolYearsResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a member of the active school (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+    post:
+      operationId: postSchoolYear
+      summary: Create an active school year
+      description: >
+        Active Officers with two-factor authentication (or a school admin with two-factor
+        authentication when zero active Officers hold office, after publishing due closed
+        elections) create a new active school year. Outgoing Officers after voting ends or school
+        admins when an active Board exists receive 403 `forbidden` (`mfa_required` if two-factor
+        verification is missing). Returns 422 `invalid_name` when name is blank or exceeds 80
+        characters, 409 `school_year_active_exists` when another active school year exists, or
+        409 `school_year_exists` when the trimmed name duplicates an existing year in the school.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSchoolYearRequest"
+      responses:
+        "201":
+          description: Active school year created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolYear"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "409":
+          description: Active school year already exists (`school_year_active_exists`) or duplicate name (`school_year_exists`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [school_year_active_exists, school_year_exists]
+        "422":
+          description: Missing, blank or too long school year name (`invalid_name`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_name]
+  /school-years/{id}/close:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: postSchoolYearClose
+      summary: Close an active school year
+      description: >
+        Freezes an active school year (`closed`), recording the close timestamp and preserving
+        historical records read-only. Uses the shared Officer check (publishing due closed elections
+        first) plus mandatory two-factor authentication, with school admin fallback only when zero
+        active Officers hold office. Answers 404 `not_found` for another school's or missing ID, or
+        409 `school_year_closed` when already closed.
+      responses:
+        "200":
+          description: Closed school year.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolYear"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found in the active school (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: School year is already closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [school_year_closed]
 components:
   parameters:
     ReportFrom:
@@ -4481,10 +4605,32 @@ components:
         status:
           type: string
           enum: [ok]
+    SchoolYearStatus:
+      type: string
+      enum: [active, closed]
+    PublicSchoolYear:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, closedAt, championCourseIds]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/SchoolYearStatus"
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        championCourseIds:
+          type: array
+          items:
+            type: string
     PublicSchool:
       type: object
       additionalProperties: false
-      required: [slug, schoolName, publicAccountabilityEnabled]
+      required: [slug, schoolName, publicAccountabilityEnabled, schoolYears]
       properties:
         slug:
           type: string
@@ -4492,6 +4638,52 @@ components:
           type: string
         publicAccountabilityEnabled:
           type: boolean
+        schoolYears:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicSchoolYear"
+    SchoolYear:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, closedAt, championCourseIds, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/SchoolYearStatus"
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        championCourseIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+    SchoolYearsResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYears, canManage]
+      properties:
+        schoolYears:
+          type: array
+          items:
+            $ref: "#/components/schemas/SchoolYear"
+        canManage:
+          type: boolean
+    CreateSchoolYearRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
     Error:
       type: object
       required: [error]

@@ -56,6 +56,10 @@ export function usePathname(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
 }
 
+export function usePathnameSelector<T>(select: (pathname: string) => T): T {
+  return useSyncExternalStore(subscribe, () => select(window.location.pathname));
+}
+
 // A screen holding something that cannot be recovered (issued access codes) asks before
 // the user leaves it through the app or the Back button. Programmatic redirects are not
 // asked. Closing or reloading the tab can only use the browser's own prompt

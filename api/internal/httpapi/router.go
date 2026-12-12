@@ -19,6 +19,7 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/mail"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
 )
 
@@ -61,6 +62,7 @@ type server struct {
 	budgets      *budgets.Store
 	elections    *elections.Store
 	portal       *portal.Store
+	schoolYears  *schoolyears.Store
 	// mailLimiter counts emailed-link requests per client IP and per email.
 	mailLimiter *auth.Limiter
 	// tokenLimiter counts invalid emailed tokens per client IP.
@@ -116,8 +118,9 @@ func NewRouter(d Deps) http.Handler {
 		finance:  finance.NewStore(d.Pool, d.Now),
 		pdf:      gotenberg.New(d.GotenbergURL),
 		// The same clock decides election states, so tests move time by moving Deps.Now.
-		elections: elections.NewStore(d.Pool, d.Now),
-		portal:    portal.NewStore(d.Pool),
+		elections:   elections.NewStore(d.Pool, d.Now),
+		portal:      portal.NewStore(d.Pool),
+		schoolYears: schoolyears.NewStore(d.Pool, d.Now),
 
 		claimLimiter: auth.NewLimiter(perIPMax, claimWindow, d.Now),
 		mailLimiter:  auth.NewLimiter(mailMaxRequests, mailWindow, d.Now).WithMax("ip:", perIPMax),
@@ -132,6 +135,7 @@ func NewRouter(d Deps) http.Handler {
 	s.roster.SetPublisher(s.elections.PublishClosed)
 	s.store.SetPublisher(s.elections.PublishClosed)
 	s.finance.SetPublisher(s.elections.PublishClosed)
+	s.schoolYears.SetPublisher(s.elections.PublishClosed)
 	// Go 1.22 ServeMux rejects registering both DELETE /api/contacts/headings/{id} and
 	// DELETE /api/contacts/{id}/share on the same mux because both match /api/contacts/headings/share.
 	mux := &conflictBypassMux{primary: http.NewServeMux(), secondary: http.NewServeMux()}

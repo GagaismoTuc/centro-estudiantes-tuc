@@ -42,17 +42,18 @@ func TestPublicSchoolOpenAPIContract(t *testing.T) {
 	if got := fmt.Sprint(obj(obj(obj(obj(responses["200"], "200")["content"], "200.content")["application/json"], "200.json")["schema"], "200.schema")["$ref"]); got != "#/components/schemas/PublicSchool" {
 		t.Fatalf("200 schema $ref = %q, want #/components/schemas/PublicSchool", got)
 	}
-	if got := fmt.Sprint(obj(obj(obj(obj(responses["404"], "404")["content"], "404.content")["application/json"], "404.json")["schema"], "404.schema")["$ref"]); got != "#/components/schemas/Error" {
-		t.Fatalf("404 schema $ref = %q, want #/components/schemas/Error", got)
+	if got := fmt.Sprint(obj(obj(obj(obj(responses["404"], "404")["content"], "404.content")["application/json"], "404.json")["schema"], "404.schema")["$ref"]); got != "#/components/schemas/NotFoundError" {
+		t.Fatalf("404 schema $ref = %q, want #/components/schemas/NotFoundError", got)
 	}
 
-	pub := obj(obj(obj(spec["components"], "components")["schemas"], "schemas")["PublicSchool"], "PublicSchool")
+	schemas := obj(obj(spec["components"], "components")["schemas"], "schemas")
+	pub := obj(schemas["PublicSchool"], "PublicSchool")
 	if ap, ok := pub["additionalProperties"].(bool); !ok || ap {
 		t.Fatalf("PublicSchool.additionalProperties = %v, want false", pub["additionalProperties"])
 	}
 
 	props := obj(pub["properties"], "PublicSchool.properties")
-	wantKeys := []string{"publicAccountabilityEnabled", "schoolName", "slug"}
+	wantKeys := []string{"publicAccountabilityEnabled", "schoolName", "schoolYears", "slug"}
 	gotKeys := make([]string, 0, len(props))
 	for k := range props {
 		gotKeys = append(gotKeys, k)
@@ -78,6 +79,38 @@ func TestPublicSchoolOpenAPIContract(t *testing.T) {
 	slices.Sort(gotReq)
 	if !slices.Equal(gotReq, wantKeys) {
 		t.Fatalf("PublicSchool.required = %v, want %v", gotReq, wantKeys)
+	}
+
+	psy := obj(schemas["PublicSchoolYear"], "PublicSchoolYear")
+	if ap, ok := psy["additionalProperties"].(bool); !ok || ap {
+		t.Fatalf("PublicSchoolYear.additionalProperties = %v, want false", psy["additionalProperties"])
+	}
+	psyProps := obj(psy["properties"], "PublicSchoolYear.properties")
+	wantYearKeys := []string{"championCourseIds", "closedAt", "id", "name", "status"}
+	gotYearKeys := make([]string, 0, len(psyProps))
+	for k := range psyProps {
+		gotYearKeys = append(gotYearKeys, k)
+	}
+	slices.Sort(gotYearKeys)
+	if !slices.Equal(gotYearKeys, wantYearKeys) {
+		t.Fatalf("PublicSchoolYear properties = %v, want %v", gotYearKeys, wantYearKeys)
+	}
+	for _, piiKey := range []string{"recordedBy", "recordedByName", "publishedBy", "publishedByName", "fullName", "documentNumber", "email"} {
+		if _, exists := psyProps[piiKey]; exists {
+			t.Fatalf("PublicSchoolYear must exclude PII key %q", piiKey)
+		}
+	}
+	rawYearReq, ok := psy["required"].([]any)
+	if !ok {
+		t.Fatalf("PublicSchoolYear.required missing or not a list: %T", psy["required"])
+	}
+	gotYearReq := make([]string, len(rawYearReq))
+	for i, v := range rawYearReq {
+		gotYearReq[i] = fmt.Sprint(v)
+	}
+	slices.Sort(gotYearReq)
+	if !slices.Equal(gotYearReq, wantYearKeys) {
+		t.Fatalf("PublicSchoolYear.required = %v, want %v", gotYearReq, wantYearKeys)
 	}
 }
 
@@ -207,8 +240,12 @@ func TestPublicSchoolPortalFoundation(t *testing.T) {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
-		if !slices.Equal(keys, []string{"publicAccountabilityEnabled", "schoolName", "slug"}) {
+		if !slices.Equal(keys, []string{"publicAccountabilityEnabled", "schoolName", "schoolYears", "slug"}) {
 			t.Fatalf("keys = %v, want exact public DTO fields only", keys)
+		}
+		years, ok := payload["schoolYears"].([]any)
+		if !ok || len(years) != 0 {
+			t.Fatalf("schoolYears = %#v, want non-nil empty array", payload["schoolYears"])
 		}
 		if payload["slug"] != slug || payload["schoolName"] != wantName || payload["publicAccountabilityEnabled"] != false {
 			t.Fatalf("unexpected payload: %v", payload)

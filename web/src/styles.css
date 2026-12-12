@@ -1763,3 +1763,91 @@ select[aria-invalid="true"] {
   justify-content: space-between;
   gap: 0.75rem;
 }
+
+/* ---------- Public School Portal & School Years ---------- */
+.portal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-block-size: 100svh;
+}
+.portal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  inline-size: min(100%, 64rem);
+  margin-inline: auto;
+  padding: 0.875rem 1.25rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--surface);
+}
+.portal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-inline-size: 0;
+}
+.portal-brand__title {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.portal-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.5rem;
+  inline-size: min(100%, 64rem);
+  margin-inline: auto;
+  padding: 1.25rem 1.25rem 3rem;
+}
+.portal-main:focus {
+  outline: none;
+}
+.portal-year-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.portal-year-select {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+.school-year-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.school-year-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.school-year-item__info {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+.school-year-item__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.portal .card__title {
+  margin: 0;
+  font-size: inherit;
+}

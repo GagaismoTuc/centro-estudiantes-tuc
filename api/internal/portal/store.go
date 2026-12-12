@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,11 +29,21 @@ type SchoolIdentity struct {
 	Slug string
 }
 
+// PublicSchoolYear is the sanitized summary of a School year for the public portal (ADR 0008).
+type PublicSchoolYear struct {
+	ID                string
+	Name              string
+	Status            string
+	ClosedAt          *time.Time
+	ChampionCourseIDs []string
+}
+
 // PublicSchool is the sanitized DTO returned by the public portal lookup, excluding all personal data (ADR 0008).
 type PublicSchool struct {
 	Slug                        string
 	SchoolName                  string
 	PublicAccountabilityEnabled bool
+	SchoolYears                 []PublicSchoolYear
 }
 
 // WithSchoolReadOnly resolves slug to an active School and executes fn inside a read-only RLS tenant transaction.
@@ -59,11 +70,35 @@ func (s *Store) WithSchoolReadOnly(ctx context.Context, slug string, fn func(pgx
 // GetPublicSchool returns public, non-PII summary metadata for the School identified by slug.
 func (s *Store) GetPublicSchool(ctx context.Context, slug string) (PublicSchool, error) {
 	var out PublicSchool
-	err := s.WithSchoolReadOnly(ctx, slug, func(_ pgx.Tx, school SchoolIdentity) error {
+	err := s.WithSchoolReadOnly(ctx, slug, func(tx pgx.Tx, school SchoolIdentity) error {
+		years := []PublicSchoolYear{}
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, name, status, closed_at, champion_course_ids
+			FROM school_years
+			WHERE tenant_id = $1
+			ORDER BY (status = 'active') DESC, created_at DESC, id DESC`, school.ID)
+		if err != nil {
+			return fmt.Errorf("portal: list school years: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var y PublicSchoolYear
+			if err := rows.Scan(&y.ID, &y.Name, &y.Status, &y.ClosedAt, &y.ChampionCourseIDs); err != nil {
+				return fmt.Errorf("portal: scan school year: %w", err)
+			}
+			if y.ChampionCourseIDs == nil {
+				y.ChampionCourseIDs = []string{}
+			}
+			years = append(years, y)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("portal: school years rows: %w", err)
+		}
 		out = PublicSchool{
 			Slug:                        school.Slug,
 			SchoolName:                  school.Name,
 			PublicAccountabilityEnabled: false,
+			SchoolYears:                 years,
 		}
 		return nil
 	})
