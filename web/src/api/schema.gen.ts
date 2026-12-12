@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public portal metadata without authentication
+         * @description Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII school identity fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs without enumerating tenants or matching municipalities.
+         */
+        get: operations["getPublicSchool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -2212,6 +2232,11 @@ export interface components {
             /** @enum {string} */
             status: "ok";
         };
+        PublicSchool: {
+            slug: string;
+            schoolName: string;
+            publicAccountabilityEnabled: boolean;
+        };
         Error: {
             error: string;
         };
@@ -2753,6 +2778,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getPublicSchool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public school summary metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSchool"];
+                };
+            };
+            /** @description Unknown, unassigned or invalid school slug (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -4121,7 +4177,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed: `name_required`, `invalid_email`, or `invalid_heading` (missing or archived heading). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4199,7 +4264,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed (`name_required`, `invalid_email`, or `invalid_heading`). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4329,6 +4403,18 @@ export interface operations {
                     "application/json": {
                         /** @enum {string} */
                         error: "already_pending";
+                    };
+                };
+            };
+            /** @description Contact shareable fields exceed limits or contain an invalid phone (`name_too_long`, `zone_too_long`, `phone_too_long`, `invalid_phone`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "name_too_long" | "zone_too_long" | "phone_too_long" | "invalid_phone";
                     };
                 };
             };

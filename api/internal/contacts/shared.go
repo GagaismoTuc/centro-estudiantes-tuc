@@ -92,6 +92,9 @@ func (s *Store) ShareContact(ctx context.Context, sess auth.Session, contactID s
 		if err != nil {
 			return fmt.Errorf("contacts: load contact for share: %w", err)
 		}
+		if err := validateContactFields(&name, &phone, &zone, nil); err != nil {
+			return err
+		}
 
 		var hasPending bool
 		err = tx.QueryRow(ctx, `

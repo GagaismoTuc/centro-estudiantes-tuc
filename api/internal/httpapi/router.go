@@ -18,6 +18,7 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/gotenberg"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/mail"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
 )
 
@@ -59,6 +60,7 @@ type server struct {
 	contacts     *contacts.Store
 	budgets      *budgets.Store
 	elections    *elections.Store
+	portal       *portal.Store
 	// mailLimiter counts emailed-link requests per client IP and per email.
 	mailLimiter *auth.Limiter
 	// tokenLimiter counts invalid emailed tokens per client IP.
@@ -115,6 +117,7 @@ func NewRouter(d Deps) http.Handler {
 		pdf:      gotenberg.New(d.GotenbergURL),
 		// The same clock decides election states, so tests move time by moving Deps.Now.
 		elections: elections.NewStore(d.Pool, d.Now),
+		portal:    portal.NewStore(d.Pool),
 
 		claimLimiter: auth.NewLimiter(perIPMax, claimWindow, d.Now),
 		mailLimiter:  auth.NewLimiter(mailMaxRequests, mailWindow, d.Now).WithMax("ip:", perIPMax),

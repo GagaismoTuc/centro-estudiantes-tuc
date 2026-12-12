@@ -1,10 +1,15 @@
 // Command admin runs operator tasks against the database.
 //
-//	admin bootstrap --org-name NAME --email EMAIL
+//	admin bootstrap --org-name NAME --email EMAIL [--slug SLUG]
 //
-// creates a school organization, its first user and a school_admin membership. The password is
-// read from the first line of stdin, never from a flag, so it stays out of shell history and the
-// process list; on a terminal it is not echoed. It must have 10 to 128 characters.
+// creates a school organization (with an optional public portal slug), its first user and a
+// school_admin membership. The password is read from the first line of stdin, never from a flag, so
+// it stays out of shell history and the process list; on a terminal it is not echoed. It must have
+// 10 to 128 characters.
+//
+//	admin school slug --org-id UUID --slug SLUG
+//
+// assigns or replaces the public portal URL slug of a school using MIGRATE_DATABASE_URL (ADR 0008).
 //
 //	admin reset-mfa --email EMAIL
 //
@@ -38,9 +43,12 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/contacts"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
 )
 
 const usage = "usage: admin bootstrap --org-name NAME --email EMAIL (password on stdin)\n" +
+	"       admin bootstrap --org-name NAME --email EMAIL --slug SLUG (password on stdin)\n" +
+	"       admin school slug --org-id UUID --slug SLUG\n" +
 	"       admin reset-mfa --email EMAIL\n" +
 	"       admin shared-contacts pending\n" +
 	"       admin shared-contacts approve|reject|remove ID\n"
@@ -57,6 +65,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if len(args) > 0 && args[0] == "shared-contacts" {
 		return sharedContacts(ctx, args[1:], stdout, stderr, getenv)
 	}
+	if len(args) > 0 && args[0] == "school" {
+		return schoolCmd(ctx, args[1:], stdout, stderr, getenv)
+	}
 	if len(args) == 0 || args[0] != "bootstrap" {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -65,11 +76,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	fs.SetOutput(stderr)
 	orgName := fs.String("org-name", "", "name of the school")
 	email := fs.String("email", "", "email of the school admin")
+	slug := fs.String("slug", "", "public portal slug for the school")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
+	hasSlug := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "slug" {
+			hasSlug = true
+		}
+	})
 	if strings.TrimSpace(*orgName) == "" || !strings.Contains(*email, "@") || fs.NArg() != 0 {
 		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if hasSlug && portal.ValidateSlug(*slug) != nil {
+		fmt.Fprintln(stderr, "admin: slug_invalid: slug must be 1 to 64 lowercase ASCII letters, digits, or single hyphens")
 		return 2
 	}
 
@@ -90,10 +112,18 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	defer pool.Close()
 
-	orgID, err := auth.NewStore(pool, time.Now).Bootstrap(ctx, strings.TrimSpace(*orgName), *email, password)
+	orgID, err := auth.NewStore(pool, time.Now).BootstrapWithSlug(ctx, strings.TrimSpace(*orgName), *email, password, *slug)
 	if errors.Is(err, auth.ErrEmailTaken) {
 		fmt.Fprintln(stderr, "admin: email already registered")
 		return 1
+	}
+	if errors.Is(err, auth.ErrSlugTaken) {
+		fmt.Fprintln(stderr, "admin: slug already in use")
+		return 1
+	}
+	if errors.Is(err, auth.ErrInvalidSlug) {
+		fmt.Fprintln(stderr, "admin: slug_invalid")
+		return 2
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "admin: %v\n", err)
@@ -155,10 +185,9 @@ func connect(ctx context.Context, stderr io.Writer, getenv func(string) string) 
 	return pool, 0
 }
 
-// connectModerator opens MIGRATE_DATABASE_URL and verifies that the connected role owns
-// shared_contacts (or is superuser), refusing ce_app because ce_app cannot list pending entries or
-// moderate their status.
-func connectModerator(ctx context.Context, stderr io.Writer, getenv func(string) string) (*pgxpool.Pool, int) {
+// connectTableOwner opens MIGRATE_DATABASE_URL and verifies that the connected role owns
+// tableName (or is superuser), refusing ce_app for platform-level schema/slug/moderation tasks.
+func connectTableOwner(ctx context.Context, stderr io.Writer, getenv func(string) string, tableName string) (*pgxpool.Pool, int) {
 	dsn := getenv("MIGRATE_DATABASE_URL")
 	if dsn == "" {
 		fmt.Fprintln(stderr, "admin: MIGRATE_DATABASE_URL is not set")
@@ -173,10 +202,10 @@ func connectModerator(ctx context.Context, stderr io.Writer, getenv func(string)
 	err = pool.QueryRow(ctx, `
 		SELECT rolsuper OR EXISTS (
 			SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-			WHERE n.nspname = 'public' AND c.relname = 'shared_contacts'
+			WHERE n.nspname = 'public' AND c.relname = $1
 			  AND pg_has_role(current_user, c.relowner, 'MEMBER')
 		)
-		FROM pg_roles WHERE rolname = current_user`).Scan(&isOwner)
+		FROM pg_roles WHERE rolname = current_user`, tableName).Scan(&isOwner)
 	if err != nil || !isOwner {
 		pool.Close()
 		if err != nil {
@@ -187,6 +216,58 @@ func connectModerator(ctx context.Context, stderr io.Writer, getenv func(string)
 		return nil, 1
 	}
 	return pool, 0
+}
+
+func schoolCmd(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	if len(args) == 0 || args[0] != "slug" {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	fs := flag.NewFlagSet("school slug", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	orgID := fs.String("org-id", "", "UUID of the school organization")
+	slug := fs.String("slug", "", "public portal slug")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	hasSlug := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "slug" {
+			hasSlug = true
+		}
+	})
+	if strings.TrimSpace(*orgID) == "" || !hasSlug || fs.NArg() != 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if portal.ValidateSlug(*slug) != nil {
+		fmt.Fprintln(stderr, "admin: slug_invalid: slug must be 1 to 64 lowercase ASCII letters, digits, or single hyphens")
+		return 2
+	}
+	pool, code := connectTableOwner(ctx, stderr, getenv, "organizations")
+	if pool == nil {
+		return code
+	}
+	defer pool.Close()
+
+	id := strings.TrimSpace(*orgID)
+	err := portal.SetSchoolSlug(ctx, pool, id, *slug)
+	switch {
+	case errors.Is(err, portal.ErrSchoolNotFound):
+		fmt.Fprintln(stderr, "admin: school not found")
+		return 1
+	case errors.Is(err, portal.ErrSlugTaken):
+		fmt.Fprintln(stderr, "admin: slug already in use")
+		return 1
+	case errors.Is(err, portal.ErrInvalidSlug):
+		fmt.Fprintln(stderr, "admin: slug_invalid")
+		return 2
+	case err != nil:
+		fmt.Fprintf(stderr, "admin: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "set school %s slug to %s\n", id, *slug)
+	return 0
 }
 
 func sharedContacts(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -200,7 +281,7 @@ func sharedContacts(ctx context.Context, args []string, stdout, stderr io.Writer
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		pool, code := connectModerator(ctx, stderr, getenv)
+		pool, code := connectTableOwner(ctx, stderr, getenv, "shared_contacts")
 		if pool == nil {
 			return code
 		}
@@ -224,7 +305,7 @@ func sharedContacts(ctx context.Context, args []string, stdout, stderr io.Writer
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		pool, code := connectModerator(ctx, stderr, getenv)
+		pool, code := connectTableOwner(ctx, stderr, getenv, "shared_contacts")
 		if pool == nil {
 			return code
 		}

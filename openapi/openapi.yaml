@@ -121,6 +121,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /public/schools/{slug}:
+    get:
+      operationId: getPublicSchool
+      summary: Read a school's public portal metadata without authentication
+      description: >
+        Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any
+        tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII
+        school identity fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs
+        without enumerating tenants or matching municipalities.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public school summary metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSchool"
+        "404":
+          description: Unknown, unassigned or invalid school slug (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/login:
     post:
       operationId: postAuthLogin
@@ -1274,10 +1302,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body too large (`body_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: >
-            Validation failed: `name_required`, `invalid_email`, or `invalid_heading` (missing or
-            archived heading).
+            Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`,
+            `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`).
           content:
             application/json:
               schema:
@@ -1318,8 +1352,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body too large (`body_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
-          description: Validation failed (`name_required`, `invalid_email`, or `invalid_heading`).
+          description: >
+            Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`,
+            `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`).
           content:
             application/json:
               schema:
@@ -1463,6 +1505,17 @@ paths:
                   error:
                     type: string
                     enum: [already_pending]
+        "422":
+          description: Contact shareable fields exceed limits or contain an invalid phone (`name_too_long`, `zone_too_long`, `phone_too_long`, `invalid_phone`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [name_too_long, zone_too_long, phone_too_long, invalid_phone]
     delete:
       operationId: deleteContactShare
       summary: Withdraw a shared contact from the shared directory
@@ -4412,6 +4465,17 @@ components:
         status:
           type: string
           enum: [ok]
+    PublicSchool:
+      type: object
+      additionalProperties: false
+      required: [slug, schoolName, publicAccountabilityEnabled]
+      properties:
+        slug:
+          type: string
+        schoolName:
+          type: string
+        publicAccountabilityEnabled:
+          type: boolean
     Error:
       type: object
       required: [error]
@@ -4825,32 +4889,40 @@ components:
       properties:
         name:
           type: string
+          maxLength: 120
         headingId:
           type: string
         phone:
           type: string
+          maxLength: 30
         email:
           type: string
         zone:
           type: string
+          maxLength: 120
         notes:
           type: string
+          maxLength: 2000
     UpdateContactRequest:
       type: object
       additionalProperties: false
       properties:
         name:
           type: string
+          maxLength: 120
         headingId:
           type: string
         phone:
           type: string
+          maxLength: 30
         email:
           type: string
         zone:
           type: string
+          maxLength: 120
         notes:
           type: string
+          maxLength: 2000
     CreateReferencePriceRequest:
       type: object
       required: [description, amountCents, date]
