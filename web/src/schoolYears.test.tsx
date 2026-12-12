@@ -160,8 +160,9 @@ describe("School years management (/ciclos)", () => {
     fireEvent.change(input, { target: { value: "2026" } });
     fireEvent.click(screen.getByRole("button", { name: "Crear ciclo lectivo" }));
 
-    expect(await screen.findByText("No tenés permiso para hacer esto.")).toBeTruthy();
+    const forbiddenMsg = await screen.findByText("No tenés permiso para hacer esto.");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Crear ciclo lectivo" })).toBeNull());
     expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+    expect(document.activeElement).toBe(forbiddenMsg.closest(".form-status"));
   });
 });

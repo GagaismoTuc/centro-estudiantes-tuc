@@ -170,13 +170,12 @@ export function SchoolYears() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <FormStatus status={createStatus} {...createForm.statusProps} />
             <SubmitButton pending={creating}>Crear ciclo lectivo</SubmitButton>
           </form>
         </section>
       )}
 
-      {!canManage && createStatus && <FormStatus status={createStatus} />}
+      <FormStatus status={createStatus} {...createForm.statusProps} />
 
       <section className="panel" aria-labelledby={listHeadingId}>
         <h2 id={listHeadingId}>Ciclos registrados</h2>
