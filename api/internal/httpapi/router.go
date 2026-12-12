@@ -19,8 +19,8 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/mail"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
-	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/schoolyears"
 )
 
 // Deps are the router's dependencies. Pool must connect as a member of ce_app.

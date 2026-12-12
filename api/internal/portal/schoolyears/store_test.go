@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
-	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/schoolyears"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/testdb"
 )
 

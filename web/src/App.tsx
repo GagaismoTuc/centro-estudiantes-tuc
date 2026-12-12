@@ -6,7 +6,7 @@ import { AuthLayout } from "./components/AuthLayout.tsx";
 import { PageTitle, useDocumentTitle } from "./components/Page.tsx";
 import { captureFragmentToken } from "./lib/fragment.ts";
 import { destinationFor, readNext, safeNext, withNext } from "./lib/next.ts";
-import { Redirect, usePathname } from "./lib/router.tsx";
+import { Redirect, usePathname, usePathnameSelector } from "./lib/router.tsx";
 import { Claim } from "./screens/Claim.tsx";
 import { Invitation } from "./screens/Invitation.tsx";
 import { CommissionPanel } from "./screens/CommissionPanel.tsx";
@@ -48,8 +48,7 @@ function publicSchoolSlug(path: string): string | null {
 export function App() {
   // Before any request: move an emailed `#token=` out of the address bar.
   captureFragmentToken();
-  const path = usePathname();
-  const portalSlug = publicSchoolSlug(path);
+  const portalSlug = usePathnameSelector(publicSchoolSlug);
   if (portalSlug !== null) {
     return <PublicSchoolPortal slug={portalSlug} />;
   }

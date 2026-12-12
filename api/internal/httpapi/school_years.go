@@ -7,7 +7,7 @@ import (
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
-	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/schoolyears"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 )
 
 func writeSchoolYearError(w http.ResponseWriter, err error) {
