@@ -81,11 +81,13 @@ func (s *Store) withDueRole(ctx context.Context, sess auth.Session, allowReaders
 		return ErrForbidden
 	}
 	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		roles := []string{"officer"}
-		if allowReaders {
-			roles = dueReaderRoles
+		if !allowReaders {
+			if err := s.requireOfficer(ctx, tx, sess); err != nil {
+				return err
+			}
+			return fn(tx)
 		}
-		allowed, err := hasDueRole(ctx, tx, sess, roles)
+		allowed, err := hasDueRole(ctx, tx, sess, dueReaderRoles)
 		if err != nil {
 			return err
 		}

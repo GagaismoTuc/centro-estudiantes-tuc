@@ -70,7 +70,8 @@ type Store struct {
 	pool *pgxpool.Pool
 	now  func() time.Time
 	// dummy is verified when the email is unknown; computed here so the first miss is not slower.
-	dummy string
+	dummy    string
+	officers *OfficerChecker
 }
 
 // NewStore returns a Store; now is the clock used for session expiry. It panics when now is nil.
@@ -78,7 +79,12 @@ func NewStore(pool *pgxpool.Pool, now func() time.Time) *Store {
 	if now == nil {
 		panic("auth: NewStore needs a clock")
 	}
-	return &Store{pool: pool, now: now, dummy: dummyHash()}
+	return &Store{pool: pool, now: now, dummy: dummyHash(), officers: NewOfficerChecker(nil)}
+}
+
+// SetPublisher installs the closed-election publisher invoked before Membership reads Officer roles (ADR 0007, #160).
+func (s *Store) SetPublisher(publish ElectionPublisher) {
+	s.officers = NewOfficerChecker(publish)
 }
 
 // NormalizeEmail trims and lowercases an email; accounts are matched on this form.
@@ -313,31 +319,34 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 }
 
 // Membership returns the session user's roles slice in the session's tenant and that tenant's name,
-// read in one query; without a tenant or when the membership is removed after sign-in, it returns nil, "", false, nil.
+// publishing any due closed Election in the same transaction before deciding Officer roles (ADR 0007);
+// without a tenant or when the membership is removed after sign-in, it returns nil, "", false, nil.
 // commission reports that the user's roster entry is on the tenant's current Electoral commission (see CommissionRole).
 func (s *Store) Membership(ctx context.Context, sess Session) (roles []string, tenantName string, commission bool, err error) {
 	if sess.TenantID == "" {
 		return nil, "", false, nil
 	}
 	err = db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
-			SELECT array_agg(r.role ORDER BY CASE r.role WHEN 'student' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END), r.name,
+		if err := s.officers.Publish(ctx, tx, sess.TenantID); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `
+			SELECT array_agg(r.role ORDER BY CASE r.role WHEN 'student' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END, r.role), r.name,
 			       EXISTS (SELECT FROM electoral_commission_members cm
 			               JOIN electoral_commissions c ON c.tenant_id = cm.tenant_id AND c.id = cm.commission_id AND c.ended_at IS NULL
 			               JOIN memberships ms ON ms.tenant_id = cm.tenant_id AND ms.roster_member_id = cm.roster_member_id
 			               WHERE cm.tenant_id = $2 AND ms.user_id = $1)
 			FROM (SELECT DISTINCT roles.role, o.name
 			      FROM memberships m JOIN organizations o ON o.id = m.tenant_id
-			      CROSS JOIN LATERAL (SELECT m.role UNION SELECT 'officer' WHERE EXISTS (
-			          SELECT 1 FROM officer_positions p
-			          WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-			      )) roles
+			      CROSS JOIN LATERAL (SELECT m.role UNION SELECT 'officer' WHERE `+officerPositionExistsSQL+`) roles
 			      WHERE m.user_id = $1 AND m.tenant_id = $2) r
 			GROUP BY r.name`, sess.UserID, sess.TenantID).Scan(&roles, &tenantName, &commission)
+		if errors.Is(err, pgx.ErrNoRows) {
+			roles, tenantName, commission = nil, "", false
+			return nil
+		}
+		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, "", false, nil // membership removed after sign-in
-	}
 	if err != nil {
 		return nil, "", false, fmt.Errorf("auth: membership: %w", err)
 	}
