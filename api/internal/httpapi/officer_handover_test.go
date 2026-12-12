@@ -132,7 +132,7 @@ func TestOutgoingOfficerRefusedOnEveryFinanceWriteAfterElectionCloses(t *testing
 	}
 	entryID = idResp.ID
 
-	r = v.do(http.MethodPost, "/api/finance/categories", `{"name":"Eventos","direction":"income"}`, reportIP, v.presidente, nil)
+	r = v.do(http.MethodPost, "/api/finance/categories", `{"name":"Kermesse prueba","direction":"income"}`, reportIP, v.presidente, nil)
 	if r.Code != http.StatusCreated {
 		t.Fatalf("seed category=%d %s", r.Code, r.Body)
 	}

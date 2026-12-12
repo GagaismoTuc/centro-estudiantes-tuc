@@ -34,6 +34,11 @@ func (c *OfficerChecker) Publish(ctx context.Context, tx pgx.Tx, tenant string) 
 	return c.publish(ctx, tx, tenant)
 }
 
+const officerPositionExistsSQL = `EXISTS (
+	SELECT 1 FROM officer_positions p
+	WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
+)`
+
 // IsOfficer publishes any due closed Election of tenant in tx and reports whether userID holds an
 // Officer role or an elected/assigned Officer position in tenant (ADR 0007).
 func (c *OfficerChecker) IsOfficer(ctx context.Context, tx pgx.Tx, tenant, userID string) (bool, error) {
@@ -45,13 +50,7 @@ func (c *OfficerChecker) IsOfficer(ctx context.Context, tx pgx.Tx, tenant, userI
 		SELECT EXISTS (
 			SELECT 1 FROM memberships m
 			WHERE m.tenant_id = $1 AND m.user_id = $2
-			  AND (
-				  m.role = 'officer'
-				  OR EXISTS (
-					  SELECT 1 FROM officer_positions p
-					  WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-				  )
-			  )
+			  AND (m.role = 'officer' OR `+officerPositionExistsSQL+`)
 		)`, tenant, userID).Scan(&ok)
 	return ok, err
 }

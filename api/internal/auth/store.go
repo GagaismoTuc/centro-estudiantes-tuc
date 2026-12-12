@@ -1,14 +1,12 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -329,54 +327,30 @@ func (s *Store) Membership(ctx context.Context, sess Session) (roles []string, t
 		return nil, "", false, nil
 	}
 	err = db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		isOfficer, err := s.officers.IsOfficer(ctx, tx, sess.TenantID, sess.UserID)
-		if err != nil {
+		if err := s.officers.Publish(ctx, tx, sess.TenantID); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `
-			SELECT array_agg(DISTINCT m.role), o.name,
+		err := tx.QueryRow(ctx, `
+			SELECT array_agg(r.role ORDER BY CASE r.role WHEN 'student' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END, r.role), r.name,
 			       EXISTS (SELECT FROM electoral_commission_members cm
 			               JOIN electoral_commissions c ON c.tenant_id = cm.tenant_id AND c.id = cm.commission_id AND c.ended_at IS NULL
 			               JOIN memberships ms ON ms.tenant_id = cm.tenant_id AND ms.roster_member_id = cm.roster_member_id
 			               WHERE cm.tenant_id = $2 AND ms.user_id = $1)
-			FROM memberships m JOIN organizations o ON o.id = m.tenant_id
-			WHERE m.user_id = $1 AND m.tenant_id = $2
-			GROUP BY o.name`, sess.UserID, sess.TenantID).Scan(&roles, &tenantName, &commission)
+			FROM (SELECT DISTINCT roles.role, o.name
+			      FROM memberships m JOIN organizations o ON o.id = m.tenant_id
+			      CROSS JOIN LATERAL (SELECT m.role UNION SELECT 'officer' WHERE `+officerPositionExistsSQL+`) roles
+			      WHERE m.user_id = $1 AND m.tenant_id = $2) r
+			GROUP BY r.name`, sess.UserID, sess.TenantID).Scan(&roles, &tenantName, &commission)
 		if errors.Is(err, pgx.ErrNoRows) {
 			roles, tenantName, commission = nil, "", false
 			return nil
 		}
-		if err != nil {
-			return err
-		}
-		if isOfficer && !slices.Contains(roles, "officer") {
-			roles = append(roles, "officer")
-		}
-		slices.SortFunc(roles, compareRole)
-		return nil
+		return err
 	})
 	if err != nil {
 		return nil, "", false, fmt.Errorf("auth: membership: %w", err)
 	}
 	return roles, tenantName, commission, nil
-}
-
-func roleOrder(role string) int {
-	switch role {
-	case "student":
-		return 0
-	case "officer":
-		return 1
-	default:
-		return 2
-	}
-}
-
-func compareRole(a, b string) int {
-	if d := cmp.Compare(roleOrder(a), roleOrder(b)); d != 0 {
-		return d
-	}
-	return cmp.Compare(a, b)
 }
 
 // DefaultContactHeadings are seeded for every school at creation time (R1).

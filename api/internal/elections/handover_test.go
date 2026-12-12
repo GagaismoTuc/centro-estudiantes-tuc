@@ -176,7 +176,7 @@ func TestSharedCheckHandoverFailureLeavesBoardUnchanged(t *testing.T) {
 func TestAccountabilityRepeatableReadConcurrentWithPublication(t *testing.T) {
 	ctx := integration(t)
 	for range 3 {
-		clk := &fakeClock{on2025(18, 0)}
+		clk := &fakeClock{on2025(9, 0)}
 		v := newVoting(t, ctx)
 		if _, err := tdb.Super.Exec(ctx, `INSERT INTO election_positions (tenant_id, election_id, position_order, name) VALUES ($1, $2, 1, 'Presidente')`, v.tenant, v.election); err != nil {
 			t.Fatal(err)
@@ -196,6 +196,7 @@ func TestAccountabilityRepeatableReadConcurrentWithPublication(t *testing.T) {
 		if err := el.CastVote(ctx, v.tenant, v.election, v.ana, v.azul); err != nil {
 			t.Fatal(err)
 		}
+		clk.t = on2025(18, 0)
 		fin := finance.NewStore(tdb.App, clk.Now)
 		fin.SetPublisher(el.PublishClosed)
 
