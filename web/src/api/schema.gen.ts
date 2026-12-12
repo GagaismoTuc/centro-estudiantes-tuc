@@ -70,7 +70,7 @@ export interface paths {
         };
         /**
          * Read a school's public portal metadata without authentication
-         * @description Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII school identity fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs without enumerating tenants or matching municipalities.
+         * @description Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII school identity and school year summary fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs without enumerating tenants or matching municipalities.
          */
         get: operations["getPublicSchool"];
         put?: never;
@@ -1683,6 +1683,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/school-years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List school years in the active school
+         * @description Any member of the active school may list school years; Officers, school admins and veedors must hold a verified two-factor session (`mfa_required` otherwise). Publishes due closed elections before computing whether the signed-in user may manage student life modules (`canManage`: true for active Officers, or for school admins only when zero active Officers hold office).
+         */
+        get: operations["getSchoolYears"];
+        put?: never;
+        /**
+         * Create an active school year
+         * @description Active Officers with two-factor authentication (or a school admin with two-factor authentication when zero active Officers hold office, after publishing due closed elections) create a new active school year. Outgoing Officers after voting ends or school admins when an active Board exists receive 403 `forbidden` (`mfa_required` if two-factor verification is missing). Returns 422 `invalid_name` when name is blank or exceeds 80 characters, 409 `school_year_active_exists` when another active school year exists, or 409 `school_year_exists` when the trimmed name duplicates an existing year in the school.
+         */
+        post: operations["postSchoolYear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/school-years/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an active school year
+         * @description Freezes an active school year (`closed`), recording the close timestamp and preserving historical records read-only. Uses the shared Officer check (publishing due closed elections first) plus mandatory two-factor authentication, with school admin fallback only when zero active Officers hold office. Answers 404 `not_found` for another school's or missing ID, or 409 `school_year_closed` when already closed.
+         */
+        post: operations["postSchoolYearClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2238,10 +2284,38 @@ export interface components {
             /** @enum {string} */
             status: "ok";
         };
+        /** @enum {string} */
+        SchoolYearStatus: "active" | "closed";
+        PublicSchoolYear: {
+            id: string;
+            name: string;
+            status: components["schemas"]["SchoolYearStatus"];
+            /** Format: date-time */
+            closedAt: string | null;
+            championCourseIds: string[];
+        };
         PublicSchool: {
             slug: string;
             schoolName: string;
             publicAccountabilityEnabled: boolean;
+            schoolYears: components["schemas"]["PublicSchoolYear"][];
+        };
+        SchoolYear: {
+            id: string;
+            name: string;
+            status: components["schemas"]["SchoolYearStatus"];
+            /** Format: date-time */
+            closedAt: string | null;
+            championCourseIds: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SchoolYearsResponse: {
+            schoolYears: components["schemas"]["SchoolYear"][];
+            canManage: boolean;
+        };
+        CreateSchoolYearRequest: {
+            name: string;
         };
         Error: {
             error: string;
@@ -2799,7 +2873,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Public school summary metadata. */
+            /** @description Public school summary metadata and public school years. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2814,7 +2888,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };
@@ -6756,6 +6830,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getSchoolYears: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description School years ordered active first, then most recently created. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYearsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Not a member of the active school (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    postSchoolYear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSchoolYearRequest"];
+            };
+        };
+        responses: {
+            /** @description Active school year created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYear"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Active school year already exists (`school_year_active_exists`) or duplicate name (`school_year_exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_active_exists" | "school_year_exists";
+                    };
+                };
+            };
+            /** @description Missing, blank or too long school year name (`invalid_name`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "invalid_name";
+                    };
+                };
+            };
+        };
+    };
+    postSchoolYearClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYear"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is already closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed";
+                    };
                 };
             };
         };

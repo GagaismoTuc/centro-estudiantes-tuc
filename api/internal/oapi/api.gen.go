@@ -380,6 +380,24 @@ func (e RowErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for SchoolYearStatus.
+const (
+	SchoolYearStatusActive SchoolYearStatus = "active"
+	SchoolYearStatusClosed SchoolYearStatus = "closed"
+)
+
+// Valid indicates whether the value is a known member of the SchoolYearStatus enum.
+func (e SchoolYearStatus) Valid() bool {
+	switch e {
+	case SchoolYearStatusActive:
+		return true
+	case SchoolYearStatusClosed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ShareStatus.
 const (
 	ShareStatusApproved ShareStatus = "approved"
@@ -1721,6 +1739,54 @@ func (e PostMemberOfficer422JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PostSchoolYear409JSONResponseBodyError.
+const (
+	SchoolYearActiveExists PostSchoolYear409JSONResponseBodyError = "school_year_active_exists"
+	SchoolYearExists       PostSchoolYear409JSONResponseBodyError = "school_year_exists"
+)
+
+// Valid indicates whether the value is a known member of the PostSchoolYear409JSONResponseBodyError enum.
+func (e PostSchoolYear409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case SchoolYearActiveExists:
+		return true
+	case SchoolYearExists:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostSchoolYear422JSONResponseBodyError.
+const (
+	PostSchoolYear422JSONResponseBodyErrorInvalidName PostSchoolYear422JSONResponseBodyError = "invalid_name"
+)
+
+// Valid indicates whether the value is a known member of the PostSchoolYear422JSONResponseBodyError enum.
+func (e PostSchoolYear422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PostSchoolYear422JSONResponseBodyErrorInvalidName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostSchoolYearClose409JSONResponseBodyError.
+const (
+	SchoolYearClosed PostSchoolYearClose409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the PostSchoolYearClose409JSONResponseBodyError enum.
+func (e PostSchoolYearClose409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case SchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
 // AccountabilityDueTotal defines model for AccountabilityDueTotal.
 type AccountabilityDueTotal struct {
 	AmountCents int64  `json:"amountCents"`
@@ -1881,6 +1947,11 @@ type CreateReferencePriceRequest struct {
 	// Date Example: 2026-09-01
 	Date        string `json:"date"`
 	Description string `json:"description"`
+}
+
+// CreateSchoolYearRequest defines model for CreateSchoolYearRequest.
+type CreateSchoolYearRequest struct {
+	Name string `json:"name"`
 }
 
 // Election defines model for Election.
@@ -2519,9 +2590,19 @@ type PasswordResetRequest struct {
 
 // PublicSchool defines model for PublicSchool.
 type PublicSchool struct {
-	PublicAccountabilityEnabled bool   `json:"publicAccountabilityEnabled"`
-	SchoolName                  string `json:"schoolName"`
-	Slug                        string `json:"slug"`
+	PublicAccountabilityEnabled bool               `json:"publicAccountabilityEnabled"`
+	SchoolName                  string             `json:"schoolName"`
+	SchoolYears                 []PublicSchoolYear `json:"schoolYears"`
+	Slug                        string             `json:"slug"`
+}
+
+// PublicSchoolYear defines model for PublicSchoolYear.
+type PublicSchoolYear struct {
+	ChampionCourseIds []string         `json:"championCourseIds"`
+	ClosedAt          *time.Time       `json:"closedAt"`
+	Id                string           `json:"id"`
+	Name              string           `json:"name"`
+	Status            SchoolYearStatus `json:"status"`
 }
 
 // RecoveryCodes defines model for RecoveryCodes.
@@ -2594,6 +2675,25 @@ type SchoolMember struct {
 	Position       *string `json:"position"`
 	Roles          []Role  `json:"roles"`
 	RosterMemberId *string `json:"rosterMemberId"`
+}
+
+// SchoolYear defines model for SchoolYear.
+type SchoolYear struct {
+	ChampionCourseIds []string         `json:"championCourseIds"`
+	ClosedAt          *time.Time       `json:"closedAt"`
+	CreatedAt         time.Time        `json:"createdAt"`
+	Id                string           `json:"id"`
+	Name              string           `json:"name"`
+	Status            SchoolYearStatus `json:"status"`
+}
+
+// SchoolYearStatus defines model for SchoolYearStatus.
+type SchoolYearStatus string
+
+// SchoolYearsResponse defines model for SchoolYearsResponse.
+type SchoolYearsResponse struct {
+	CanManage   bool         `json:"canManage"`
+	SchoolYears []SchoolYear `json:"schoolYears"`
 }
 
 // ShareStatus defines model for ShareStatus.
@@ -3012,6 +3112,15 @@ type PostMemberOfficer409JSONResponseBodyError string
 // PostMemberOfficer422JSONResponseBodyError defines parameters for PostMemberOfficer.
 type PostMemberOfficer422JSONResponseBodyError string
 
+// PostSchoolYear409JSONResponseBodyError defines parameters for PostSchoolYear.
+type PostSchoolYear409JSONResponseBodyError string
+
+// PostSchoolYear422JSONResponseBodyError defines parameters for PostSchoolYear.
+type PostSchoolYear422JSONResponseBodyError string
+
+// PostSchoolYearClose409JSONResponseBodyError defines parameters for PostSchoolYearClose.
+type PostSchoolYearClose409JSONResponseBodyError string
+
 // GetSharedContactsParams defines parameters for GetSharedContacts.
 type GetSharedContactsParams struct {
 	Heading *string `form:"heading,omitempty" json:"heading,omitempty"`
@@ -3138,6 +3247,9 @@ type PostMemberInvitationJSONRequestBody PostMemberInvitationJSONBody
 
 // PostMemberOfficerJSONRequestBody defines body for PostMemberOfficer for application/json ContentType.
 type PostMemberOfficerJSONRequestBody PostMemberOfficerJSONBody
+
+// PostSchoolYearJSONRequestBody defines body for PostSchoolYear for application/json ContentType.
+type PostSchoolYearJSONRequestBody = CreateSchoolYearRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -3435,6 +3547,15 @@ type ServerInterface interface {
 	// PostRosterMemberAccessCode Issue an access code for one roster member
 	// (POST /roster/{memberId}/access-code)
 	PostRosterMemberAccessCode(w http.ResponseWriter, r *http.Request, memberId string)
+	// GetSchoolYears List school years in the active school
+	// (GET /school-years)
+	GetSchoolYears(w http.ResponseWriter, r *http.Request)
+	// PostSchoolYear Create an active school year
+	// (POST /school-years)
+	PostSchoolYear(w http.ResponseWriter, r *http.Request)
+	// PostSchoolYearClose Close an active school year
+	// (POST /school-years/{id}/close)
+	PostSchoolYearClose(w http.ResponseWriter, r *http.Request, id string)
 	// GetSharedContacts Search approved contacts in the shared directory
 	// (GET /shared-contacts)
 	GetSharedContacts(w http.ResponseWriter, r *http.Request, params GetSharedContactsParams)
@@ -5660,6 +5781,60 @@ func (siw *ServerInterfaceWrapper) PostRosterMemberAccessCode(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// GetSchoolYears operation middleware
+func (siw *ServerInterfaceWrapper) GetSchoolYears(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSchoolYears(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSchoolYear operation middleware
+func (siw *ServerInterfaceWrapper) PostSchoolYear(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSchoolYear(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSchoolYearClose operation middleware
+func (siw *ServerInterfaceWrapper) PostSchoolYearClose(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSchoolYearClose(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSharedContacts operation middleware
 func (siw *ServerInterfaceWrapper) GetSharedContacts(w http.ResponseWriter, r *http.Request) {
 
@@ -5965,6 +6140,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/finance/dues/{id}/exemptions", wrapper.PostFinanceDueExemptions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/finance/dues/{id}/payments", wrapper.PostFinanceDuePayment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/dues/{id}/members.csv", wrapper.GetFinanceDueMembersCsv)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/school-years", wrapper.GetSchoolYears)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/school-years", wrapper.PostSchoolYear)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/school-years/{id}/close", wrapper.PostSchoolYearClose)
 
 	return m
 }

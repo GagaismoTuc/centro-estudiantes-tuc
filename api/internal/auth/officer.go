@@ -79,3 +79,39 @@ func HasOfficers(ctx context.Context, tx pgx.Tx, tenant string) (bool, error) {
 		    OR EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND role = 'officer')`, tenant).Scan(&ok)
 	return ok, err
 }
+
+// CanManageStudentLife publishes due closed Elections in tx (ADR 0007) and reports whether
+// userID is an active Officer or, when zero active Officers hold office, a school_admin.
+func (c *OfficerChecker) CanManageStudentLife(ctx context.Context, tx pgx.Tx, tenant, userID string) (bool, error) {
+	isOfficer, err := c.IsOfficer(ctx, tx, tenant, userID)
+	if err != nil || isOfficer {
+		return isOfficer, err
+	}
+	hasOfficers, err := HasOfficers(ctx, tx, tenant)
+	if err != nil || hasOfficers {
+		return false, err
+	}
+	var isAdmin bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM memberships
+			WHERE tenant_id = $1 AND user_id = $2 AND role = 'school_admin'
+		)`, tenant, userID).Scan(&isAdmin)
+	return isAdmin, err
+}
+
+// RequireStudentLifeManager enforces Student life write access inside tx (ADR 0007, #185 R4)
+// followed by mandatory two-factor verification.
+func (c *OfficerChecker) RequireStudentLifeManager(ctx context.Context, tx pgx.Tx, sess Session) error {
+	if sess.TenantID == "" || sess.UserID == "" {
+		return ErrForbidden
+	}
+	ok, err := c.CanManageStudentLife(ctx, tx, sess.TenantID, sess.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrForbidden
+	}
+	return RequireMFA(sess)
+}

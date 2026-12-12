@@ -99,11 +99,25 @@ const messages: Record<string, string> = {
   invalid_choice: "Elegí una lista aprobada o votá en blanco.",
   already_voted: "Ya votaste.",
   results_not_available: "Los resultados se ven cuando cierra la elección.",
+  school_year_active_exists: "Ya hay un ciclo lectivo activo en la escuela. Cerralo antes de crear uno nuevo.",
+  school_year_exists: "Ya existe un ciclo lectivo con ese nombre en la escuela.",
+  school_year_closed: "Este ciclo lectivo ya está cerrado y no se puede modificar.",
   network: "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
 };
 
 /** Where the error happened, when the same code needs different advice. */
-export type ErrorContext = "finance" | "due-exemption" | "access-code" | "change-password" | "election" | "election-list" | "mfa" | "mfa-recovery" | "reset" | "verify";
+export type ErrorContext =
+  | "finance"
+  | "due-exemption"
+  | "access-code"
+  | "change-password"
+  | "election"
+  | "election-list"
+  | "mfa"
+  | "mfa-recovery"
+  | "reset"
+  | "school-year"
+  | "verify";
 
 const contextual: Record<ErrorContext, Record<string, string>> = {
   finance: {
@@ -139,6 +153,9 @@ const contextual: Record<ErrorContext, Record<string, string>> = {
   reset: {
     invalid_token: "El enlace para restablecer no es válido o ya venció. Pedí uno nuevo.",
   },
+  "school-year": {
+    invalid_name: "Escribí un nombre para el ciclo lectivo de hasta 80 caracteres.",
+  },
   // The API answers used, expired and unknown links alike, so one sentence covers them.
   verify: {
     invalid_token: "El enlace ya se usó o venció.",
@@ -168,6 +185,7 @@ const fieldsByCode: Record<string, string[]> = {
   name_required: ["name"],
   category_exists: ["name"],
   heading_exists: ["name"],
+  school_year_exists: ["name"],
   invalid_heading: ["headingId"],
   invalid_name: ["name"],
   invalid_window: ["startsAt", "endsAt"],

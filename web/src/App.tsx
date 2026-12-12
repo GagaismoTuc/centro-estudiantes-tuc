@@ -25,14 +25,34 @@ import { MfaEnroll } from "./screens/MfaEnroll.tsx";
 import { MfaVerify } from "./screens/MfaVerify.tsx";
 import { Members } from "./screens/Members.tsx";
 import { ResetPassword } from "./screens/ResetPassword.tsx";
+import { PublicSchoolPortal } from "./screens/PublicSchoolPortal.tsx";
+import { SchoolYears } from "./screens/SchoolYears.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 import { Roster } from "./screens/Roster.tsx";
 import { NotFound, Security } from "./screens/Simple.tsx";
 import { VerifyEmail } from "./screens/VerifyEmail.tsx";
 
+function publicSchoolSlug(path: string): string | null {
+  if (path === "/escuela" || path === "/escuela/") return "";
+  if (!path.startsWith("/escuela/")) return null;
+  const rest = path.slice("/escuela/".length);
+  const slash = rest.indexOf("/");
+  const raw = slash === -1 ? rest : rest.slice(0, slash);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function App() {
   // Before any request: move an emailed `#token=` out of the address bar.
   captureFragmentToken();
+  const path = usePathname();
+  const portalSlug = publicSchoolSlug(path);
+  if (portalSlug !== null) {
+    return <PublicSchoolPortal slug={portalSlug} />;
+  }
   return (
     <SessionProvider>
       <Routes />
@@ -58,6 +78,7 @@ const shellRoutes: Record<string, { page: string; Screen: () => JSX.Element }> =
   "/miembros": { page: "Miembros", Screen: Members },
   "/eleccion": { page: "Elección", Screen: Election },
   "/centro-de-estudiantes": { page: "Centro de estudiantes", Screen: CommissionPanel },
+  "/ciclos": { page: "Ciclos lectivos", Screen: SchoolYears },
   "/presupuestos": { page: "Presupuestos", Screen: EventBudgets },
   "/calculadora": { page: "Calculadora", Screen: Calculator },
   "/contactos": { page: "Contactos", Screen: Contacts },
@@ -94,7 +115,7 @@ function Routes() {
   }
   if (path === "/centro-de-estudiantes" && hasRole(me, "veedor")) return <Redirect to="/eleccion" />;
   if ((path === "/padron" || path === "/miembros") && !hasRole(me, "school_admin")) return <Redirect to="/" />;
-  if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas") && me.role === null) return <Redirect to="/" />;
+  if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos") && me.role === null) return <Redirect to="/" />;
 
   const route = shellRoutes[path];
   return (
