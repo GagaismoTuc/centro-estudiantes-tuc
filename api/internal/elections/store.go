@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
 )
 
@@ -93,8 +94,9 @@ type Election struct {
 
 // Store runs election operations inside db.WithTenant.
 type Store struct {
-	pool *pgxpool.Pool
-	now  func() time.Time
+	pool     *pgxpool.Pool
+	now      func() time.Time
+	officers *auth.OfficerChecker
 	// ballotFault, set only by tests (export_test.go), replaces a vote's Ballot write with its error.
 	ballotFault func() error
 	// handoverFault, set only by tests (export_test.go), fails a Board handover between removing the
@@ -107,7 +109,9 @@ func NewStore(pool *pgxpool.Pool, now func() time.Time) *Store {
 	if now == nil {
 		panic("elections: NewStore needs a clock")
 	}
-	return &Store{pool: pool, now: now}
+	s := &Store{pool: pool, now: now}
+	s.officers = auth.NewOfficerChecker(s.PublishClosed)
+	return s
 }
 
 func (s *Store) stamp() time.Time { return stored(s.now()) }

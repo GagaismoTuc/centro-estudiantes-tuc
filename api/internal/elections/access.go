@@ -23,29 +23,45 @@ type access struct {
 
 func readAccess(ctx context.Context, tx pgx.Tx, tenant, user string) (access, error) {
 	var a access
-	var officer, admin, veedor, officersExist, commissionExists bool
 	var rosterID *string
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2),
-		       EXISTS (SELECT FROM memberships m WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.role = 'officer'
-		               OR EXISTS (SELECT FROM officer_positions p WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id))),
-		       EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role = 'school_admin'),
-		       EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role = 'veedor'),
-		       EXISTS (SELECT FROM electoral_commissions WHERE tenant_id = $1 AND ended_at IS NULL),
-		       EXISTS (SELECT FROM officer_positions WHERE tenant_id = $1)
-		       OR EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND role = 'officer'),
 		       EXISTS (SELECT FROM electoral_commission_members cm
 		               JOIN electoral_commissions c ON c.tenant_id = cm.tenant_id AND c.id = cm.commission_id AND c.ended_at IS NULL
 		               JOIN memberships ms ON ms.tenant_id = cm.tenant_id AND ms.roster_member_id = cm.roster_member_id
 		               WHERE cm.tenant_id = $1 AND ms.user_id = $2),
 		       (SELECT roster_member_id::text FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND roster_member_id IS NOT NULL LIMIT 1)`,
 		tenant, user).
-		Scan(&a.member, &officer, &admin, &veedor, &commissionExists, &officersExist, &a.onCommission, &rosterID)
+		Scan(&a.member, &a.onCommission, &rosterID)
 	if rosterID != nil {
 		a.rosterMemberID = *rosterID
 	}
-	a.designator = officer || (admin && !officersExist) || (veedor && (!officersExist || commissionExists))
 	return a, err
+}
+
+func (s *Store) readDesignatorAccess(ctx context.Context, tx pgx.Tx, tenant, user string) (access, error) {
+	officer, err := s.officers.IsOfficer(ctx, tx, tenant, user)
+	if err != nil {
+		return access{}, err
+	}
+	a, err := readAccess(ctx, tx, tenant, user)
+	if err != nil {
+		return access{}, err
+	}
+	var admin, veedor, commissionExists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role = 'school_admin'),
+		       EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role = 'veedor'),
+		       EXISTS (SELECT FROM electoral_commissions WHERE tenant_id = $1 AND ended_at IS NULL)`,
+		tenant, user).Scan(&admin, &veedor, &commissionExists); err != nil {
+		return access{}, err
+	}
+	officersExist, err := auth.HasOfficers(ctx, tx, tenant)
+	if err != nil {
+		return access{}, err
+	}
+	a.designator = officer || (admin && !officersExist) || (veedor && (!officersExist || commissionExists))
+	return a, nil
 }
 
 func requireVeedorMFA(ctx context.Context, tx pgx.Tx, sess auth.Session) error {
@@ -76,10 +92,7 @@ func (s *Store) asDesignator(ctx context.Context, sess auth.Session, fn func(pgx
 		if err := lockCommission(ctx, tx, sess.TenantID); err != nil {
 			return err
 		}
-		if err := s.publishClosed(ctx, tx, sess.TenantID); err != nil {
-			return err
-		}
-		a, err := readAccess(ctx, tx, sess.TenantID, sess.UserID)
+		a, err := s.readDesignatorAccess(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}
@@ -147,7 +160,7 @@ func (s *Store) Status(ctx context.Context, sess auth.Session) (CommissionStatus
 		if err := requireVeedorMFA(ctx, tx, sess); err != nil {
 			return err
 		}
-		a, err := readAccess(ctx, tx, sess.TenantID, sess.UserID)
+		a, err := s.readDesignatorAccess(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}

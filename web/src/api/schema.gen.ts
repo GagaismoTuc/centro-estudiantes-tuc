@@ -128,7 +128,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current user */
+        /**
+         * Current user
+         * @description Returns the signed-in user, active tenant roles and two-factor state. When the active school has a closed, unpublished Election whose voting window has ended, it publishes the Election (including any Board handover) in the same transaction before deciding roles, so this read may write that publication.
+         */
         get: operations["getAuthMe"];
         put?: never;
         post?: never;
@@ -816,7 +819,7 @@ export interface paths {
         };
         /**
          * Read the active school's current Electoral commission
-         * @description Any member of the active school (student, officer or school admin); a Veedor must prove a second factor. `commission` is null until one is designated. `isMember` says whether the caller's roster entry sits on it; `canDesignate` whether the caller may designate or replace it now by role (any officer when the school has officers, otherwise the school admin, or a Veedor when there are no officers or an existing commission can be replaced before the election opens). Responses carry `Cache-Control: no-store`.
+         * @description Any member of the active school (student, officer or school admin); a Veedor must prove a second factor. `commission` is null until one is designated. `isMember` says whether the caller's roster entry sits on it; `canDesignate` whether the caller may designate or replace it now by role (any officer when the school has officers, otherwise the school admin, or a Veedor when there are no officers or an existing commission can be replaced before the election opens). If the active school has a closed, unpublished Election whose voting window has ended, this read publishes it (including any Board handover and commission mandate end) in the same transaction before computing `commission`, `isMember` and `canDesignate`, so this GET may write that publication. Responses carry `Cache-Control: no-store`.
          */
         get: operations["getElectoralCommission"];
         /**
@@ -1274,7 +1277,10 @@ export interface paths {
         /** List entries in the active school */
         get: operations["getFinanceEntries"];
         put?: never;
-        /** Record an income or expense as an officer with MFA */
+        /**
+         * Record an income or expense as an officer with MFA
+         * @description Publishes any closed, unpublished Election of the active school whose voting window has ended in the same transaction before deciding whether the caller holds Officer authority. Authority is evaluated at recording time rather than the Entry's date, so an outgoing Officer receives `forbidden` (403) once voting has ended even before any result is read, and nothing is written.
+         */
         post: operations["postFinanceEntries"];
         delete?: never;
         options?: never;
@@ -1377,7 +1383,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a frozen Financial accountability report as an Officer with MFA
-         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
+         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
          */
         post: operations["postFinanceAccountabilityReports"];
         delete?: never;
