@@ -66,12 +66,20 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             </li>
           )}
           {(hasRole(me, "officer") || hasRole(me, "school_admin")) && (
-            <li>
-              <Link to="/ciclos" className="nav__item" onClick={onNavigate}>
-                <Icon name="calendar" />
-                Ciclos lectivos
-              </Link>
-            </li>
+            <>
+              <li>
+                <Link to="/ciclos" className="nav__item" onClick={onNavigate}>
+                  <Icon name="calendar" />
+                  Ciclos lectivos
+                </Link>
+              </li>
+              <li>
+                <Link to="/calendario" className="nav__item" onClick={onNavigate}>
+                  <Icon name="calendar" />
+                  Calendario
+                </Link>
+              </li>
+            </>
           )}
           {hasRole(me, "officer") && (
             <li>
