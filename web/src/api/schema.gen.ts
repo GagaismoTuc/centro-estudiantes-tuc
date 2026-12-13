@@ -101,6 +101,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public inter-course ranking leaderboard without authentication
+         * @description Unauthenticated public Ranking leaderboard for a school (ADR 0008). Resolves slug to the active school and executes read-only tenant queries under RLS. Returns active courses ordered by cumulative points descending with standard competition tie ranking (1, 1, 3), ordered stages and disciplines, and zero personal data. Answers 404 `not_found` for unknown slugs or unknown/foreign `schoolYearId`.
+         */
+        get: operations["getPublicSchoolRanking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/schools/{slug}/ranking/courses/{courseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a course's public point breakdown by stage and discipline without authentication
+         * @description Unauthenticated public point breakdown for one Course in a school (ADR 0008). Includes archived courses with `rank` set to null so historical point records remain auditable. Structurally omits recorder user IDs and personal names. Answers 404 `not_found` for unknown slugs, unknown/foreign `schoolYearId`, or unknown/foreign courses.
+         */
+        get: operations["getPublicSchoolCourseBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -1859,6 +1899,233 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List courses in a school year
+         * @description Lists courses for the requested school year (or active / latest closed year when omitted). Requires verified two-factor authentication for Officers, school admins, and veedors; school members without privileged roles receive 403 `forbidden`.
+         */
+        get: operations["getCourses"];
+        put?: never;
+        /**
+         * Create a course in an active school year
+         * @description Officers (ADR 0007) or school admins (at any time, independent of Roster) with verified 2FA create a Course in an active school year. Rejected with 409 `school_year_closed` on a closed school year or `no_active_school_year` if none exists.
+         */
+        post: operations["postCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a course in an active school year */
+        patch: operations["patchCourse"];
+        trace?: never;
+    };
+    "/courses/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive an active course */
+        post: operations["postCourseArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unarchive an archived course */
+        post: operations["postCourseUnarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List ranking stages and disciplines in a school year */
+        get: operations["getRankingStages"];
+        put?: never;
+        /** Create a ranking stage in an active school year */
+        post: operations["postRankingStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder all ranking stages in an active school year */
+        post: operations["postRankingStagesReorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a ranking stage */
+        patch: operations["patchRankingStage"];
+        trace?: never;
+    };
+    "/ranking/stages/{id}/disciplines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a discipline inside a ranking stage */
+        post: operations["postRankingDiscipline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/disciplines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a ranking discipline */
+        patch: operations["patchRankingDiscipline"];
+        trace?: never;
+    };
+    "/ranking/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authenticated inter-course ranking standings */
+        get: operations["getRankingLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/point-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable point entries with full internal audit attribution */
+        get: operations["getRankingPointEntries"];
+        put?: never;
+        /** Record an immutable positive or negative point entry */
+        post: operations["postRankingPointEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/point-entries/{id}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse an immutable point entry once */
+        post: operations["postRankingPointEntryReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2587,6 +2854,191 @@ export interface components {
             schoolYearId: string | null;
             events: components["schemas"]["PublicEvent"][];
         };
+        Course: {
+            id: string;
+            schoolYearId: string;
+            name: string;
+            color: string | null;
+            badge: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CoursesResponse: {
+            schoolYearId: string | null;
+            courses: components["schemas"]["Course"][];
+            canManage: boolean;
+        };
+        CreateCourseRequest: {
+            schoolYearId?: string;
+            name: string;
+            color?: string | null;
+            badge?: string | null;
+        };
+        UpdateCourseRequest: {
+            name?: string;
+            color?: string | null;
+            badge?: string | null;
+        };
+        RankingDiscipline: {
+            id: string;
+            stageId: string;
+            name: string;
+            description: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateRankingDisciplineRequest: {
+            name: string;
+            description?: string | null;
+        };
+        UpdateRankingDisciplineRequest: {
+            name?: string;
+            description?: string | null;
+        };
+        RankingStage: {
+            id: string;
+            schoolYearId: string;
+            name: string;
+            sortOrder: number;
+            eventId: string | null;
+            disciplines: components["schemas"]["RankingDiscipline"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RankingStagesResponse: {
+            schoolYearId: string | null;
+            stages: components["schemas"]["RankingStage"][];
+            canManage: boolean;
+        };
+        CreateRankingStageRequest: {
+            schoolYearId?: string;
+            name: string;
+            sortOrder?: number;
+            eventId?: string | null;
+        };
+        UpdateRankingStageRequest: {
+            name?: string;
+            sortOrder?: number;
+            eventId?: string | null;
+        };
+        ReorderRankingStagesRequest: {
+            schoolYearId?: string;
+            stageIds: string[];
+        };
+        PointEntry: {
+            id: string;
+            schoolYearId: string;
+            stageId: string;
+            stageName: string;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            courseId: string;
+            courseName: string;
+            points: number;
+            occurredOn: string;
+            reason: string;
+            detail: string | null;
+            recordedBy: string;
+            recordedByName: string;
+            reversesEntryId: string | null;
+            reversedByEntryId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PointEntriesResponse: {
+            schoolYearId: string | null;
+            entries: components["schemas"]["PointEntry"][];
+            canManage: boolean;
+        };
+        CreatePointEntryRequest: {
+            schoolYearId?: string;
+            stageId: string;
+            disciplineId?: string | null;
+            courseId: string;
+            points: number;
+            occurredOn: string;
+            reason: string;
+            detail?: string | null;
+        };
+        ReversePointEntryRequest: {
+            reason: string;
+            detail?: string | null;
+        };
+        CourseStanding: {
+            rank: number;
+            course: components["schemas"]["Course"];
+            totalPoints: number;
+            isChampion: boolean;
+        };
+        RankingLeaderboardResponse: {
+            schoolYearId: string | null;
+            standings: components["schemas"]["CourseStanding"][];
+            stages: components["schemas"]["RankingStage"][];
+            canManage: boolean;
+            canManageCourses: boolean;
+        };
+        PublicRankingDiscipline: {
+            id: string;
+            name: string;
+            description: string | null;
+        };
+        PublicRankingStage: {
+            id: string;
+            name: string;
+            sortOrder: number;
+            eventId: string | null;
+            disciplines: components["schemas"]["PublicRankingDiscipline"][];
+        };
+        PublicCourseSummary: {
+            id: string;
+            name: string;
+            color: string | null;
+            badge: string | null;
+            archived: boolean;
+        };
+        PublicCourseStanding: {
+            rank: number;
+            course: components["schemas"]["PublicCourseSummary"];
+            totalPoints: number;
+            isChampion: boolean;
+        };
+        PublicRankingResponse: {
+            schoolYearId: string | null;
+            standings: components["schemas"]["PublicCourseStanding"][];
+            stages: components["schemas"]["PublicRankingStage"][];
+        };
+        PublicPointEntry: {
+            id: string;
+            occurredOn: string;
+            points: number;
+            reason: string;
+            detail: string | null;
+            reversesEntryId: string | null;
+            reversedByEntryId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PublicDisciplineBreakdown: {
+            discipline: components["schemas"]["PublicRankingDiscipline"];
+            subtotalPoints: number;
+            entries: components["schemas"]["PublicPointEntry"][];
+        };
+        PublicStageBreakdown: {
+            stage: components["schemas"]["PublicRankingStage"];
+            subtotalPoints: number;
+            stageEntries: components["schemas"]["PublicPointEntry"][];
+            disciplines: components["schemas"]["PublicDisciplineBreakdown"][];
+        };
+        PublicCourseBreakdownResponse: {
+            schoolYearId: string | null;
+            course: components["schemas"]["PublicCourseSummary"];
+            rank: number | null;
+            totalPoints: number;
+            isChampion: boolean;
+            stages: components["schemas"]["PublicStageBreakdown"][];
+        };
         Error: {
             error: string;
         };
@@ -3204,6 +3656,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicSchoolRanking: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public inter-course leaderboard for the selected school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRankingResponse"];
+                };
+            };
+            /** @description School slug or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolCourseBreakdown: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public course point breakdown grouped by stage and discipline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCourseBreakdownResponse"];
+                };
+            };
+            /** @description School slug, school year, or course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };
@@ -7658,6 +8177,874 @@ export interface operations {
                 };
             };
             /** @description Invalid cancellation reason (`invalid_cancellation_reason`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCourses: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Courses for the school year with management flag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoursesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created course. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate name (`course_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_exists" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_color`, `invalid_badge`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate name (`course_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_color`, `invalid_badge`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postCourseArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Already archived (`course_already_archived`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_already_archived" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postCourseUnarchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Course not archived (`course_not_archived`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_not_archived" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    getRankingStages: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ordered ranking stages with nested disciplines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStagesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postRankingStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRankingStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Created ranking stage. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year or linked event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate stage (`stage_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "stage_exists" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingStagesReorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRankingStagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Reordered ranking stages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStagesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description No active school year (`no_active_school_year`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Invalid stage order (`invalid_stage_order`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchRankingStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRankingStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ranking stage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Stage or linked event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate stage (`stage_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "stage_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingDiscipline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRankingDisciplineRequest"];
+            };
+        };
+        responses: {
+            /** @description Created ranking discipline. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingDiscipline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Stage not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "discipline_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchRankingDiscipline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRankingDisciplineRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ranking discipline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingDiscipline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Discipline not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "discipline_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRankingLeaderboard: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authenticated standings, stages, and management flags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingLeaderboardResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getRankingPointEntries: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                courseId?: string;
+                stageId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable point audit entries including recordedBy and recordedByName. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntriesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year, course, or stage not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postRankingPointEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePointEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded immutable point entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course, stage, discipline, or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Course archived (`course_archived`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_archived" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_points`, `invalid_date`, `future_date`, `reason_required`, `reason_too_long`, `invalid_detail`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingPointEntryReversal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversePointEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded point reversal entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Point entry not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Entry already reversed (`already_reversed`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "already_reversed" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`cannot_reverse_reversal`, `reason_required`, `reason_too_long`, `invalid_detail`). */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -115,3 +115,34 @@ func (c *OfficerChecker) RequireStudentLifeManager(ctx context.Context, tx pgx.T
 	}
 	return RequireMFA(sess)
 }
+
+// CanManageCourses publishes due closed Elections in tx (ADR 0007) and reports whether
+// userID is an active Officer or a school_admin (#182 S9/S16).
+func (c *OfficerChecker) CanManageCourses(ctx context.Context, tx pgx.Tx, tenant, userID string) (bool, error) {
+	isOfficer, err := c.IsOfficer(ctx, tx, tenant, userID)
+	if err != nil || isOfficer {
+		return isOfficer, err
+	}
+	var isAdmin bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM memberships
+			WHERE tenant_id = $1 AND user_id = $2 AND role = 'school_admin'
+		)`, tenant, userID).Scan(&isAdmin)
+	return isAdmin, err
+}
+
+// RequireCoursesManager enforces Courses write access inside tx (Officer or school_admin + 2FA).
+func (c *OfficerChecker) RequireCoursesManager(ctx context.Context, tx pgx.Tx, sess Session) error {
+	if sess.TenantID == "" || sess.UserID == "" {
+		return ErrForbidden
+	}
+	ok, err := c.CanManageCourses(ctx, tx, sess.TenantID, sess.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrForbidden
+	}
+	return RequireMFA(sess)
+}

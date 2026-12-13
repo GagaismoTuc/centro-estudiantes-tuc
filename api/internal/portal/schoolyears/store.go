@@ -3,6 +3,7 @@ package schoolyears
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -229,13 +230,42 @@ func (s *Store) Close(ctx context.Context, sess auth.Session, id string) (School
 		if status != StatusActive {
 			return ErrClosed
 		}
+		var champions []string
+		if err := tx.QueryRow(ctx, `
+			WITH totals AS (
+				SELECT c.id,
+				       COALESCE(SUM(pe.points), 0)::bigint AS total_points
+				FROM courses c
+				LEFT JOIN point_entries pe
+				  ON pe.tenant_id = c.tenant_id
+				 AND pe.school_year_id = c.school_year_id
+				 AND pe.course_id = c.id
+				WHERE c.tenant_id = $1
+				  AND c.school_year_id = $2
+				  AND c.archived_at IS NULL
+				GROUP BY c.id
+			)
+			SELECT COALESCE(array_agg(id::text ORDER BY id), '{}'::text[])
+			FROM totals
+			WHERE total_points = (SELECT max(total_points) FROM totals)`,
+			sess.TenantID, id,
+		).Scan(&champions); err != nil {
+			return err
+		}
+		if champions == nil {
+			champions = []string{}
+		}
+		championsJSON, err := json.Marshal(champions)
+		if err != nil {
+			return err
+		}
 		now := s.now().UTC().Truncate(time.Microsecond)
 		y, err := scanSchoolYear(tx.QueryRow(ctx, `
 			UPDATE school_years
-			SET status = 'closed', closed_at = $3
+			SET status = 'closed', closed_at = $3, champion_course_ids = $4::jsonb
 			WHERE tenant_id = $1 AND id = $2
 			RETURNING id::text, name, status, closed_at, champion_course_ids, created_at`,
-			sess.TenantID, id, now))
+			sess.TenantID, id, now, string(championsJSON)))
 		if err != nil {
 			return err
 		}

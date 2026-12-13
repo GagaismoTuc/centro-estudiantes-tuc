@@ -20,6 +20,7 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/events"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/ranking"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
 )
@@ -65,6 +66,7 @@ type server struct {
 	portal       *portal.Store
 	schoolYears  *schoolyears.Store
 	events       *events.Store
+	ranking      *ranking.Store
 	// mailLimiter counts emailed-link requests per client IP and per email.
 	mailLimiter *auth.Limiter
 	// tokenLimiter counts invalid emailed tokens per client IP.
@@ -124,6 +126,7 @@ func NewRouter(d Deps) http.Handler {
 		portal:      portal.NewStore(d.Pool),
 		schoolYears: schoolyears.NewStore(d.Pool, d.Now),
 		events:      events.NewStore(d.Pool, d.Now),
+		ranking:     ranking.NewStore(d.Pool, d.Now),
 
 		claimLimiter: auth.NewLimiter(perIPMax, claimWindow, d.Now),
 		mailLimiter:  auth.NewLimiter(mailMaxRequests, mailWindow, d.Now).WithMax("ip:", perIPMax),
@@ -140,6 +143,7 @@ func NewRouter(d Deps) http.Handler {
 	s.finance.SetPublisher(s.elections.PublishClosed)
 	s.schoolYears.SetPublisher(s.elections.PublishClosed)
 	s.events.SetPublisher(s.elections.PublishClosed)
+	s.ranking.SetPublisher(s.elections.PublishClosed)
 	// Go 1.22 ServeMux rejects registering both DELETE /api/contacts/headings/{id} and
 	// DELETE /api/contacts/{id}/share on the same mux because both match /api/contacts/headings/share.
 	mux := &conflictBypassMux{primary: http.NewServeMux(), secondary: http.NewServeMux()}
