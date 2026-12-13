@@ -507,7 +507,7 @@ func TestEventBudgetActualByHeading(t *testing.T) {
 	if err := tdb.Super.QueryRow(ctx, `INSERT INTO users(email,password_hash) VALUES ('other-officer@example.test','hash') RETURNING id::text`).Scan(&foreignUser); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tdb.Super.Exec(ctx, `INSERT INTO finance_entries(tenant_id,category_id,direction,entry_date,amount_cents,description,recorded_by,recorded_by_name,event_budget_id,heading_id) VALUES ($1,$2,'expense','2026-11-14',77700,'Gasto ajeno',$3,'Otro Officer',$4,$5)`, other, foreignCat, foreignUser, foreignBudget, otherHeadings["mesas y sillas"]); err != nil {
+	if _, err := tdb.Super.Exec(ctx, `INSERT INTO finance_entries(tenant_id,category_id,direction,entry_date,amount_cents,description,recorded_by,recorded_by_name,event_id,event_budget_id,heading_id) VALUES ($1,$2,'expense','2026-11-14',77700,'Gasto ajeno',$3,'Otro Officer',$4,$5,$6)`, other, foreignCat, foreignUser, foreignEvent, foreignBudget, otherHeadings["mesas y sillas"]); err != nil {
 		t.Fatal(err)
 	}
 

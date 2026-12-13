@@ -172,6 +172,10 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 		if prevVersion == 0 {
 			t.Fatal("no migration found before 00037")
 		}
+		// Remove the 00049-shape row (budget without heading) before rolling 00049 down to the 00037 pair constraint.
+		if _, err := env.Super.Exec(ctx, `DELETE FROM finance_entries WHERE tenant_id=$1 AND event_budget_id IS NOT NULL AND heading_id IS NULL`, a); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := p.DownTo(ctx, prevVersion); err != nil {
 			t.Fatalf("down to %d: %v", prevVersion, err)
 		}

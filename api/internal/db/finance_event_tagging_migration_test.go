@@ -158,11 +158,11 @@ func TestFinanceEventTaggingMigrationUpDownAndBackfill(t *testing.T) {
 	}
 
 	// RESTRICT blocks deleting referenced Event, and ce_app cannot update/delete finance_entries.
-	err = db.WithTenant(ctx, env.App, tA, func(tx pgx.Tx) error {
-		_, e := tx.Exec(ctx, `DELETE FROM events WHERE tenant_id = $1 AND id = $2`, tA, evAUnbudgeted)
-		return e
-	})
-	wantCode(t, err, "23001", "finance_entries_event_fkey")
+	if _, err = conn.ExecContext(ctx, `DELETE FROM events WHERE tenant_id = $1 AND id = $2`, tA, evAUnbudgeted); err == nil {
+		t.Fatal("expected RESTRICT error deleting event with linked entries")
+	} else {
+		wantCode(t, err, "23001", "finance_entries_event_fkey")
+	}
 
 	for _, stmt := range []string{
 		`UPDATE finance_entries SET event_id = NULL`,

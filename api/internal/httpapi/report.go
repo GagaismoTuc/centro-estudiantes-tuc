@@ -46,8 +46,7 @@ func (s *server) GetFinanceReport(w http.ResponseWriter, r *http.Request, params
 		})
 	}
 	out := oapi.FinanceReport{From: rep.From, To: rep.To, OpeningCents: rep.OpeningCents, ClosingCents: rep.ClosingCents,
-		EventTotals: &eventTotals,
-		Totals:      make([]oapi.FinanceCategoryTotal, 0, len(rep.Totals)), Entries: make([]oapi.FinanceEntry, 0, len(rep.Entries))}
+		Totals: make([]oapi.FinanceCategoryTotal, 0, len(rep.Totals)), Entries: make([]oapi.FinanceEntry, 0, len(rep.Entries))}
 	if rep.EventID != "" {
 		out.EventId = &rep.EventID
 		out.EventTitle = &rep.EventTitle
@@ -60,8 +59,11 @@ func (s *server) GetFinanceReport(w http.ResponseWriter, r *http.Request, params
 			out.ExpenseCents += c.TotalCents
 		}
 	}
-	netCents := out.IncomeCents + out.ExpenseCents
-	out.NetCents = &netCents
+	if rep.EventID != "" || len(rep.EventTotals) > 0 {
+		netCents := out.IncomeCents + out.ExpenseCents
+		out.NetCents = &netCents
+		out.EventTotals = &eventTotals
+	}
 	for _, e := range rep.Entries {
 		out.Entries = append(out.Entries, financeEntry(e))
 	}

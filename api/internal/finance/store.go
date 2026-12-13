@@ -316,11 +316,14 @@ func resolveEventLink(ctx context.Context, tx pgx.Tx, tenantID string, in NewEnt
 		var out resolvedEventLink
 		var archived bool
 		// Lock the budget before inserting an entry, matching saveLine and avoiding lock inversion (#145).
-		e := tx.QueryRow(ctx, `SELECT eb.event_id::text, COALESCE(ev.title,''), eb.name, eb.archived_at IS NOT NULL, eb.starts_on::text, eb.ends_on::text FROM event_budgets eb LEFT JOIN events ev ON ev.tenant_id=eb.tenant_id AND ev.id=eb.event_id WHERE eb.tenant_id=$1 AND eb.id=$2 FOR UPDATE OF eb`, tenantID, in.EventBudgetID).Scan(&out.eventID, &out.eventTitle, &out.budgetName, &archived, &out.budgetStart, &out.budgetEnd)
+		e := tx.QueryRow(ctx, `SELECT name, archived_at IS NOT NULL, starts_on::text, ends_on::text, event_id::text FROM event_budgets WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, tenantID, in.EventBudgetID).Scan(&out.budgetName, &archived, &out.budgetStart, &out.budgetEnd, &out.eventID)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return resolvedEventLink{}, ErrNotFound
 		}
 		if e != nil {
+			return resolvedEventLink{}, e
+		}
+		if e = tx.QueryRow(ctx, `SELECT title FROM events WHERE tenant_id=$1 AND id=$2`, tenantID, out.eventID).Scan(&out.eventTitle); e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return resolvedEventLink{}, e
 		}
 		headingName, e := resolveHeadingInBudget(ctx, tx, tenantID, in.EventBudgetID, in.HeadingID, archived)

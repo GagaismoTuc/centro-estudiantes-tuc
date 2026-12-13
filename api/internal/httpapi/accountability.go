@@ -37,7 +37,10 @@ func accountabilityReport(r finance.AccountabilityReport) oapi.AccountabilityRep
 	}
 	out := oapi.AccountabilityReport{Id: r.ID, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt,
 		OpeningCents: c.OpeningCents, ClosingCents: c.ClosingCents, Totals: make([]oapi.FinanceCategoryTotal, 0, len(c.Totals)),
-		Dues: make([]oapi.AccountabilityDueTotal, 0, len(c.Dues)), EventTotals: &eventTotals, Entries: make([]oapi.AccountabilityEntry, 0, len(c.Entries))}
+		Dues: make([]oapi.AccountabilityDueTotal, 0, len(c.Dues)), Entries: make([]oapi.AccountabilityEntry, 0, len(c.Entries))}
+	if len(eventTotals) > 0 {
+		out.EventTotals = &eventTotals
+	}
 	for _, t := range c.Totals {
 		out.Totals = append(out.Totals, oapi.FinanceCategoryTotal{CategoryId: t.CategoryID, Name: t.Name, Direction: oapi.FinanceCategoryTotalDirection(t.Direction), TotalCents: t.TotalCents})
 	}

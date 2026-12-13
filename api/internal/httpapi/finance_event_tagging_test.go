@@ -432,7 +432,7 @@ func TestAccountabilityReportEventTotalsAndLegacyCompat(t *testing.T) {
 	if err := json.Unmarshal(legacyRec.Body.Bytes(), &legacyDTO); err != nil {
 		t.Fatal(err)
 	}
-	if legacyDTO.EventTotals == nil || len(legacyDTO.EventTotals) != 0 {
-		t.Fatalf("expected non-nil empty eventTotals for legacy report, got %#v", legacyDTO.EventTotals)
+	if len(legacyDTO.EventTotals) != 0 {
+		t.Fatalf("expected empty eventTotals for legacy report, got %#v", legacyDTO.EventTotals)
 	}
 }
