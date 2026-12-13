@@ -81,6 +81,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public calendar events without authentication
+         * @description Unauthenticated public Calendar feed for a school (ADR 0008, ADR 0009). Resolves slug to the active school and executes read-only tenant queries under RLS (`pgx.ReadOnly`). Returns only published and cancelled events (never drafts) for the requested school year (or the active / most recent closed year when omitted), supporting an optional category filter and returning zero personal data or internal budget fields. Answers 404 `not_found` for unknown slugs or unknown/foreign `schoolYearId`.
+         */
+        get: operations["getPublicSchoolEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -490,7 +510,7 @@ export interface paths {
         put?: never;
         /**
          * Create an event budget
-         * @description Officers with a verified second factor only.
+         * @description Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
          */
         post: operations["postEventBudget"];
         delete?: never;
@@ -1729,6 +1749,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List calendar events in the active school
+         * @description Officers, school admins and veedors with a verified two-factor session (`mfa_required` otherwise) list Calendar events across all statuses (including `draft`). Publishes due closed elections before computing `canManage` (`true` for active Officers, or for school admins only when zero active Officers hold office). Regular students receive 403 `forbidden`.
+         */
+        get: operations["getEvents"];
+        put?: never;
+        /**
+         * Create a draft calendar event
+         * @description Active Officers (or school admin fallback when headless) with verified 2FA create a Calendar event in `draft` status inside an active school year. Rejected with 409 `no_active_school_year` if omitted and no active school year exists, or 409 `school_year_closed` if targeting a closed school year.
+         */
+        post: operations["postEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a draft or published calendar event
+         * @description Updates event details for a `draft` or `published` Calendar event in an active school year. Cancelled events (`event_cancelled`) and closed school years (`school_year_closed`) are rejected without modifying data.
+         */
+        patch: operations["patchEvent"];
+        trace?: never;
+    };
+    "/events/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a draft calendar event
+         * @description Transitions a `draft` Calendar event in an active school year to `published`. Rejects non-draft events with 409 `event_not_draft` and closed school years with 409 `school_year_closed`.
+         */
+        post: operations["postEventPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a published calendar event
+         * @description Transitions a `published` Calendar event in an active school year to `cancelled` with an optional reason (`cancellationReason`), keeping it visible publicly marked as cancelled. Rejects drafts and already-cancelled events with 409 `event_not_published` and closed school years with 409 `school_year_closed`.
+         */
+        post: operations["postEventCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1771,6 +1881,7 @@ export interface components {
         };
         EventBudgetDetail: {
             id: string;
+            eventId?: string;
             name: string;
             startsOn: string;
             endsOn: string;
@@ -1810,8 +1921,15 @@ export interface components {
             startsOn: string;
             endsOn: string;
         };
+        CreateEventBudgetInput: {
+            name: string;
+            startsOn: string;
+            endsOn: string;
+            eventId?: string;
+        };
         EventBudget: {
             id: string;
+            eventId?: string;
             name: string;
             startsOn: string;
             endsOn: string;
@@ -2316,6 +2434,89 @@ export interface components {
         };
         CreateSchoolYearRequest: {
             name: string;
+        };
+        /** @enum {string} */
+        EventCategory: "deportiva" | "cultural" | "solidaria" | "institucional" | "recreativa";
+        /** @enum {string} */
+        EventStatus: "draft" | "published" | "cancelled";
+        /** @enum {string} */
+        PublicEventStatus: "published" | "cancelled";
+        CalendarEvent: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime: string | null;
+            endTime: string | null;
+            location: string | null;
+            description: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints: boolean;
+            status: components["schemas"]["EventStatus"];
+            cancellationReason: string | null;
+            scheduleEnabled: boolean;
+            hasBudget: boolean;
+            budgetId: string | null;
+            stageId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CalendarEventsResponse: {
+            schoolYearId: string | null;
+            events: components["schemas"]["CalendarEvent"][];
+            canManage: boolean;
+        };
+        CreateEventRequest: {
+            schoolYearId?: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints?: boolean;
+            scheduleEnabled?: boolean;
+        };
+        UpdateEventRequest: {
+            title?: string;
+            startsOn?: string;
+            endsOn?: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category?: components["schemas"]["EventCategory"];
+            awardsPoints?: boolean;
+            scheduleEnabled?: boolean;
+        };
+        CancelEventRequest: {
+            cancellationReason?: string | null;
+        };
+        PublicEvent: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints: boolean;
+            status: components["schemas"]["PublicEventStatus"];
+            cancellationReason?: string | null;
+            hasSchedule: boolean;
+            stageId?: string | null;
+        };
+        PublicEventsResponse: {
+            schoolYearId: string | null;
+            events: components["schemas"]["PublicEvent"][];
         };
         Error: {
             error: string;
@@ -2889,6 +3090,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolEvents: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                category?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public calendar events for the selected school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventsResponse"];
+                };
+            };
+            /** @description School slug or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Invalid category filter (`invalid_category`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -3647,7 +3891,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EventBudgetInput"];
+                "application/json": components["schemas"]["CreateEventBudgetInput"];
             };
         };
         responses: {
@@ -3663,6 +3907,24 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
+            /** @description Referenced event not found in active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event already has a budget (`event_already_has_budget`) or belongs to a closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description name_required or invalid_range. */
             422: {
                 headers: {
@@ -6972,6 +7234,310 @@ export interface operations {
                         /** @enum {string} */
                         error: "school_year_closed";
                     };
+                };
+            };
+        };
+    };
+    getEvents: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                category?: string;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar events ordered by date ascending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Requested school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Invalid `category` (`invalid_category`) or `status` (`invalid_status`) filter. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft calendar event created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Requested school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description No active school year (`no_active_school_year`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event cancelled (`event_cancelled`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_cancelled" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postEventPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event not draft (`event_not_draft`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_not_draft" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postEventCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Cancelled calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event not published (`event_not_published`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_not_published" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Invalid cancellation reason (`invalid_cancellation_reason`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

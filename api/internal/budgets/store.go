@@ -10,9 +10,11 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,8 +27,8 @@ var (
 )
 
 type Budget struct {
-	ID, Name, StartsOn, EndsOn string
-	Archived                   bool
+	ID, EventID, Name, StartsOn, EndsOn string
+	Archived                            bool
 }
 type Store struct{ pool *pgxpool.Pool }
 
@@ -64,27 +66,130 @@ func (s *Store) withRole(ctx context.Context, sess auth.Session, read bool, fn f
 func (s *Store) AuthorizeWrite(ctx context.Context, sess auth.Session) error {
 	return s.asOfficer(ctx, sess, func(pgx.Tx) error { return nil })
 }
-func (s *Store) Create(ctx context.Context, sess auth.Session, name, start, end string) (Budget, error) {
+func (s *Store) Create(ctx context.Context, sess auth.Session, name, start, end string, eventID *string) (Budget, error) {
 	var result Budget
 	err := s.asOfficer(ctx, sess, func(tx pgx.Tx) error {
 		name = strings.TrimSpace(name)
 		if err := validateBudget(name, start, end); err != nil {
 			return err
 		}
-		err := tx.QueryRow(ctx, `INSERT INTO event_budgets (tenant_id,name,starts_on,ends_on) VALUES ($1,$2,$3,$4) RETURNING id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, name, start, end).Scan(&result.ID, &result.Name, &result.StartsOn, &result.EndsOn, &result.Archived)
+		targetEventID, err := resolveBudgetEvent(ctx, tx, sess.TenantID, name, start, end, eventID)
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO event_budgets (tenant_id,event_id,name,starts_on,ends_on) VALUES ($1,$2,$3,$4,$5) RETURNING id::text,event_id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, targetEventID, name, start, end).Scan(&result.ID, &result.EventID, &result.Name, &result.StartsOn, &result.EndsOn, &result.Archived)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "event_budgets_tenant_event_uidx" {
+			return ErrEventBudgetExists
+		}
 		return err
 	})
 	return result, err
 }
 
+func resolveBudgetEvent(ctx context.Context, tx pgx.Tx, tenantID, name, start, end string, eventID *string) (string, error) {
+	if eventID != nil {
+		id := strings.TrimSpace(*eventID)
+		if !validUUID(id) {
+			return "", ErrNotFound
+		}
+		var schoolYearID string
+		err := tx.QueryRow(ctx, `SELECT school_year_id::text FROM events WHERE tenant_id=$1 AND id=$2 FOR SHARE`, tenantID, id).Scan(&schoolYearID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := schoolyears.EnsureActive(ctx, tx, tenantID, schoolYearID); err != nil {
+			if errors.Is(err, schoolyears.ErrClosed) {
+				return "", ErrSchoolYearClosed
+			}
+			if errors.Is(err, schoolyears.ErrNotFound) {
+				return "", ErrNotFound
+			}
+			return "", err
+		}
+		return id, nil
+	}
+
+	schoolYearID, err := ensureActiveSchoolYear(ctx, tx, tenantID, start[:4])
+	if err != nil {
+		return "", err
+	}
+	title := truncateRunes(name, 200)
+	var createdID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO events (tenant_id, school_year_id, title, starts_on, ends_on, category, awards_points, status, schedule_enabled)
+		VALUES ($1, $2, $3, $4::date, $5::date, 'institucional', false, 'draft', false)
+		RETURNING id::text`,
+		tenantID, schoolYearID, title, start, end,
+	).Scan(&createdID)
+	return createdID, err
+}
+
+func ensureActiveSchoolYear(ctx context.Context, tx pgx.Tx, tenantID, fallbackYear string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `SELECT id::text FROM school_years WHERE tenant_id=$1 AND status='active' FOR SHARE`, tenantID).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	candidates := []string{
+		fallbackYear,
+		fallbackYear + " (presupuestos)",
+		fallbackYear + " (" + tenantID[:8] + ")",
+		fallbackYear + "-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+	}
+	for _, candidate := range candidates {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_years WHERE tenant_id=$1 AND lower(btrim(name))=lower(btrim($2)))`, tenantID, candidate).Scan(&taken); err != nil {
+			return "", err
+		}
+		if taken {
+			continue
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO school_years (tenant_id, name, status) VALUES ($1, $2, 'active') RETURNING id::text`, tenantID, candidate).Scan(&id)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if pgErr.ConstraintName == "school_years_one_active_per_tenant_idx" {
+				if err := tx.QueryRow(ctx, `SELECT id::text FROM school_years WHERE tenant_id=$1 AND status='active' FOR SHARE`, tenantID).Scan(&id); err == nil {
+					return id, nil
+				}
+			}
+			continue
+		}
+		return id, err
+	}
+	return "", errors.New("budgets: unable to provision active school year")
+}
+
+func truncateRunes(s string, max int) string {
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	var count int
+	for i := range s {
+		if count == max {
+			return strings.TrimSpace(s[:i])
+		}
+		count++
+	}
+	return s
+}
+
 var (
-	ErrNotFound   = errors.New("budgets: not found")
-	ErrArchived   = errors.New("budgets: archived")
-	ErrHasEntries = errors.New("budgets: has linked entries")
-	ErrQuantity   = errors.New("budgets: invalid quantity")
-	ErrAmount     = errors.New("budgets: invalid amount")
-	ErrDay        = errors.New("budgets: invalid day")
-	ErrKind       = errors.New("budgets: invalid kind")
+	ErrNotFound          = errors.New("budgets: not found")
+	ErrArchived          = errors.New("budgets: archived")
+	ErrHasEntries        = errors.New("budgets: has linked entries")
+	ErrEventBudgetExists = errors.New("budgets: event already has budget")
+	ErrSchoolYearClosed  = errors.New("budgets: school year closed")
+	ErrQuantity          = errors.New("budgets: invalid quantity")
+	ErrAmount            = errors.New("budgets: invalid amount")
+	ErrDay               = errors.New("budgets: invalid day")
+	ErrKind              = errors.New("budgets: invalid kind")
 )
 
 type LineInput struct {
@@ -320,7 +425,7 @@ func (s *Store) Get(ctx context.Context, sess auth.Session, id string) (Detail, 
 		if !validUUID(id) {
 			return ErrNotFound
 		}
-		err := tx.QueryRow(ctx, `SELECT id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL FROM event_budgets WHERE tenant_id=$1 AND id=$2 FOR SHARE`, sess.TenantID, id).Scan(&out.ID, &out.Name, &out.StartsOn, &out.EndsOn, &out.Archived)
+		err := tx.QueryRow(ctx, `SELECT id::text,event_id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL FROM event_budgets WHERE tenant_id=$1 AND id=$2 FOR SHARE`, sess.TenantID, id).Scan(&out.ID, &out.EventID, &out.Name, &out.StartsOn, &out.EndsOn, &out.Archived)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -518,7 +623,7 @@ func (s *Store) Archive(ctx context.Context, sess auth.Session, id string) (Budg
 		if !validUUID(id) {
 			return ErrNotFound
 		}
-		err := tx.QueryRow(ctx, `UPDATE event_budgets SET archived_at=coalesce(archived_at,now()) WHERE tenant_id=$1 AND id=$2 RETURNING id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, id).Scan(&b.ID, &b.Name, &b.StartsOn, &b.EndsOn, &b.Archived)
+		err := tx.QueryRow(ctx, `UPDATE event_budgets SET archived_at=coalesce(archived_at,now()) WHERE tenant_id=$1 AND id=$2 RETURNING id::text,event_id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, id).Scan(&b.ID, &b.EventID, &b.Name, &b.StartsOn, &b.EndsOn, &b.Archived)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -530,14 +635,14 @@ func (s *Store) Archive(ctx context.Context, sess auth.Session, id string) (Budg
 func (s *Store) List(ctx context.Context, sess auth.Session) ([]Budget, error) {
 	out := []Budget{}
 	err := s.asReader(ctx, sess, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL FROM event_budgets WHERE tenant_id=$1 ORDER BY starts_on DESC,id`, sess.TenantID)
+		rows, err := tx.Query(ctx, `SELECT id::text,event_id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL FROM event_budgets WHERE tenant_id=$1 ORDER BY starts_on DESC,id`, sess.TenantID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var b Budget
-			if err := rows.Scan(&b.ID, &b.Name, &b.StartsOn, &b.EndsOn, &b.Archived); err != nil {
+			if err := rows.Scan(&b.ID, &b.EventID, &b.Name, &b.StartsOn, &b.EndsOn, &b.Archived); err != nil {
 				return err
 			}
 			out = append(out, b)
@@ -586,7 +691,7 @@ func (s *Store) Update(ctx context.Context, sess auth.Session, id, name, start, 
 		if outside {
 			return ErrDay
 		}
-		return tx.QueryRow(ctx, `UPDATE event_budgets SET name=$3,starts_on=$4,ends_on=$5 WHERE tenant_id=$1 AND id=$2 RETURNING id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, id, name, start, end).Scan(&out.ID, &out.Name, &out.StartsOn, &out.EndsOn, &out.Archived)
+		return tx.QueryRow(ctx, `UPDATE event_budgets SET name=$3,starts_on=$4,ends_on=$5 WHERE tenant_id=$1 AND id=$2 RETURNING id::text,event_id::text,name,starts_on::text,ends_on::text,archived_at IS NOT NULL`, sess.TenantID, id, name, start, end).Scan(&out.ID, &out.EventID, &out.Name, &out.StartsOn, &out.EndsOn, &out.Archived)
 	})
 	return out, err
 }

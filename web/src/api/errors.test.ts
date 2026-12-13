@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import contract from "../../../openapi/openapi.yaml?raw";
-import { errorMessage } from "./errors.ts";
+import { errorFields, errorMessage } from "./errors.ts";
 
 // Error codes the contract names in backticks (`invalid_credentials`), minus the
 // backticked words that are states, token purposes or CSV columns, plus the two
@@ -54,5 +54,12 @@ describe("shared error messages", () => {
     expect(errorMessage("invalid_amount", "finance")).toBe("Ingres\u00e1 un monto positivo con hasta dos decimales.");
     expect(errorMessage("invalid_date")).toBe("Ingres\u00e1 una fecha v\u00e1lida.");
     expect(errorMessage("invalid_date", "finance")).toBe("Eleg\u00ed una fecha v\u00e1lida.");
+  });
+
+  test("maps calendar event contextual messages and field hints", () => {
+    expect(errorMessage("invalid_category", "event")).toBe("Eleg\u00ed una categor\u00eda v\u00e1lida para el evento.");
+    expect(errorMessage("invalid_range", "event")).toBe("Revis\u00e1 las fechas: la fecha de fin no puede ser anterior a la de inicio.");
+    expect(errorFields("invalid_title")).toEqual(["title"]);
+    expect(errorFields("invalid_time")).toEqual(["startTime", "endTime"]);
   });
 });

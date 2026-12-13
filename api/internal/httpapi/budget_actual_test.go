@@ -60,8 +60,14 @@ func TestBudgetEntryLinkingAndDeleteProtection(t *testing.T) {
 	f, officer, student, admin, officerNoMFA, alquileres, ventas, headings := setupBudgetActualFixture(t, ctx)
 	other := newTenant(t, ctx)
 	foreignHeadings := seedHeadingsForTenant(t, ctx, other)
-	var foreignBudget string
-	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,name,starts_on,ends_on) VALUES ($1,'Otra escuela','2026-09-21','2026-09-25') RETURNING id::text`, other).Scan(&foreignBudget); err != nil {
+	var foreignYear, foreignEvent, foreignBudget string
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO school_years(tenant_id,name) VALUES ($1,'2026') RETURNING id::text`, other).Scan(&foreignYear); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO events(tenant_id,school_year_id,title,starts_on,ends_on,category) VALUES ($1,$2,'Otra escuela','2026-09-21','2026-09-25','institucional') RETURNING id::text`, other, foreignYear).Scan(&foreignEvent); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,event_id,name,starts_on,ends_on) VALUES ($1,$2,'Otra escuela','2026-09-21','2026-09-25') RETURNING id::text`, other, foreignEvent).Scan(&foreignBudget); err != nil {
 		t.Fatal(err)
 	}
 	const ip = "198.51.100.81"
@@ -482,8 +488,14 @@ func TestEventBudgetActualByHeading(t *testing.T) {
 	if _, err := tdb.Super.Exec(ctx, `SELECT seed_finance_categories($1)`, other); err != nil {
 		t.Fatal(err)
 	}
-	var foreignBudget, foreignCat, foreignUser string
-	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,name,starts_on,ends_on) VALUES ($1,'Otra escuela','2026-09-21','2026-09-25') RETURNING id::text`, other).Scan(&foreignBudget); err != nil {
+	var foreignYear, foreignEvent, foreignBudget, foreignCat, foreignUser string
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO school_years(tenant_id,name) VALUES ($1,'2026') RETURNING id::text`, other).Scan(&foreignYear); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO events(tenant_id,school_year_id,title,starts_on,ends_on,category) VALUES ($1,$2,'Otra escuela','2026-09-21','2026-09-25','institucional') RETURNING id::text`, other, foreignYear).Scan(&foreignEvent); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,event_id,name,starts_on,ends_on) VALUES ($1,$2,'Otra escuela','2026-09-21','2026-09-25') RETURNING id::text`, other, foreignEvent).Scan(&foreignBudget); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tdb.Super.Exec(ctx, `INSERT INTO event_budget_lines(tenant_id,budget_id,heading_id,kind,description,quantity,unit_amount_cents) VALUES ($1,$2,$3,'cost','Sillas ajenas',1,99900)`, other, foreignBudget, otherHeadings["mesas y sillas"]); err != nil {

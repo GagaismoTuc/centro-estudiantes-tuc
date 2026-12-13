@@ -149,6 +149,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NotFoundError"
+  /public/schools/{slug}/events:
+    get:
+      operationId: getPublicSchoolEvents
+      summary: Read a school's public calendar events without authentication
+      description: >
+        Unauthenticated public Calendar feed for a school (ADR 0008, ADR 0009). Resolves slug to
+        the active school and executes read-only tenant queries under RLS (`pgx.ReadOnly`). Returns
+        only published and cancelled events (never drafts) for the requested school year (or the
+        active / most recent closed year when omitted), supporting an optional category filter and
+        returning zero personal data or internal budget fields. Answers 404 `not_found` for unknown
+        slugs or unknown/foreign `schoolYearId`.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public calendar events for the selected school year.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicEventsResponse"
+        "404":
+          description: School slug or school year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "422":
+          description: Invalid category filter (`invalid_category`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/login:
     post:
       operationId: postAuthLogin
@@ -840,13 +887,13 @@ paths:
     post:
       operationId: postEventBudget
       summary: Create an event budget
-      description: Officers with a verified second factor only.
+      description: Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/EventBudgetInput"
+              $ref: "#/components/schemas/CreateEventBudgetInput"
       responses:
         "201":
           description: Budget created.
@@ -860,6 +907,18 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/DirectoryForbidden"
+        "404":
+          description: Referenced event not found in active school (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Event already has a budget (`event_already_has_budget`) or belongs to a closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: name_required or invalid_range.
           content:
@@ -3675,6 +3734,268 @@ paths:
                   error:
                     type: string
                     enum: [school_year_closed]
+  /events:
+    get:
+      operationId: getEvents
+      summary: List calendar events in the active school
+      description: >
+        Officers, school admins and veedors with a verified two-factor session (`mfa_required`
+        otherwise) list Calendar events across all statuses (including `draft`). Publishes due closed
+        elections before computing `canManage` (`true` for active Officers, or for school admins only
+        when zero active Officers hold office). Regular students receive 403 `forbidden`.
+      parameters:
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Calendar events ordered by date ascending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEventsResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Requested school year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "422":
+          description: Invalid `category` (`invalid_category`) or `status` (`invalid_status`) filter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: postEvent
+      summary: Create a draft calendar event
+      description: >
+        Active Officers (or school admin fallback when headless) with verified 2FA create a Calendar
+        event in `draft` status inside an active school year. Rejected with 409 `no_active_school_year`
+        if omitted and no active school year exists, or 409 `school_year_closed` if targeting a
+        closed school year.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEventRequest"
+      responses:
+        "201":
+          description: Draft calendar event created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Requested school year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: No active school year (`no_active_school_year`) or school year closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [no_active_school_year, school_year_closed]
+        "422":
+          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: patchEvent
+      summary: Update a draft or published calendar event
+      description: >
+        Updates event details for a `draft` or `published` Calendar event in an active school year.
+        Cancelled events (`event_cancelled`) and closed school years (`school_year_closed`) are
+        rejected without modifying data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEventRequest"
+      responses:
+        "200":
+          description: Updated calendar event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Event cancelled (`event_cancelled`) or school year closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [event_cancelled, school_year_closed]
+        "422":
+          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /events/{id}/publish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: postEventPublish
+      summary: Publish a draft calendar event
+      description: >
+        Transitions a `draft` Calendar event in an active school year to `published`. Rejects
+        non-draft events with 409 `event_not_draft` and closed school years with 409
+        `school_year_closed`.
+      responses:
+        "200":
+          description: Published calendar event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Event not draft (`event_not_draft`) or school year closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [event_not_draft, school_year_closed]
+  /events/{id}/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: postEventCancel
+      summary: Cancel a published calendar event
+      description: >
+        Transitions a `published` Calendar event in an active school year to `cancelled` with an
+        optional reason (`cancellationReason`), keeping it visible publicly marked as cancelled.
+        Rejects drafts and already-cancelled events with 409 `event_not_published` and closed school
+        years with 409 `school_year_closed`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelEventRequest"
+      responses:
+        "200":
+          description: Cancelled calendar event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Event not published (`event_not_published`) or school year closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [event_not_published, school_year_closed]
+        "422":
+          description: Invalid cancellation reason (`invalid_cancellation_reason`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     ReportFrom:
@@ -3882,6 +4203,7 @@ components:
       required: [id, name, startsOn, endsOn, archived, lines, totals, days, byHeading]
       properties:
         id: {type: string}
+        eventId: {type: string}
         name: {type: string}
         startsOn: {type: string}
         endsOn: {type: string}
@@ -3929,11 +4251,21 @@ components:
         name: {type: string}
         startsOn: {type: string}
         endsOn: {type: string}
+    CreateEventBudgetInput:
+      type: object
+      additionalProperties: false
+      required: [name, startsOn, endsOn]
+      properties:
+        name: {type: string}
+        startsOn: {type: string}
+        endsOn: {type: string}
+        eventId: {type: string}
     EventBudget:
       type: object
       required: [id, name, startsOn, endsOn, archived]
       properties:
         id: {type: string}
+        eventId: {type: string}
         name: {type: string}
         startsOn: {type: string}
         endsOn: {type: string}
@@ -4684,6 +5016,143 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    EventCategory:
+      type: string
+      enum: [deportiva, cultural, solidaria, institucional, recreativa]
+    EventStatus:
+      type: string
+      enum: [draft, published, cancelled]
+    PublicEventStatus:
+      type: string
+      enum: [published, cancelled]
+    CalendarEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - schoolYearId
+        - title
+        - startsOn
+        - endsOn
+        - startTime
+        - endTime
+        - location
+        - description
+        - category
+        - awardsPoints
+        - status
+        - cancellationReason
+        - scheduleEnabled
+        - hasBudget
+        - budgetId
+        - stageId
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        title: { type: string }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        startTime: { type: string, nullable: true }
+        endTime: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/EventCategory" }
+        awardsPoints: { type: boolean }
+        status: { $ref: "#/components/schemas/EventStatus" }
+        cancellationReason: { type: string, nullable: true }
+        scheduleEnabled: { type: boolean }
+        hasBudget: { type: boolean }
+        budgetId: { type: string, nullable: true }
+        stageId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CalendarEventsResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, events, canManage]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarEvent"
+        canManage: { type: boolean }
+    CreateEventRequest:
+      type: object
+      additionalProperties: false
+      required: [title, startsOn, endsOn, category]
+      properties:
+        schoolYearId: { type: string }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        startTime: { type: string, nullable: true }
+        endTime: { type: string, nullable: true }
+        location: { type: string, nullable: true, maxLength: 200 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        category: { $ref: "#/components/schemas/EventCategory" }
+        awardsPoints: { type: boolean }
+        scheduleEnabled: { type: boolean }
+    UpdateEventRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        startTime: { type: string, nullable: true }
+        endTime: { type: string, nullable: true }
+        location: { type: string, nullable: true, maxLength: 200 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        category: { $ref: "#/components/schemas/EventCategory" }
+        awardsPoints: { type: boolean }
+        scheduleEnabled: { type: boolean }
+    CancelEventRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        cancellationReason: { type: string, nullable: true, maxLength: 500 }
+    PublicEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - schoolYearId
+        - title
+        - startsOn
+        - endsOn
+        - category
+        - awardsPoints
+        - status
+        - hasSchedule
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        title: { type: string }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        startTime: { type: string, nullable: true }
+        endTime: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/EventCategory" }
+        awardsPoints: { type: boolean }
+        status: { $ref: "#/components/schemas/PublicEventStatus" }
+        cancellationReason: { type: string, nullable: true }
+        hasSchedule: { type: boolean }
+        stageId: { type: string, nullable: true }
+    PublicEventsResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, events]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicEvent"
     Error:
       type: object
       required: [error]

@@ -102,6 +102,17 @@ const messages: Record<string, string> = {
   school_year_active_exists: "Ya hay un ciclo lectivo activo en la escuela. Cerralo antes de crear uno nuevo.",
   school_year_exists: "Ya existe un ciclo lectivo con ese nombre en la escuela.",
   school_year_closed: "Este ciclo lectivo ya está cerrado y no se puede modificar.",
+  no_active_school_year: "No hay un ciclo lectivo activo en la escuela. Creá uno antes de cargar eventos.",
+  event_already_has_budget: "Este evento ya tiene un presupuesto asociado.",
+  event_cancelled: "Este evento está cancelado y no se puede editar.",
+  event_not_draft: "Solo podés publicar eventos que estén en borrador.",
+  event_not_published: "Solo podés cancelar eventos que estén publicados.",
+  invalid_title: "Escribí un título para el evento de hasta 200 caracteres.",
+  invalid_time: "Revisá el horario: usá formato HH:MM y asegurate de que el fin no sea anterior al inicio.",
+  invalid_location: "El lugar puede tener hasta 200 caracteres.",
+  invalid_description: "La descripción puede tener hasta 2000 caracteres.",
+  invalid_status: "Elegí un estado de evento válido.",
+  invalid_cancellation_reason: "El motivo de cancelación puede tener hasta 500 caracteres.",
   network: "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
 };
 
@@ -113,6 +124,7 @@ export type ErrorContext =
   | "change-password"
   | "election"
   | "election-list"
+  | "event"
   | "mfa"
   | "mfa-recovery"
   | "reset"
@@ -143,6 +155,10 @@ const contextual: Record<ErrorContext, Record<string, string>> = {
     invalid_name: "Escribí un nombre para la lista de hasta 80 caracteres.",
     reason_required: "Escribí el motivo del rechazo (hasta 500 caracteres).",
     election_frozen: "La votación ya empezó: las listas no se pueden cambiar.",
+  },
+  event: {
+    invalid_category: "Elegí una categoría válida para el evento.",
+    invalid_range: "Revisá las fechas: la fecha de fin no puede ser anterior a la de inicio.",
   },
   mfa: {
     invalid_code: "El código no es correcto o ya se usó. Probá con el próximo que muestre tu app.",
@@ -196,6 +212,11 @@ const fieldsByCode: Record<string, string[]> = {
   invalid_representative: ["representativeRosterMemberId"],
   reason_required: ["reason"],
   query_too_short: ["candidateQuery"],
+  invalid_title: ["title"],
+  invalid_time: ["startTime", "endTime"],
+  invalid_location: ["location"],
+  invalid_description: ["description"],
+  invalid_cancellation_reason: ["cancellationReason"],
 };
 
 export function errorFields(code: string): string[] {

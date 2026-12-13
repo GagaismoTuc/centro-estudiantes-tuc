@@ -21,6 +21,10 @@ func writeBudgetError(w http.ResponseWriter, err error) {
 		writeError(w, 409, "budget_archived")
 	case errors.Is(err, budgets.ErrHasEntries):
 		writeError(w, 409, "budget_has_entries")
+	case errors.Is(err, budgets.ErrEventBudgetExists):
+		writeError(w, 409, "event_already_has_budget")
+	case errors.Is(err, budgets.ErrSchoolYearClosed):
+		writeError(w, 409, "school_year_closed")
 	case errors.Is(err, budgets.ErrQuantity):
 		writeError(w, 422, "invalid_quantity")
 	case errors.Is(err, budgets.ErrAmount):
@@ -38,7 +42,11 @@ func writeBudgetError(w http.ResponseWriter, err error) {
 	}
 }
 func budgetDTO(b budgets.Budget) oapi.EventBudget {
-	return oapi.EventBudget{Id: b.ID, Name: b.Name, StartsOn: b.StartsOn, EndsOn: b.EndsOn, Archived: b.Archived}
+	var evID *string
+	if b.EventID != "" {
+		evID = &b.EventID
+	}
+	return oapi.EventBudget{Id: b.ID, EventId: evID, Name: b.Name, StartsOn: b.StartsOn, EndsOn: b.EndsOn, Archived: b.Archived}
 }
 func (s *server) PostEventBudget(w http.ResponseWriter, r *http.Request) {
 	sess, ok := rosterSession(w, r)
@@ -53,7 +61,7 @@ func (s *server) PostEventBudget(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req) {
 		return
 	}
-	b, err := s.budgets.Create(r.Context(), sess, req.Name, req.StartsOn, req.EndsOn)
+	b, err := s.budgets.Create(r.Context(), sess, req.Name, req.StartsOn, req.EndsOn, req.EventId)
 	if err != nil {
 		writeBudgetError(w, err)
 		return
@@ -119,7 +127,11 @@ func (s *server) GetEventBudget(w http.ResponseWriter, r *http.Request, id strin
 			IncomeDifferenceCents:  h.IncomeDifferenceCents,
 		})
 	}
-	writeJSON(w, 200, oapi.EventBudgetDetail{Id: b.ID, Name: b.Name, StartsOn: b.StartsOn, EndsOn: b.EndsOn, Archived: b.Archived, Lines: lines, Totals: budgetTotalsDTO(b.Totals), Days: days, ByHeading: byHeading})
+	var evID *string
+	if b.EventID != "" {
+		evID = &b.EventID
+	}
+	writeJSON(w, 200, oapi.EventBudgetDetail{Id: b.ID, EventId: evID, Name: b.Name, StartsOn: b.StartsOn, EndsOn: b.EndsOn, Archived: b.Archived, Lines: lines, Totals: budgetTotalsDTO(b.Totals), Days: days, ByHeading: byHeading})
 }
 
 func (s *server) DeleteEventBudget(w http.ResponseWriter, r *http.Request, id string) {
