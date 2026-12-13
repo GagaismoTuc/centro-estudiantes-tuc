@@ -348,4 +348,45 @@ describe("Authenticated Calendar management (/calendario)", () => {
     expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
     expect(document.activeElement).toBe(forbiddenMsg.closest(".form-status"));
   });
+
+  test("moves focus to form status on failing PATCH /events/{id} (409 event_cancelled and 403) and resets create form after success", async () => {
+    const first = makeEvent({ id: "ev-1", title: "Acto inicial", status: "published" });
+    const second = makeEvent({ id: "ev-2", title: "Nuevo torneo", status: "draft" });
+
+    const sent = mockApi({
+      "GET /auth/me": [ok(officerMe), ok(studentMe)],
+      "GET /school-years": [ok({ schoolYears: [activeYear], canManage: true }), ok({ schoolYears: [activeYear], canManage: false })],
+      "GET /events": [
+        ok({ schoolYearId: "sy-2026", events: [first], canManage: true }),
+        ok({ schoolYearId: "sy-2026", events: [first, second], canManage: true }),
+      ],
+      "POST /events": ok(second, 201),
+      "PATCH /events/ev-1": [fail(409, "event_cancelled"), fail(403, "forbidden")],
+    });
+
+    renderCalendario();
+    const createSection = await screen.findByRole("region", { name: "Nuevo evento" });
+    const titleInput = within(createSection).getByLabelText("Título") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Nuevo torneo" } });
+    fireEvent.change(within(createSection).getByLabelText("Fecha de inicio"), { target: { value: "2026-10-01" } });
+    fireEvent.change(within(createSection).getByLabelText("Fecha de fin"), { target: { value: "2026-10-01" } });
+    fireEvent.click(within(createSection).getByRole("button", { name: "Crear evento" }));
+
+    expect(await screen.findByText(/Creamos el evento «Nuevo torneo»/i)).toBeTruthy();
+    expect((within(screen.getByRole("region", { name: "Nuevo evento" })).getByLabelText("Título") as HTMLInputElement).value).toBe("");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]!);
+    const editRegion = await screen.findByRole("region", { name: "Editar evento" });
+    fireEvent.change(within(editRegion).getByLabelText("Título"), { target: { value: "Acto actualizado" } });
+    fireEvent.click(within(editRegion).getByRole("button", { name: "Guardar cambios" }));
+
+    const cancelledMsg = await screen.findByText("Este evento está cancelado y no se puede editar.");
+    expect(document.activeElement).toBe(cancelledMsg.closest(".form-status"));
+
+    fireEvent.click(within(editRegion).getByRole("button", { name: "Guardar cambios" }));
+    const forbiddenMsg = await screen.findByText("No tenés permiso para hacer esto.");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Guardar cambios" })).toBeNull());
+    expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+    expect(document.activeElement).toBe(forbiddenMsg.closest(".form-status"));
+  });
 });

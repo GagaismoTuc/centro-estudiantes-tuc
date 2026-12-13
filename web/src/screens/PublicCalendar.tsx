@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
@@ -89,12 +89,14 @@ function PublicEventCard({ ev, slug, yearId }: { ev: PublicEvent; slug: string; 
 export function PublicCalendar({ slug, schoolYear }: { slug: string; schoolYear: PublicSchoolYear | null }) {
   const [feed, setFeed] = useState<FeedState>({ status: schoolYear ? "loading" : "idle" });
   const [categoryFilter, setCategoryFilter] = useState<"all" | EventCategory>("all");
+  const requestSeqRef = useRef(0);
 
   const filterHeadingId = useId();
   const upcomingHeadingId = useId();
   const pastHeadingId = useId();
 
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     if (!schoolYear) {
       setFeed({ status: "idle" });
       return;
@@ -108,6 +110,7 @@ export function PublicCalendar({ slug, schoolYear }: { slug: string; schoolYear:
         },
       }),
     );
+    if (seq !== requestSeqRef.current) return;
     if (result.ok) {
       const publicOnly = result.data.events.filter((ev) => ev.status === "published" || ev.status === "cancelled");
       setFeed({ status: "ready", events: publicOnly });

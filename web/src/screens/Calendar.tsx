@@ -411,6 +411,7 @@ export function Calendar() {
   const [loadStatus, setLoadStatus] = useState<Status>(null);
 
   const [formStatus, setFormStatus] = useState<Status>(null);
+  const [createFormKey, setCreateFormKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [actionStatus, setActionStatus] = useState<Status>(null);
@@ -425,6 +426,7 @@ export function Calendar() {
   const cancelButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const cancelReasonRef = useRef<HTMLTextAreaElement>(null);
   const selectedYearIdRef = useRef("");
+  const eventsRequestSeqRef = useRef(0);
   const pendingFocus = useRef<{ type: "form-status" } | { type: "action-status" } | { type: "cancel-btn"; id: string } | null>(null);
   const [focusSeq, setFocusSeq] = useState(0);
 
@@ -445,11 +447,13 @@ export function Calendar() {
 
   const loadEventsForYear = useCallback(
     async (yearId?: string) => {
+      const seq = ++eventsRequestSeqRef.current;
       const result = await call(
         apiClient.GET("/events", {
           params: yearId ? { query: { schoolYearId: yearId } } : {},
         }),
       );
+      if (seq !== eventsRequestSeqRef.current) return;
       if (result.ok) {
         setEventsData(result.data);
         setLoadStatus(null);
@@ -522,6 +526,16 @@ export function Calendar() {
     });
   }, [eventsData, statusFilter, categoryFilter]);
 
+  function failFormMutation(code: string): { ok: false; code: string } {
+    handleAuthCode(code);
+    setFormStatus({ tone: "error", text: errorMessage(code, "event") });
+    if (serverEventFields(code).length === 0) {
+      pendingFocus.current = { type: "form-status" };
+      setFocusSeq((n) => n + 1);
+    }
+    return { ok: false, code };
+  }
+
   async function submitCreate(values: EventFormValues): Promise<{ ok: boolean; code?: string }> {
     setSubmitting(true);
     setFormStatus(null);
@@ -543,19 +557,14 @@ export function Calendar() {
     );
     setSubmitting(false);
     if (result.ok) {
+      setCreateFormKey((k) => k + 1);
       setFormStatus({ tone: "ok", text: `Creamos el evento «${result.data.title}» en estado borrador.` });
       pendingFocus.current = { type: "form-status" };
       setFocusSeq((n) => n + 1);
       await loadEventsForYear(selectedYear?.id);
       return { ok: true };
     }
-    handleAuthCode(result.code);
-    setFormStatus({ tone: "error", text: errorMessage(result.code, "event") });
-    if (serverEventFields(result.code).length === 0) {
-      pendingFocus.current = { type: "form-status" };
-      setFocusSeq((n) => n + 1);
-    }
-    return { ok: false, code: result.code };
+    return failFormMutation(result.code);
   }
 
   async function submitEdit(values: EventFormValues): Promise<{ ok: boolean; code?: string }> {
@@ -587,9 +596,7 @@ export function Calendar() {
       await loadEventsForYear(selectedYear?.id);
       return { ok: true };
     }
-    handleAuthCode(result.code);
-    setFormStatus({ tone: "error", text: errorMessage(result.code, "event") });
-    return { ok: false, code: result.code };
+    return failFormMutation(result.code);
   }
 
   async function publishEvent(ev: CalendarEvent) {
@@ -706,6 +713,7 @@ export function Calendar() {
 
       {canMutateSelectedYear && !editing && (
         <EventForm
+          key={`create-${createFormKey}`}
           heading="Nuevo evento"
           submitLabel="Crear evento"
           initial={EMPTY_FORM}
@@ -770,6 +778,9 @@ export function Calendar() {
       <section className="panel" aria-labelledby={listHeadingId}>
         <h2 id={listHeadingId}>Eventos del ciclo</h2>
         <FormStatus ref={actionStatusRef} status={actionStatus ?? (canReadCalendar ? loadStatus : null)} />
+        {!canReadCalendar && (
+          <p className="muted">Solo la comisión directiva o la administración de la escuela pueden acceder a este calendario.</p>
+        )}
         {eventsData === undefined && canReadCalendar && <p className="muted">Cargando…</p>}
         {eventsData && filteredEvents.length === 0 && (
           <p className="muted">No hay eventos que coincidan con los filtros elegidos.</p>
