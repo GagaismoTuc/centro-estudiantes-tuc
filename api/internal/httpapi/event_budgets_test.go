@@ -524,8 +524,14 @@ func TestEventBudgetTenantIsolation(t *testing.T) {
 	foreignHeadings := seedHeadingsForTenant(t, ctx, other)
 	_, officer, _, _ := f.signInMFA(t, ctx, "officer")
 	const ip = "198.51.100.76"
-	var foreignBudget, foreignLine, foreignContact string
-	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,name,starts_on,ends_on) VALUES ($1,'Foreign','2026-09-21','2026-09-25') RETURNING id::text`, other).Scan(&foreignBudget); err != nil {
+	var foreignYear, foreignEvent, foreignBudget, foreignLine, foreignContact string
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO school_years(tenant_id,name) VALUES ($1,'2026') RETURNING id::text`, other).Scan(&foreignYear); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO events(tenant_id,school_year_id,title,starts_on,ends_on,category) VALUES ($1,$2,'Foreign','2026-09-21','2026-09-25','institucional') RETURNING id::text`, other, foreignYear).Scan(&foreignEvent); err != nil {
+		t.Fatal(err)
+	}
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,event_id,name,starts_on,ends_on) VALUES ($1,$2,'Foreign','2026-09-21','2026-09-25') RETURNING id::text`, other, foreignEvent).Scan(&foreignBudget); err != nil {
 		t.Fatal(err)
 	}
 	if err := tdb.Super.QueryRow(ctx, `INSERT INTO event_budget_lines(tenant_id,budget_id,kind,description,quantity,unit_amount_cents) VALUES ($1,$2,'sponsor','Foreign',1,100) RETURNING id::text`, other, foreignBudget).Scan(&foreignLine); err != nil {

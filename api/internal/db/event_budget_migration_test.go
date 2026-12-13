@@ -26,12 +26,23 @@ func TestEventBudgetMigrationTenantIsolationAndForeignKeys(t *testing.T) {
 			t.Fatalf("%s fail closed count = %d, err = %v", table, count, err)
 		}
 	}
-	var budgetA, budgetB, headingB, contactB string
+	var yearA, yearB, eventA, eventB, budgetA, budgetB, headingB, contactB string
 	for _, v := range []struct {
 		tenant string
+		year   *string
+		event  *string
 		id     *string
-	}{{env.tenantA, &budgetA}, {env.tenantB, &budgetB}} {
-		if err := env.super.QueryRow(ctx, `INSERT INTO event_budgets (tenant_id, name, starts_on, ends_on) VALUES ($1, 'Week', '2026-09-21', '2026-09-25') RETURNING id::text`, v.tenant).Scan(v.id); err != nil {
+	}{
+		{env.tenantA, &yearA, &eventA, &budgetA},
+		{env.tenantB, &yearB, &eventB, &budgetB},
+	} {
+		if err := env.super.QueryRow(ctx, `INSERT INTO school_years (tenant_id, name) VALUES ($1, '2026-eb-mig') RETURNING id::text`, v.tenant).Scan(v.year); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.super.QueryRow(ctx, `INSERT INTO events (tenant_id, school_year_id, title, starts_on, ends_on, category) VALUES ($1, $2, 'Week', '2026-09-21', '2026-09-25', 'institucional') RETURNING id::text`, v.tenant, *v.year).Scan(v.event); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.super.QueryRow(ctx, `INSERT INTO event_budgets (tenant_id, event_id, name, starts_on, ends_on) VALUES ($1, $2, 'Week', '2026-09-21', '2026-09-25') RETURNING id::text`, v.tenant, *v.event).Scan(v.id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,6 +54,8 @@ func TestEventBudgetMigrationTenantIsolationAndForeignKeys(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_, _ = env.super.Exec(context.Background(), `DELETE FROM event_budgets WHERE id IN ($1, $2)`, budgetA, budgetB)
+		_, _ = env.super.Exec(context.Background(), `DELETE FROM events WHERE id IN ($1, $2)`, eventA, eventB)
+		_, _ = env.super.Exec(context.Background(), `DELETE FROM school_years WHERE id IN ($1, $2)`, yearA, yearB)
 		_, _ = env.super.Exec(context.Background(), `DELETE FROM contacts WHERE id=$1`, contactB)
 		_, _ = env.super.Exec(context.Background(), `DELETE FROM contact_headings WHERE id=$1`, headingB)
 	})
