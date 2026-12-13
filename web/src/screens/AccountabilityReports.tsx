@@ -15,8 +15,10 @@ type Summary = components["schemas"]["AccountabilityReportSummary"];
 type Total = Omit<components["schemas"]["FinanceCategoryTotal"], "totalCents"> & { totalCents: string };
 type Entry = Omit<components["schemas"]["AccountabilityEntry"], "amountCents"> & { amountCents: string };
 type DueTotal = Omit<components["schemas"]["AccountabilityDueTotal"], "amountCents"> & { amountCents: string };
+type EventTotal = Omit<components["schemas"]["AccountabilityEventTotal"], "incomeCents" | "expenseCents" | "netCents">
+  & { incomeCents: string; expenseCents: string; netCents: string };
 // moneyRequest keeps every *Cents value as an exact decimal string (int64 beyond 2^53).
-type Report = Summary & { openingCents: string; closingCents: string; totals: Total[]; dues: DueTotal[]; entries: Entry[] };
+type Report = Summary & { openingCents: string; closingCents: string; totals: Total[]; dues: DueTotal[]; eventTotals?: EventTotal[]; entries: Entry[] };
 type Preview = { from: string; to: string; term: string; openingCents: string; closingCents: string; incomeCents: string; expenseCents: string; entries: unknown[] };
 
 const NOTICE = "Una vez publicada no se puede cambiar.";
@@ -240,6 +242,17 @@ function ReportView({ report }: { report: Report }) {
       <h3 id={`${ids}-dues`}>Cuotas</h3>
       <ul className="report-list" aria-labelledby={`${ids}-dues`}>
         {report.dues.map((d) => <li key={d.dueId}><span>{d.name}</span><span>{d.paidCount} de {d.totalCount} pagaron al {formatDate(report.to)}</span></li>)}
+      </ul>
+    </>}
+    {(report.eventTotals?.length ?? 0) > 0 && <>
+      <h3 id={`${ids}-events`}>Totales por evento</h3>
+      <ul className="report-list" aria-labelledby={`${ids}-events`}>
+        {report.eventTotals!.map((et) => (
+          <li key={et.eventId}>
+            <span>{et.eventTitle}</span>
+            <span>Ingresos {formatPesos(et.incomeCents)} {"—"} Gastos {formatPesos(et.expenseCents)} {"—"} Neto {formatPesos(et.netCents)}</span>
+          </li>
+        ))}
       </ul>
     </>}
     <h3 id={`${ids}-entries`}>Movimientos</h3>

@@ -166,3 +166,78 @@ test("R3 an unavailable PDF shows the localized error and focuses it", async () 
   expect(message.closest("[aria-live]")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(message.closest("[aria-live]")));
 });
+
+test("R4 and R6 filters fund report, CSV and PDF by selected Event and renders exact eventTotals", async () => {
+  const taggedSale = { ...sale, eventId: "ev1", eventTitle: "Peña de Primavera" };
+  const eventReport = {
+    from: "2026-03-01",
+    to: "2026-11-30",
+    eventId: "ev1",
+    eventTitle: "Peña de Primavera",
+    openingCents: 0,
+    closingCents: 9007199254740993,
+    incomeCents: 9007199254740995,
+    expenseCents: -2,
+    netCents: 9007199254740993,
+    totals: [{ categoryId: "c1", name: "Ventas", direction: "income", totalCents: 9007199254740995 }],
+    eventTotals: [{ eventId: "ev1", eventTitle: "Peña de Primavera", incomeCents: 9007199254740995, expenseCents: -2, netCents: 9007199254740993 }],
+    entries: [taggedSale],
+  };
+  const sent = mockApi({
+    "GET /auth/me": ok(me()),
+    "GET /finance/events": ok([{ id: "ev1", schoolYearId: "sy1", title: "Peña de Primavera", startsOn: "2026-10-01", endsOn: "2026-10-01" }]),
+    "GET /finance/report": ok(report),
+    "GET /finance/report.pdf": ok("pdf"),
+  });
+  const queries: string[] = [];
+  const handler = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const req = input as Request;
+    const url = new URL(req.url);
+    if (url.pathname === "/api/finance/report" && url.searchParams.get("eventId") === "ev1") {
+      queries.push(url.search);
+      return new Response(
+        '{"from":"2026-03-01","to":"2026-11-30","eventId":"ev1","eventTitle":"Peña de Primavera","openingCents":0,"closingCents":9007199254740993,"incomeCents":9007199254740995,"expenseCents":-2,"netCents":9007199254740993,"totals":[{"categoryId":"c1","name":"Ventas","direction":"income","totalCents":9007199254740995}],"eventTotals":[{"eventId":"ev1","eventTitle":"Peña de Primavera","incomeCents":9007199254740995,"expenseCents":-2,"netCents":9007199254740993}],"entries":[{"id":"e1","categoryId":"c1","direction":"income","date":"2026-03-10","amountCents":200000,"description":"Venta de tortas","recordedBy":"Ana Ficticia","recordedAt":"2026-03-10T12:00:00Z","hasReceipt":false,"eventId":"ev1","eventTitle":"Peña de Primavera"}]}',
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    const resp = await handler(input, init);
+    if (url.pathname === "/api/finance/report.pdf") queries.push(url.search);
+    return resp;
+  });
+
+  window.history.replaceState(null, "", "/caja/informe");
+  render(<App />);
+  const eventSelect = await screen.findByLabelText("Evento");
+  await waitFor(() => expect(within(eventSelect).getByRole("option", { name: "Peña de Primavera" })).toBeTruthy());
+
+  fireEvent.change(eventSelect, { target: { value: "ev1" } });
+  chooseRange("2026-03-01", "2026-11-30");
+
+  await waitFor(() => expect(queries).toContain("?from=2026-03-01&to=2026-11-30&eventId=ev1"));
+  const summary = await screen.findByRole("region", { name: "Saldos" });
+  expect(summary.textContent).toContain("Peña de Primavera");
+  expect(within(summary).getByText("Saldo neto").nextElementSibling?.textContent).toBe("$ 90.071.992.547.409,93");
+  const eventSection = screen.getByRole("region", { name: "Totales por evento" });
+  expect(eventSection.textContent).toContain("$ 90.071.992.547.409,95");
+  expect(screen.getByRole("link", { name: "Descargar CSV" }).getAttribute("href")).toBe("/api/finance/report.csv?from=2026-03-01&to=2026-11-30&eventId=ev1");
+  expect(eventReport.netCents).toBe(9007199254740993);
+  expect(sent.length).toBeGreaterThan(0);
+});
+
+test("R4 unknown or hidden Event filter shows accessible not_found error", async () => {
+  mockApi({
+    "GET /auth/me": ok(me()),
+    "GET /finance/events": ok([{ id: "ev-hidden", schoolYearId: "sy1", title: "Oculto", startsOn: "2026-10-01", endsOn: "2026-10-01" }]),
+    "GET /finance/report": [ok(report), fail(404, "not_found")],
+  });
+  window.history.replaceState(null, "", "/caja/informe");
+  render(<App />);
+  const eventSelect = await screen.findByLabelText("Evento");
+  await waitFor(() => expect(within(eventSelect).getByRole("option", { name: "Oculto" })).toBeTruthy());
+
+  fireEvent.change(eventSelect, { target: { value: "ev-hidden" } });
+  chooseRange("2026-03-01", "2026-11-30");
+  const message = await screen.findByText("No encontramos lo que buscabas.");
+  expect(message.closest("[aria-live]")).toBeTruthy();
+});

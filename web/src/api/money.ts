@@ -11,6 +11,7 @@ const MONEY_KEYS = new Set([
   '"incomeCents"',
   '"expenseCents"',
   '"totalCents"',
+  '"netCents"',
   '"paidCents"',
   '"balance"',
   '"owedOnDues"',

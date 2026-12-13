@@ -10,8 +10,24 @@ const categories = [
   { id: "c-ven", name: "Ventas", direction: "income", active: true, reserved: false },
 ];
 
-const activeBudget = { id: "b1", name: "Semana del Estudiante 2026", startsOn: "2026-09-21", endsOn: "2026-09-25", archived: false };
-const archivedBudget = { id: "b2", name: "Pe\u00f1a 2025", startsOn: "2025-10-10", endsOn: "2025-10-11", archived: true };
+const activeEvent = {
+  id: "ev1",
+  schoolYearId: "sy1",
+  title: "Semana del Estudiante 2026",
+  startsOn: "2026-09-21",
+  endsOn: "2026-09-25",
+  category: "institucional",
+  awardsPoints: false,
+  status: "published",
+  scheduleEnabled: false,
+  hasBudget: true,
+  budgetId: "b1",
+  createdAt: "2026-09-01T12:00:00Z",
+  updatedAt: "2026-09-01T12:00:00Z",
+};
+const activeBudget = { id: "b1", eventId: "ev1", name: "Semana del Estudiante 2026", startsOn: "2026-09-21", endsOn: "2026-09-25", archived: false };
+const archivedBudget = { id: "b2", eventId: "ev2", name: "Pe\u00f1a 2025", startsOn: "2025-10-10", endsOn: "2025-10-11", archived: true };
+const archivedEvent = { ...activeEvent, id: "ev2", title: "Pe\u00f1a 2025", budgetId: "b2", status: "draft" };
 
 const budgetDetail = {
   ...activeBudget,
@@ -76,18 +92,21 @@ const linkedEntry = {
   recordedBy: "Ana Ficticia",
   recordedAt: "2026-11-14T15:00:00Z",
   hasReceipt: false,
+  eventId: "ev1",
+  eventTitle: "Semana del Estudiante 2026",
   eventBudgetId: "b1",
   eventBudgetName: "Semana del Estudiante 2026",
   headingId: "h-chairs",
   headingName: "mesas y sillas",
 };
 
-test("R1 and R5 officer links a new movement to an active event and heading, excluding archived budgets", async () => {
+test("R1 and R5 officer links a new movement to a budgeted event and heading", async () => {
   const sent = mockApi({
     "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
     "GET /finance/categories": ok(categories),
     "GET /finance/balance": [ok({ balanceCents: 11000000 }), ok({ balanceCents: 0 })],
     "GET /finance/entries": [ok([]), ok([linkedEntry])],
+    "GET /events": ok({ schoolYearId: "sy1", events: [activeEvent], canManage: true }),
     "GET /event-budgets": ok([activeBudget, archivedBudget]),
     "GET /event-budgets/b1": ok(budgetDetail),
     "POST /finance/entries": ok(linkedEntry, 201),
@@ -99,7 +118,6 @@ test("R1 and R5 officer links a new movement to an active event and heading, exc
 
   const eventSelect = await screen.findByLabelText("Evento (opcional)");
   await waitFor(() => expect(within(eventSelect).getByRole("option", { name: "Semana del Estudiante 2026" })).toBeTruthy());
-  expect(within(eventSelect).queryByRole("option", { name: /Pe\u00f1a 2025/ })).toBeNull();
 
   fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "expense" } });
   fireEvent.change(screen.getByLabelText("Categor\u00eda"), { target: { value: "c-alq" } });
@@ -107,8 +125,8 @@ test("R1 and R5 officer links a new movement to an active event and heading, exc
   fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "110000" } });
   fireEvent.change(screen.getByLabelText("Descripci\u00f3n"), { target: { value: "Alquiler de sillas" } });
 
-  fireEvent.change(eventSelect, { target: { value: "b1" } });
-  const headingSelect = await screen.findByLabelText("Rubro del evento");
+  fireEvent.change(eventSelect, { target: { value: "ev1" } });
+  const headingSelect = await screen.findByLabelText("Rubro del evento (opcional)");
   await waitFor(() => expect(within(headingSelect).getByRole("option", { name: "mesas y sillas" })).toBeTruthy());
   expect(within(headingSelect).getByRole("option", { name: "gazebos" })).toBeTruthy();
   // "sonido" has no line in budgetDetail.lines, so it must not be offered for linking (R2).
@@ -124,21 +142,24 @@ test("R1 and R5 officer links a new movement to an active event and heading, exc
     date: "2026-11-14",
     amountCents: 11000000,
     description: "Alquiler de sillas",
+    eventId: "ev1",
     eventBudgetId: "b1",
     headingId: "h-chairs",
   });
   expect(await screen.findByText("Evento: Semana del Estudiante 2026 \u2014 mesas y sillas")).toBeTruthy();
 });
 
-test("R2 selecting an event without a heading blocks submit, marks aria-invalid, and focuses heading select", async () => {
+test("R2 selecting a budgeted event without a heading submits cleanly without blocking", async () => {
+  const noHeadingEntry = { ...linkedEntry, headingId: undefined, headingName: undefined };
   const sent = mockApi({
     "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
     "GET /finance/categories": ok(categories),
-    "GET /finance/balance": ok({ balanceCents: 11000000 }),
-    "GET /finance/entries": ok([]),
-    "GET /event-budgets": ok([activeBudget]),
+    "GET /finance/balance": [ok({ balanceCents: 11000000 }), ok({ balanceCents: 0 })],
+    "GET /finance/entries": [ok([]), ok([noHeadingEntry])],
+    "GET /events": ok({ schoolYearId: "sy1", events: [activeEvent, archivedEvent], canManage: true }),
+    "GET /event-budgets": ok([activeBudget, archivedBudget]),
     "GET /event-budgets/b1": ok(budgetDetail),
-    "POST /finance/entries": fail(422, "heading_not_in_budget"),
+    "POST /finance/entries": ok(noHeadingEntry, 201),
   });
 
   window.history.replaceState(null, "", "/caja");
@@ -148,33 +169,25 @@ test("R2 selecting an event without a heading blocks submit, marks aria-invalid,
   const eventSelect = await screen.findByLabelText("Evento (opcional)");
   await waitFor(() => expect(within(eventSelect).getByRole("option", { name: "Semana del Estudiante 2026" })).toBeTruthy());
 
+  // Archived budget hides the Heading select cleanly.
+  fireEvent.change(eventSelect, { target: { value: "ev2" } });
+  expect(screen.queryByLabelText(/Rubro del evento/)).toBeNull();
+
   fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "expense" } });
   fireEvent.change(screen.getByLabelText("Categor\u00eda"), { target: { value: "c-alq" } });
   fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-11-14" } });
   fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "110000" } });
   fireEvent.change(screen.getByLabelText("Descripci\u00f3n"), { target: { value: "Alquiler de sillas" } });
-  fireEvent.change(eventSelect, { target: { value: "b1" } });
+  fireEvent.change(eventSelect, { target: { value: "ev1" } });
 
-  const headingSelect = await screen.findByLabelText("Rubro del evento");
+  const headingSelect = await screen.findByLabelText("Rubro del evento (opcional)");
   await waitFor(() => expect(within(headingSelect).getByRole("option", { name: "mesas y sillas" })).toBeTruthy());
 
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-  expect(sentTo(sent, "POST /finance/entries")).toHaveLength(0);
-  expect(headingSelect.getAttribute("aria-invalid")).toBe("true");
-  expect(document.activeElement).toBe(headingSelect);
-  const errId = headingSelect.getAttribute("aria-describedby") ?? "";
-  expect(document.getElementById(errId)?.textContent).toContain("Eleg\u00ed un rubro");
-
-  // Server rejection 422 heading_not_in_budget marks heading select invalid and focuses it once enabled.
-  fireEvent.change(headingSelect, { target: { value: "h-chairs" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   await waitFor(() => expect(sentTo(sent, "POST /finance/entries")).toHaveLength(1));
-  await waitFor(() => {
-    expect(headingSelect.getAttribute("aria-invalid")).toBe("true");
-    expect((headingSelect as HTMLSelectElement).disabled).toBe(false);
-    expect(document.activeElement).toBe(headingSelect);
-  });
-  expect(document.getElementById(headingSelect.getAttribute("aria-describedby") ?? "")?.textContent).toContain("no tiene l\u00edneas");
+  const body = sentTo(sent, "POST /finance/entries")[0]?.body as Record<string, unknown>;
+  expect(body).toMatchObject({ eventId: "ev1" });
+  expect(body).not.toHaveProperty("headingId");
 });
 
 test("R3 and R4 event budget displays budgeted vs actual by heading with expenses and income separate and updates after reversal", async () => {
@@ -326,6 +339,7 @@ test("PRESERVE unlinked movement omits eventBudgetId and headingId and renders w
     "GET /finance/categories": ok(categories),
     "GET /finance/balance": [ok({ balanceCents: 0 }), ok({ balanceCents: 250000 })],
     "GET /finance/entries": [ok([]), ok([unlinkedEntry])],
+    "GET /events": ok({ schoolYearId: "sy1", events: [activeEvent], canManage: true }),
     "GET /event-budgets": ok([activeBudget]),
     "POST /finance/entries": ok(unlinkedEntry, 201),
   });
@@ -342,6 +356,7 @@ test("PRESERVE unlinked movement omits eventBudgetId and headingId and renders w
 
   await waitFor(() => expect(sentTo(sent, "POST /finance/entries")).toHaveLength(1));
   const body = sentTo(sent, "POST /finance/entries")[0]?.body as Record<string, unknown>;
+  expect(body).not.toHaveProperty("eventId");
   expect(body).not.toHaveProperty("eventBudgetId");
   expect(body).not.toHaveProperty("headingId");
   expect(await screen.findByText("Rifa escolar")).toBeTruthy();
@@ -355,6 +370,7 @@ test("server rejection focuses the event heading in the invalid commit", async (
     "GET /finance/categories": ok(categories),
     "GET /finance/balance": ok({ balanceCents: 11000000 }),
     "GET /finance/entries": ok([]),
+    "GET /events": ok({ schoolYearId: "sy1", events: [activeEvent], canManage: true }),
     "GET /event-budgets": ok([activeBudget]),
     "GET /event-budgets/b1": ok(budgetDetail),
     "POST /finance/entries": fail(422, "heading_not_in_budget"),
@@ -369,8 +385,8 @@ test("server rejection focuses the event heading in the invalid commit", async (
   fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-11-14" } });
   fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "110000" } });
   fireEvent.change(screen.getByLabelText("Descripci\u00f3n"), { target: { value: "Alquiler de sillas" } });
-  fireEvent.change(event, { target: { value: "b1" } });
-  const field = await screen.findByLabelText("Rubro del evento");
+  fireEvent.change(event, { target: { value: "ev1" } });
+  const field = await screen.findByLabelText("Rubro del evento (opcional)");
   await waitFor(() => expect(within(field).getByRole("option", { name: "mesas y sillas" })).toBeTruthy());
   fireEvent.change(field, { target: { value: "h-chairs" } });
   expect(document.activeElement).not.toBe(field);

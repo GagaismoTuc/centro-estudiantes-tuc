@@ -1337,7 +1337,7 @@ export interface paths {
         };
         /**
          * Fund report as a PDF download
-         * @description Same readers and inclusive range rules as `/finance/report`; nothing is written.
+         * @description Same readers and filter rules as `/finance/report`; nothing is written.
          */
         get: operations["getFinanceReportPdf"];
         put?: never;
@@ -1357,9 +1357,29 @@ export interface paths {
         };
         /**
          * Fund report as a CSV download
-         * @description Same readers and range rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line ends, amounts with decimal comma and no thousands separator. First a summary section (header `concepto;tipo;monto`, then `Saldo inicial`, one row per Category total with its `tipo` (`ingreso`/`gasto`) and `Saldo final`), an empty line, then the range's ledger with the same columns as `/finance/entries.csv`. A cell starting with `=`, `+`, `-` or `@` gets a leading `'`, except an amount.
+         * @description Same readers and filter rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line ends, amounts with decimal comma and no thousands separator. First a summary section (header `concepto;tipo;monto`, then `Saldo inicial`, one row per Category total with its `tipo` (`ingreso`/`gasto`) and `Saldo final`), an empty line, then the range's ledger with the same columns as `/finance/entries.csv`. A cell starting with `=`, `+`, `-` or `@` gets a leading `'`, except an amount.
          */
         get: operations["getFinanceReportCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Calendar Events visible in Fund reports
+         * @description Officers, school admins and veedors with MFA receive all school Events; students receive published and cancelled Events plus any Event already referenced by Fund entries.
+         */
+        get: operations["getFinanceEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1957,9 +1977,11 @@ export interface components {
             /** Format: int64 */
             amountCents: number;
             description: string;
-            /** @description Optional active Event budget id; must be paired with headingId. */
+            /** @description Optional Calendar Event id (with or without an Event budget). */
+            eventId?: string;
+            /** @description Optional active Event budget id. */
             eventBudgetId?: string;
-            /** @description Optional Heading id with at least one line in eventBudgetId; must be paired with eventBudgetId. */
+            /** @description Optional Heading id with at least one line in the Event budget; rejected (`invalid_event_link`) unless the Event has an active budget. */
             headingId?: string;
         };
         FinanceEntry: {
@@ -1975,6 +1997,10 @@ export interface components {
             recordedAt: string;
             /** @description True when at least one Receipt backs this entry. */
             hasReceipt: boolean;
+            /** @description Present when this entry is tagged with a Calendar Event. */
+            eventId?: string;
+            /** @description Present when this entry is tagged with a Calendar Event; visible to all school members in the ledger. */
+            eventTitle?: string;
             /** @description Present when this entry is linked to an Event budget. */
             eventBudgetId?: string;
             /** @description Present when this entry is linked to an Event budget; visible to all school members in the ledger. */
@@ -2017,11 +2043,41 @@ export interface components {
              */
             totalCents: number;
         };
+        FinanceEventOption: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+        };
+        AccountabilityEventTotal: {
+            eventId: string;
+            eventTitle: string;
+            /**
+             * Format: int64
+             * @description Signed net of income Categories tagged with this Event.
+             */
+            incomeCents: number;
+            /**
+             * Format: int64
+             * @description Signed net of expense Categories tagged with this Event (zero or negative unless reversed).
+             */
+            expenseCents: number;
+            /**
+             * Format: int64
+             * @description incomeCents + expenseCents.
+             */
+            netCents: number;
+        };
         FinanceReport: {
-            /** @description YYYY-MM-DD, inclusive. */
+            /** @description YYYY-MM-DD, inclusive (empty when filtered only by eventId). */
             from: string;
-            /** @description YYYY-MM-DD, inclusive. */
+            /** @description YYYY-MM-DD, inclusive (empty when filtered only by eventId). */
             to: string;
+            /** @description Present when filtered by Calendar Event. */
+            eventId?: string;
+            /** @description Title of the filtered Calendar Event. */
+            eventTitle?: string;
             /**
              * Format: int64
              * @description Balance of every Entry dated before `from`.
@@ -2042,6 +2098,13 @@ export interface components {
              * @description Sum of the expense Categories' totals (zero or negative unless reversed).
              */
             expenseCents: number;
+            /**
+             * Format: int64
+             * @description incomeCents + expenseCents.
+             */
+            netCents?: number;
+            /** @description Per-Event breakdown within the report scope. */
+            eventTotals?: components["schemas"]["AccountabilityEventTotal"][];
             /** @description Categories with Entries in the range; income first, then by name. */
             totals: components["schemas"]["FinanceCategoryTotal"][];
             /** @description Entries in the range, oldest first. */
@@ -2074,6 +2137,8 @@ export interface components {
             totals: components["schemas"]["FinanceCategoryTotal"][];
             /** @description Dues whose due date falls in the period, by due date. */
             dues: components["schemas"]["AccountabilityDueTotal"][];
+            /** @description Per-Event breakdown frozen at publication time. */
+            eventTotals?: components["schemas"]["AccountabilityEventTotal"][];
             /** @description Entries in the period as published, oldest first; never who paid. */
             entries: components["schemas"]["AccountabilityEntry"][];
         };
@@ -2100,6 +2165,10 @@ export interface components {
             /** Format: int64 */
             amountCents: number;
             recordedBy: string;
+            /** @description Present when tagged with a Calendar Event. */
+            eventId?: string;
+            /** @description Event title frozen at publication. */
+            eventTitle?: string;
             /** @description Set on a Reversal. */
             reversesId?: string;
             /** @description Whether the Entry had a Reversal at publication. */
@@ -2890,10 +2959,12 @@ export interface components {
         };
     };
     parameters: {
-        /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+        /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
         ReportFrom: string;
-        /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+        /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
         ReportTo: string;
+        /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+        ReportEventId: string;
     };
     requestBodies: never;
     headers: never;
@@ -6179,7 +6250,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            /** @description Category, event budget or heading not found in the active school (`not_found`). */
+            /** @description Category, event, event budget or heading not found in the active school (`not_found`). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6205,10 +6276,12 @@ export interface operations {
     getFinanceReport: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -6227,16 +6300,27 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
         };
     };
     getFinanceReportPdf: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -6255,6 +6339,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
             /** @description The PDF converter is unavailable or timed out. */
             503: {
@@ -6273,10 +6366,12 @@ export interface operations {
     getFinanceReportCsv: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -6295,15 +6390,46 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
+        };
+    };
+    getFinanceEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar Events available to filter Fund reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceEventOption"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
         };
     };
     getFinanceEntriesCsv: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
             };
             header?: never;

@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   invalid_kind: "Eleg\u00ed un tipo de l\u00ednea v\u00e1lido.",
   budget_archived: "El presupuesto est\u00e1 archivado y no se puede editar.",
   budget_has_entries: "El presupuesto tiene movimientos ligados. Archivalo en lugar de borrarlo.",
-  invalid_event_link: "Eleg\u00ed un evento activo y uno de sus rubros, o dej\u00e1 ambos sin elegir.",
+  invalid_event_link: "Para elegir un rubro, seleccion\u00e1 primero un evento con presupuesto activo.",
   heading_not_in_budget: "Ese rubro no tiene l\u00edneas en el presupuesto del evento elegido.",
   invalid_amount: "Ingres\u00e1 un monto mayor a cero.",
   invalid_date: "Ingres\u00e1 una fecha v\u00e1lida.",

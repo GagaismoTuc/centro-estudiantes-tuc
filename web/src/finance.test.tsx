@@ -11,7 +11,27 @@ const categories = [
   { id: "c3", name: "Viajes", direction: "expense", active: true, reserved: false },
 ];
 const entry = { id: "e1", categoryId: "c1", direction: "income", date: "2026-11-10", amountCents: 200000, description: "Venta de tortas", recordedBy: "Ana Ficticia", recordedAt: "2026-11-14T12:00:00Z", hasReceipt: false };
-const reads = { "GET /finance/categories": ok(categories), "GET /finance/balance": ok({ balanceCents: 200000 }), "GET /finance/entries": ok([entry]), "GET /event-budgets": ok([]) };
+const unbudgetedEvent = {
+  id: "ev-sport",
+  schoolYearId: "sy1",
+  title: "Torneo Intercolegial",
+  startsOn: "2026-11-10",
+  endsOn: "2026-11-10",
+  category: "deportiva",
+  awardsPoints: true,
+  status: "published",
+  scheduleEnabled: false,
+  hasBudget: false,
+  createdAt: "2026-11-01T12:00:00Z",
+  updatedAt: "2026-11-01T12:00:00Z",
+};
+const reads = {
+  "GET /finance/categories": ok(categories),
+  "GET /finance/balance": ok({ balanceCents: 200000 }),
+  "GET /finance/entries": ok([entry]),
+  "GET /events": ok({ schoolYearId: "sy1", events: [unbudgetedEvent], canManage: true }),
+  "GET /event-budgets": ok([]),
+};
 
 test("R15 students read the ledger and balance without an entry form", async () => {
   mockApi({ "GET /auth/me": ok(me()), ...reads });
@@ -581,4 +601,42 @@ test("#146 R3 a ledger entry of $ 99.999.999.999,99 keeps the amount on one line
   expect(await screen.findByText(/Registrado por Ana Ficticia/)).toBeTruthy();
   expect(screen.getByText("Venta de tortas").closest("li")!.textContent).toContain("Venta de tortas — $ 99.999.999.999,99 (Ingreso)");
   expect(whiteSpaceOf("$ 99.999.999.999,99")).toBe("nowrap");
+});
+
+test("#187 R2 and R6 officer tags a movement with an unbudgeted Event without rendering a Heading select", async () => {
+  const taggedEntry = {
+    ...entry,
+    id: "e-sport",
+    description: "Inscripción intercolegial",
+    eventId: "ev-sport",
+    eventTitle: "Torneo Intercolegial",
+  };
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    ...reads,
+    "GET /finance/entries": [ok([entry]), ok([entry, taggedEntry])],
+    "POST /finance/entries": ok(taggedEntry, 201),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nuevo movimiento" }));
+
+  const eventSelect = await screen.findByLabelText("Evento (opcional)");
+  await waitFor(() => expect(within(eventSelect).getByRole("option", { name: "Torneo Intercolegial" })).toBeTruthy());
+
+  fireEvent.change(screen.getByLabelText("Categor\u00eda"), { target: { value: "c1" } });
+  fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-11-10" } });
+  fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "2000" } });
+  fireEvent.change(screen.getByLabelText("Descripci\u00f3n"), { target: { value: "Inscripción intercolegial" } });
+  fireEvent.change(eventSelect, { target: { value: "ev-sport" } });
+
+  expect(screen.queryByLabelText(/Rubro del evento/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+  await waitFor(() => expect(sentTo(sent, "POST /finance/entries")).toHaveLength(1));
+  const body = sentTo(sent, "POST /finance/entries")[0]?.body as Record<string, unknown>;
+  expect(body).toMatchObject({ eventId: "ev-sport" });
+  expect(body).not.toHaveProperty("eventBudgetId");
+  expect(body).not.toHaveProperty("headingId");
+  expect(await screen.findByText("Evento: Torneo Intercolegial")).toBeTruthy();
 });
