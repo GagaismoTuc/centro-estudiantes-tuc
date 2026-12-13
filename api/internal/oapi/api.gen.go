@@ -1949,8 +1949,14 @@ type AccountabilityEntry struct {
 	Date        string                       `json:"date"`
 	Description string                       `json:"description"`
 	Direction   AccountabilityEntryDirection `json:"direction"`
-	Id          string                       `json:"id"`
-	RecordedBy  string                       `json:"recordedBy"`
+
+	// EventId Present when tagged with a Calendar Event.
+	EventId *string `json:"eventId,omitempty"`
+
+	// EventTitle Event title frozen at publication.
+	EventTitle *string `json:"eventTitle,omitempty"`
+	Id         string  `json:"id"`
+	RecordedBy string  `json:"recordedBy"`
 
 	// Reversed Whether the Entry had a Reversal at publication.
 	Reversed bool `json:"reversed"`
@@ -1962,6 +1968,21 @@ type AccountabilityEntry struct {
 // AccountabilityEntryDirection defines model for AccountabilityEntry.Direction.
 type AccountabilityEntryDirection string
 
+// AccountabilityEventTotal defines model for AccountabilityEventTotal.
+type AccountabilityEventTotal struct {
+	EventId    string `json:"eventId"`
+	EventTitle string `json:"eventTitle"`
+
+	// ExpenseCents Signed net of expense Categories tagged with this Event (zero or negative unless reversed).
+	ExpenseCents int64 `json:"expenseCents"`
+
+	// IncomeCents Signed net of income Categories tagged with this Event.
+	IncomeCents int64 `json:"incomeCents"`
+
+	// NetCents incomeCents + expenseCents.
+	NetCents int64 `json:"netCents"`
+}
+
 // AccountabilityReport defines model for AccountabilityReport.
 type AccountabilityReport struct {
 	ClosingCents int64 `json:"closingCents"`
@@ -1970,11 +1991,14 @@ type AccountabilityReport struct {
 	Dues []AccountabilityDueTotal `json:"dues"`
 
 	// Entries Entries in the period as published, oldest first; never who paid.
-	Entries      []AccountabilityEntry `json:"entries"`
-	From         string                `json:"from"`
-	Id           string                `json:"id"`
-	OpeningCents int64                 `json:"openingCents"`
-	PublishedAt  time.Time             `json:"publishedAt"`
+	Entries []AccountabilityEntry `json:"entries"`
+
+	// EventTotals Per-Event breakdown frozen at publication time.
+	EventTotals  *[]AccountabilityEventTotal `json:"eventTotals,omitempty"`
+	From         string                      `json:"from"`
+	Id           string                      `json:"id"`
+	OpeningCents int64                       `json:"openingCents"`
+	PublishedAt  time.Time                   `json:"publishedAt"`
 
 	// PublishedBy The publishing Officer's Roster name.
 	PublishedBy string `json:"publishedBy"`
@@ -2517,6 +2541,12 @@ type FinanceEntry struct {
 	// EventBudgetName Present when this entry is linked to an Event budget; visible to all school members in the ledger.
 	EventBudgetName *string `json:"eventBudgetName,omitempty"`
 
+	// EventId Present when this entry is tagged with a Calendar Event.
+	EventId *string `json:"eventId,omitempty"`
+
+	// EventTitle Present when this entry is tagged with a Calendar Event; visible to all school members in the ledger.
+	EventTitle *string `json:"eventTitle,omitempty"`
+
 	// HasReceipt True when at least one Receipt backs this entry.
 	HasReceipt bool `json:"hasReceipt"`
 
@@ -2551,6 +2581,15 @@ type FinanceEntryRosterMember struct {
 	Id       string `json:"id"`
 }
 
+// FinanceEventOption defines model for FinanceEventOption.
+type FinanceEventOption struct {
+	EndsOn       string `json:"endsOn"`
+	Id           string `json:"id"`
+	SchoolYearId string `json:"schoolYearId"`
+	StartsOn     string `json:"startsOn"`
+	Title        string `json:"title"`
+}
+
 // FinanceReceipt defines model for FinanceReceipt.
 type FinanceReceipt struct {
 	ContentType FinanceReceiptContentType `json:"contentType"`
@@ -2570,19 +2609,31 @@ type FinanceReport struct {
 	// Entries Entries in the range, oldest first.
 	Entries []FinanceEntry `json:"entries"`
 
+	// EventId Present when filtered by Calendar Event.
+	EventId *string `json:"eventId,omitempty"`
+
+	// EventTitle Title of the filtered Calendar Event.
+	EventTitle *string `json:"eventTitle,omitempty"`
+
+	// EventTotals Per-Event breakdown within the report scope.
+	EventTotals *[]AccountabilityEventTotal `json:"eventTotals,omitempty"`
+
 	// ExpenseCents Sum of the expense Categories' totals (zero or negative unless reversed).
 	ExpenseCents int64 `json:"expenseCents"`
 
-	// From YYYY-MM-DD, inclusive.
+	// From YYYY-MM-DD, inclusive (empty when filtered only by eventId).
 	From string `json:"from"`
 
 	// IncomeCents Sum of the income Categories' totals.
 	IncomeCents int64 `json:"incomeCents"`
 
+	// NetCents incomeCents + expenseCents.
+	NetCents *int64 `json:"netCents,omitempty"`
+
 	// OpeningCents Balance of every Entry dated before `from`.
 	OpeningCents int64 `json:"openingCents"`
 
-	// To YYYY-MM-DD, inclusive.
+	// To YYYY-MM-DD, inclusive (empty when filtered only by eventId).
 	To string `json:"to"`
 
 	// Totals Categories with Entries in the range; income first, then by name.
@@ -2765,10 +2816,13 @@ type NewFinanceEntry struct {
 	Description string `json:"description"`
 	Direction   string `json:"direction"`
 
-	// EventBudgetId Optional active Event budget id; must be paired with headingId.
+	// EventBudgetId Optional active Event budget id.
 	EventBudgetId *string `json:"eventBudgetId,omitempty"`
 
-	// HeadingId Optional Heading id with at least one line in eventBudgetId; must be paired with eventBudgetId.
+	// EventId Optional Calendar Event id (with or without an Event budget).
+	EventId *string `json:"eventId,omitempty"`
+
+	// HeadingId Optional Heading id with at least one line in the Event budget; rejected (`invalid_event_link`) unless the Event has an active budget.
 	HeadingId *string `json:"headingId,omitempty"`
 }
 
@@ -3023,6 +3077,9 @@ type VoteRequest struct {
 	// Choice The id of an approved list of the election, or `blank` for a Blank vote. Missing, null or empty answers `invalid_choice`.
 	Choice *string `json:"choice,omitempty"`
 }
+
+// ReportEventId defines model for ReportEventId.
+type ReportEventId = string
 
 // ReportFrom defines model for ReportFrom.
 type ReportFrom = string
@@ -3287,10 +3344,10 @@ type PostFinanceEntries422JSONResponseBodyError string
 
 // GetFinanceEntriesCsvParams defines parameters for GetFinanceEntriesCsv.
 type GetFinanceEntriesCsvParams struct {
-	// From First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// From First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	From *ReportFrom `form:"from,omitempty" json:"from,omitempty"`
 
-	// To Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// To Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	To *ReportTo `form:"to,omitempty" json:"to,omitempty"`
 }
 
@@ -3311,11 +3368,14 @@ type PostFinanceEntryReversal409JSONResponseBodyError string
 
 // GetFinanceReportParams defines parameters for GetFinanceReport.
 type GetFinanceReportParams struct {
-	// From First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// From First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	From *ReportFrom `form:"from,omitempty" json:"from,omitempty"`
 
-	// To Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// To Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	To *ReportTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// EventId Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`.
+	EventId *ReportEventId `form:"eventId,omitempty" json:"eventId,omitempty"`
 }
 
 // GetFinanceReport422JSONResponseBodyError defines parameters for GetFinanceReport.
@@ -3323,11 +3383,14 @@ type GetFinanceReport422JSONResponseBodyError string
 
 // GetFinanceReportCsvParams defines parameters for GetFinanceReportCsv.
 type GetFinanceReportCsvParams struct {
-	// From First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// From First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	From *ReportFrom `form:"from,omitempty" json:"from,omitempty"`
 
-	// To Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// To Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	To *ReportTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// EventId Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`.
+	EventId *ReportEventId `form:"eventId,omitempty" json:"eventId,omitempty"`
 }
 
 // GetFinanceReportCsv422JSONResponseBodyError defines parameters for GetFinanceReportCsv.
@@ -3335,11 +3398,14 @@ type GetFinanceReportCsv422JSONResponseBodyError string
 
 // GetFinanceReportPdfParams defines parameters for GetFinanceReportPdf.
 type GetFinanceReportPdfParams struct {
-	// From First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// From First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	From *ReportFrom `form:"from,omitempty" json:"from,omitempty"`
 
-	// To Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+	// To Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
 	To *ReportTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// EventId Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`.
+	EventId *ReportEventId `form:"eventId,omitempty" json:"eventId,omitempty"`
 }
 
 // GetFinanceReportPdf422JSONResponseBodyError defines parameters for GetFinanceReportPdf.
@@ -3803,6 +3869,9 @@ type ServerInterface interface {
 	// PostFinanceEntryReversal Reverse an entry as any officer with MFA
 	// (POST /finance/entries/{entryId}/reversal)
 	PostFinanceEntryReversal(w http.ResponseWriter, r *http.Request, entryId string)
+	// GetFinanceEvents List Calendar Events visible in Fund reports
+	// (GET /finance/events)
+	GetFinanceEvents(w http.ResponseWriter, r *http.Request)
 	// GetFinanceReport Fund report (Informe de caja) for an inclusive date range
 	// (GET /finance/report)
 	GetFinanceReport(w http.ResponseWriter, r *http.Request, params GetFinanceReportParams)
@@ -5904,6 +5973,20 @@ func (siw *ServerInterfaceWrapper) PostFinanceEntryReversal(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetFinanceEvents operation middleware
+func (siw *ServerInterfaceWrapper) GetFinanceEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFinanceEvents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFinanceReport operation middleware
 func (siw *ServerInterfaceWrapper) GetFinanceReport(w http.ResponseWriter, r *http.Request) {
 
@@ -5935,6 +6018,19 @@ func (siw *ServerInterfaceWrapper) GetFinanceReport(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "eventId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "eventId", r.URL.Query(), &params.EventId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "eventId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
 		}
 		return
 	}
@@ -5985,6 +6081,19 @@ func (siw *ServerInterfaceWrapper) GetFinanceReportCsv(w http.ResponseWriter, r 
 		return
 	}
 
+	// ------------- Optional query parameter "eventId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "eventId", r.URL.Query(), &params.EventId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "eventId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetFinanceReportCsv(w, r, params)
 	}))
@@ -6027,6 +6136,19 @@ func (siw *ServerInterfaceWrapper) GetFinanceReportPdf(w http.ResponseWriter, r 
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "eventId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "eventId", r.URL.Query(), &params.EventId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "eventId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
 		}
 		return
 	}
@@ -6627,6 +6749,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/report", wrapper.GetFinanceReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/report.pdf", wrapper.GetFinanceReportPdf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/report.csv", wrapper.GetFinanceReportCsv)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/events", wrapper.GetFinanceEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/entries.csv", wrapper.GetFinanceEntriesCsv)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/accountability-reports", wrapper.GetFinanceAccountabilityReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/finance/accountability-reports", wrapper.PostFinanceAccountabilityReports)

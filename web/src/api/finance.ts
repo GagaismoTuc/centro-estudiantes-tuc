@@ -20,6 +20,7 @@ export function createFinanceEntry(input: {
   date: string;
   description: string;
   amountCents: string;
+  eventId?: string;
   eventBudgetId?: string;
   headingId?: string;
 }) {

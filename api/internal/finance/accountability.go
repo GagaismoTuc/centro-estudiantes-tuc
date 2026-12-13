@@ -25,6 +25,8 @@ type FrozenEntry struct {
 	Description string `json:"description"`
 	AmountCents int64  `json:"amountCents"`
 	RecordedBy  string `json:"recordedBy"`
+	EventID     string `json:"eventId,omitempty"`
+	EventTitle  string `json:"eventTitle,omitempty"`
 	ReversesID  string `json:"reversesId,omitempty"`
 	// Reversed tells whether the Entry had a Reversal when the report was published.
 	Reversed bool `json:"reversed"`
@@ -54,9 +56,10 @@ type DueTotal struct {
 type AccountabilityCopy struct {
 	OpeningCents int64         `json:"openingCents"`
 	ClosingCents int64         `json:"closingCents"`
-	Entries      []FrozenEntry `json:"entries"`
 	Totals       []FrozenTotal `json:"totals"`
 	Dues         []DueTotal    `json:"dues"`
+	EventTotals  []EventTotal  `json:"eventTotals,omitempty"`
+	Entries      []FrozenEntry `json:"entries"`
 }
 
 // AccountabilityReport is a published Financial accountability report (Rendición de cuentas). The
@@ -111,7 +114,7 @@ func (s *Store) PublishAccountabilityReport(ctx context.Context, sess auth.Sessi
 		if term == "" {
 			return ErrTermRequired
 		}
-		rep, e := buildReport(ctx, tx, sess.TenantID, in.From, in.To)
+		rep, e := buildReport(ctx, tx, sess.TenantID, in.From, in.To, "", "")
 		if e != nil {
 			return e
 		}
@@ -148,7 +151,11 @@ func (s *Store) PublishAccountabilityReport(ctx context.Context, sess auth.Sessi
 // freeze keeps what a published report shows of a Fund report: no payer names.
 func freeze(rep Report) AccountabilityCopy {
 	out := AccountabilityCopy{OpeningCents: rep.OpeningCents, ClosingCents: rep.ClosingCents,
-		Entries: make([]FrozenEntry, 0, len(rep.Entries)), Totals: make([]FrozenTotal, 0, len(rep.Totals)), Dues: []DueTotal{}}
+		Entries: make([]FrozenEntry, 0, len(rep.Entries)), Totals: make([]FrozenTotal, 0, len(rep.Totals)),
+		Dues: []DueTotal{}, EventTotals: append([]EventTotal{}, rep.EventTotals...)}
+	if out.EventTotals == nil {
+		out.EventTotals = []EventTotal{}
+	}
 	names := make(map[string]string, len(rep.Totals))
 	for _, c := range rep.Totals {
 		names[c.CategoryID] = c.Name
@@ -157,7 +164,9 @@ func freeze(rep Report) AccountabilityCopy {
 	// Every Entry in the range has its Category among the Totals.
 	for _, e := range rep.Entries {
 		out.Entries = append(out.Entries, FrozenEntry{ID: e.ID, Date: e.Date, Direction: e.Direction, CategoryID: e.CategoryID, Category: names[e.CategoryID],
-			Description: e.Description, AmountCents: e.AmountCents, RecordedBy: e.RecordedBy, ReversesID: e.ReversesID, Reversed: e.ReversalID != ""})
+			Description: e.Description, AmountCents: e.AmountCents, RecordedBy: e.RecordedBy,
+			EventID: e.EventID, EventTitle: e.EventTitle,
+			ReversesID: e.ReversesID, Reversed: e.ReversalID != ""})
 	}
 	return out
 }
@@ -200,7 +209,13 @@ func (s *Store) AccountabilityReport(ctx context.Context, sess auth.Session, id 
 		if e != nil {
 			return e
 		}
-		return json.Unmarshal(copyJSON, &out.Copy)
+		if e := json.Unmarshal(copyJSON, &out.Copy); e != nil {
+			return e
+		}
+		if out.Copy.EventTotals == nil {
+			out.Copy.EventTotals = []EventTotal{}
+		}
+		return nil
 	})
 	if err != nil {
 		return AccountabilityReport{}, err

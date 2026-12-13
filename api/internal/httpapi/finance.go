@@ -71,6 +71,7 @@ func financeEntry(e finance.Entry) oapi.FinanceEntry {
 	out := oapi.FinanceEntry{
 		Id: e.ID, CategoryId: e.CategoryID, Direction: e.Direction, Date: e.Date, Description: e.Description, AmountCents: e.AmountCents, RecordedBy: e.RecordedBy, RecordedAt: e.RecordedAt,
 		HasReceipt: e.HasReceipt, ReversesId: optional(e.ReversesID), ReversalId: optional(e.ReversalID), ReversedBy: optional(e.ReversedBy), ReversedOn: optional(e.ReversedOn),
+		EventId: optional(e.EventID), EventTitle: optional(e.EventTitle),
 		EventBudgetId: optional(e.EventBudgetID), EventBudgetName: optional(e.EventBudgetName), HeadingId: optional(e.HeadingID), HeadingName: optional(e.HeadingName),
 	}
 	if e.RosterMemberID != "" {
@@ -171,6 +172,7 @@ func (s *server) PostFinanceEntries(w http.ResponseWriter, r *http.Request) {
 		Date          string          `json:"date"`
 		Amount        json.RawMessage `json:"amountCents"`
 		Description   string          `json:"description"`
+		EventID       string          `json:"eventId"`
 		EventBudgetID string          `json:"eventBudgetId"`
 		HeadingID     string          `json:"headingId"`
 	}
@@ -188,6 +190,7 @@ func (s *server) PostFinanceEntries(w http.ResponseWriter, r *http.Request) {
 		Date:          req.Date,
 		AmountCents:   amount,
 		Description:   req.Description,
+		EventID:       req.EventID,
 		EventBudgetID: req.EventBudgetID,
 		HeadingID:     req.HeadingID,
 	})
@@ -271,4 +274,27 @@ func (s *server) PostFinanceEntryReversal(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, 201, financeEntry(entry))
+}
+
+func (s *server) GetFinanceEvents(w http.ResponseWriter, r *http.Request) {
+	sess, ok := rosterSession(w, r)
+	if !ok {
+		return
+	}
+	events, err := s.finance.ReportEvents(r.Context(), sess)
+	if err != nil {
+		writeFinanceError(w, err)
+		return
+	}
+	out := make([]oapi.FinanceEventOption, 0, len(events))
+	for _, ev := range events {
+		out = append(out, oapi.FinanceEventOption{
+			Id:           ev.ID,
+			SchoolYearId: ev.SchoolYearID,
+			Title:        ev.Title,
+			StartsOn:     ev.StartsOn,
+			EndsOn:       ev.EndsOn,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

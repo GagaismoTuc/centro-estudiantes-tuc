@@ -25,7 +25,7 @@ func (s *server) GetFinanceReportPdf(w http.ResponseWriter, r *http.Request, par
 	}
 	// The server's normal 15-second write deadline is shorter than conversion's 30 seconds.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
-	report, err := s.finance.Report(r.Context(), sess, queryValue(params.From), queryValue(params.To))
+	report, err := s.finance.ReportFiltered(r.Context(), sess, queryValue(params.From), queryValue(params.To), queryValue(params.EventId))
 	if err != nil {
 		writeReportError(w, err)
 		return
@@ -44,7 +44,7 @@ func (s *server) GetFinanceReportPdf(w http.ResponseWriter, r *http.Request, par
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `attachment; filename="informe-de-caja-`+report.From+`-a-`+report.To+`.pdf"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="informe-de-caja-`+reportFilenameSuffix(report)+`.pdf"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdf)
 }

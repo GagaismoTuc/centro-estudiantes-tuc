@@ -2858,7 +2858,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
-          description: Category, event budget or heading not found in the active school (`not_found`).
+          description: Category, event, event budget or heading not found in the active school (`not_found`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2896,6 +2896,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ReportFrom"
         - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportEventId"
       responses:
         "200":
           description: The report; a range without Entries has zero totals and opening equal to closing.
@@ -2904,15 +2905,21 @@ paths:
               schema: { $ref: "#/components/schemas/FinanceReport" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/MemberForbidden" }
+        "404":
+          description: Event not found in the active school (`not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/InvalidRange" }
   /finance/report.pdf:
     get:
       operationId: getFinanceReportPdf
       summary: Fund report as a PDF download
-      description: Same readers and inclusive range rules as `/finance/report`; nothing is written.
+      description: Same readers and filter rules as `/finance/report`; nothing is written.
       parameters:
         - $ref: "#/components/parameters/ReportFrom"
         - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportEventId"
       responses:
         "200":
           description: Attachment `informe-de-caja-<from>-a-<to>.pdf`.
@@ -2921,6 +2928,11 @@ paths:
               schema: { type: string, format: binary }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/MemberForbidden" }
+        "404":
+          description: Event not found in the active school (`not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/InvalidRange" }
         "503":
           description: The PDF converter is unavailable or timed out.
@@ -2936,7 +2948,7 @@ paths:
       operationId: getFinanceReportCsv
       summary: Fund report as a CSV download
       description: >
-        Same readers and range rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line
+        Same readers and filter rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line
         ends, amounts with decimal comma and no thousands separator. First a summary section (header
         `concepto;tipo;monto`, then `Saldo inicial`, one row per Category total with its `tipo`
         (`ingreso`/`gasto`) and `Saldo final`), an empty line, then the range's ledger with the same
@@ -2945,6 +2957,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ReportFrom"
         - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportEventId"
       responses:
         "200":
           description: Attachment `informe-de-caja-<from>-a-<to>.csv`.
@@ -2953,7 +2966,30 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/MemberForbidden" }
+        "404":
+          description: Event not found in the active school (`not_found`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/InvalidRange" }
+  /finance/events:
+    get:
+      operationId: getFinanceEvents
+      summary: List Calendar Events visible in Fund reports
+      description: >
+        Officers, school admins and veedors with MFA receive all school Events; students receive published
+        and cancelled Events plus any Event already referenced by Fund entries.
+      responses:
+        "200":
+          description: Calendar Events available to filter Fund reports.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FinanceEventOption"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/MemberForbidden" }
   /finance/entries.csv:
     get:
       operationId: getFinanceEntriesCsv
@@ -4002,13 +4038,19 @@ components:
       name: from
       in: query
       required: false
-      description: First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+      description: First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
       schema: { type: string }
     ReportTo:
       name: to
       in: query
       required: false
-      description: Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`.
+      description: Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`.
+      schema: { type: string }
+    ReportEventId:
+      name: eventId
+      in: query
+      required: false
+      description: Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`.
       schema: { type: string }
   responses:
     InvalidElectionList:
@@ -4302,12 +4344,15 @@ components:
         date: { type: string }
         amountCents: { type: integer, format: int64 }
         description: { type: string }
+        eventId:
+          type: string
+          description: Optional Calendar Event id (with or without an Event budget).
         eventBudgetId:
           type: string
-          description: Optional active Event budget id; must be paired with headingId.
+          description: Optional active Event budget id.
         headingId:
           type: string
-          description: Optional Heading id with at least one line in eventBudgetId; must be paired with eventBudgetId.
+          description: Optional Heading id with at least one line in the Event budget; rejected (`invalid_event_link`) unless the Event has an active budget.
     FinanceEntry:
       type: object
       required: [id, categoryId, direction, date, amountCents, description, recordedBy, recordedAt, hasReceipt]
@@ -4323,6 +4368,12 @@ components:
         hasReceipt:
           type: boolean
           description: True when at least one Receipt backs this entry.
+        eventId:
+          type: string
+          description: Present when this entry is tagged with a Calendar Event.
+        eventTitle:
+          type: string
+          description: Present when this entry is tagged with a Calendar Event; visible to all school members in the ledger.
         eventBudgetId:
           type: string
           description: Present when this entry is linked to an Event budget.
@@ -4379,16 +4430,41 @@ components:
           type: integer
           format: int64
           description: Signed net of the Category's Entries in the range (income +, expense −); a Reversal counts with the opposite sign.
+    FinanceEventOption:
+      type: object
+      required: [id, schoolYearId, title, startsOn, endsOn]
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        title: { type: string }
+        startsOn: { type: string }
+        endsOn: { type: string }
+    AccountabilityEventTotal:
+      type: object
+      required: [eventId, eventTitle, incomeCents, expenseCents, netCents]
+      properties:
+        eventId: { type: string }
+        eventTitle: { type: string }
+        incomeCents: { type: integer, format: int64, description: Signed net of income Categories tagged with this Event. }
+        expenseCents: { type: integer, format: int64, description: Signed net of expense Categories tagged with this Event (zero or negative unless reversed). }
+        netCents: { type: integer, format: int64, description: incomeCents + expenseCents. }
     FinanceReport:
       type: object
       required: [from, to, openingCents, closingCents, incomeCents, expenseCents, totals, entries]
       properties:
-        from: { type: string, description: "YYYY-MM-DD, inclusive." }
-        to: { type: string, description: "YYYY-MM-DD, inclusive." }
+        from: { type: string, description: "YYYY-MM-DD, inclusive (empty when filtered only by eventId)." }
+        to: { type: string, description: "YYYY-MM-DD, inclusive (empty when filtered only by eventId)." }
+        eventId: { type: string, description: Present when filtered by Calendar Event. }
+        eventTitle: { type: string, description: Title of the filtered Calendar Event. }
         openingCents: { type: integer, format: int64, description: Balance of every Entry dated before `from`. }
         closingCents: { type: integer, format: int64, description: openingCents + incomeCents + expenseCents. }
         incomeCents: { type: integer, format: int64, description: Sum of the income Categories' totals. }
         expenseCents: { type: integer, format: int64, description: Sum of the expense Categories' totals (zero or negative unless reversed). }
+        netCents: { type: integer, format: int64, description: incomeCents + expenseCents. }
+        eventTotals:
+          type: array
+          description: Per-Event breakdown within the report scope.
+          items: { $ref: "#/components/schemas/AccountabilityEventTotal" }
         totals:
           type: array
           description: Categories with Entries in the range; income first, then by name.
@@ -4431,6 +4507,10 @@ components:
               type: array
               description: Dues whose due date falls in the period, by due date.
               items: { $ref: "#/components/schemas/AccountabilityDueTotal" }
+            eventTotals:
+              type: array
+              description: Per-Event breakdown frozen at publication time.
+              items: { $ref: "#/components/schemas/AccountabilityEventTotal" }
             entries:
               type: array
               description: Entries in the period as published, oldest first; never who paid.
@@ -4457,6 +4537,8 @@ components:
         description: { type: string }
         amountCents: { type: integer, format: int64 }
         recordedBy: { type: string }
+        eventId: { type: string, description: Present when tagged with a Calendar Event. }
+        eventTitle: { type: string, description: Event title frozen at publication. }
         reversesId: { type: string, description: Set on a Reversal. }
         reversed: { type: boolean, description: Whether the Entry had a Reversal at publication. }
     FinanceBalance:
