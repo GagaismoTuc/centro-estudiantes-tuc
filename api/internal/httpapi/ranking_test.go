@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -171,13 +172,13 @@ type publicCourseBreakdownJSON struct {
 func decodeRankingStrict[T any](t *testing.T, rec *httptest.ResponseRecorder, wantStatus int) T {
 	t.Helper()
 	if rec.Code != wantStatus {
-		t.Fatalf("status = %d, want %d (body %s)", rec.Code, wantStatus, rec.Body)
+		t.Fatalf("status = %d, want %d (body %s)", rec.Code, wantStatus, rec.Body.String())
 	}
 	var out T
-	dec := json.NewDecoder(rec.Body)
+	dec := json.NewDecoder(bytes.NewReader(rec.Body.Bytes()))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {
-		t.Fatalf("decode %T: %v (body %s)", out, err, rec.Body)
+		t.Fatalf("decode %T: %v (body %s)", out, err, rec.Body.String())
 	}
 	return out
 }
