@@ -77,6 +77,11 @@ describe("Public School portal Calendar (/escuela/:slug/calendario)", () => {
         publicAccountabilityEnabled: false,
         schoolYears: [year2026, year2025],
       }),
+      "GET /public/schools/comercio-1/ranking": ok({
+        schoolYearId: "y-2026",
+        standings: [],
+        stages: [],
+      }),
       "GET /public/schools/comercio-1/events": ok({
         schoolYearId: "y-2026",
         events: [upcoming],

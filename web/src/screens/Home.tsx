@@ -107,18 +107,32 @@ export function Home() {
             </li>
           )}
           {(hasRole(me, "officer") || hasRole(me, "school_admin")) && (
-            <li>
-              <Link to="/calendario" className="card card--link">
-                <span className="card__icon">
-                  <Icon name="calendar" />
-                </span>
-                <span className="card__title">Calendario</span>
-                <span className="card__text">Actividades del ciclo lectivo, publicación y avisos.</span>
-                <span className="card__cta">
-                  Abrir <Icon name="arrow" />
-                </span>
-              </Link>
-            </li>
+            <>
+              <li>
+                <Link to="/calendario" className="card card--link">
+                  <span className="card__icon">
+                    <Icon name="calendar" />
+                  </span>
+                  <span className="card__title">Calendario</span>
+                  <span className="card__text">Actividades del ciclo lectivo, publicación y avisos.</span>
+                  <span className="card__cta">
+                    Abrir <Icon name="arrow" />
+                  </span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/ranking" className="card card--link">
+                  <span className="card__icon">
+                    <Icon name="trophy" />
+                  </span>
+                  <span className="card__title">Ranking</span>
+                  <span className="card__text">Cursos, etapas, puntos y tabla intercursos.</span>
+                  <span className="card__cta">
+                    Abrir <Icon name="arrow" />
+                  </span>
+                </Link>
+              </li>
+            </>
           )}
           {me.role !== null &&
             schoolModules.map((module) => (

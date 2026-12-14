@@ -1,0 +1,372 @@
+/* Ranking management & public leaderboard (#190) */
+.ranking-header {
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ranking-year-select {
+  min-width: min(14rem, 100%);
+}
+
+.ranking-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.ranking-subform {
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-2);
+}
+
+.ranking-champion-banner {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--ok);
+  border-left: 4px solid var(--ok);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+}
+
+.ranking-champion-banner__label {
+  font-weight: 700;
+  color: var(--ok);
+  margin: 0;
+}
+
+.ranking-champion-banner__names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ranking-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.ranking-board__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--course-color, var(--border));
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.ranking-board__item[data-top="1"] {
+  border-color: var(--accent);
+  border-left-width: 5px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.ranking-board__item[data-top="2"],
+.ranking-board__item[data-top="3"] {
+  background: var(--surface-2);
+}
+
+.ranking-board__item--expandable {
+  display: block;
+}
+
+.ranking-board__summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ranking-board__rank {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.25rem;
+}
+
+.ranking-board__course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.ranking-board__right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ranking-board__points,
+.ranking-history__points,
+.ranking-breakdown__points {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ranking-points--pos {
+  color: var(--ok);
+}
+
+.ranking-points--neg {
+  color: var(--danger);
+}
+
+.ranking-course-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.ranking-course-chip__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ranking-course-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--course-color, var(--muted));
+  border: 1px solid var(--border);
+}
+
+.ranking-course-picker {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.ranking-course-picker__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+
+.ranking-course-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.ranking-list,
+.ranking-stages,
+.ranking-disciplines,
+.ranking-history,
+.ranking-breakdown__entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.ranking-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.ranking-list__item--archived {
+  opacity: 0.85;
+  background: var(--surface-2);
+}
+
+.ranking-list__actions,
+.ranking-stage-card__actions,
+.ranking-history__meta,
+.ranking-breakdown__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ranking-archived {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.ranking-stage-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.ranking-stage-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ranking-disciplines__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface-2);
+}
+
+.ranking-discipline-form {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--border);
+}
+
+.ranking-discipline-form__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.6rem;
+}
+
+.ranking-event-link-toggle {
+  padding-top: 0.5rem;
+}
+
+.ranking-history-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.ranking-history-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  min-width: min(22rem, 100%);
+}
+
+.ranking-history__item {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.ranking-history__top,
+.ranking-breakdown__stage-head,
+.ranking-breakdown__disc-head,
+.ranking-breakdown__entry-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.ranking-history__reason,
+.ranking-breakdown__reason {
+  margin: 0;
+}
+
+.ranking-breakdown {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.ranking-breakdown__stages {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ranking-breakdown__stage {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: var(--surface-2);
+}
+
+.ranking-breakdown__stage[data-highlighted="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ranking-breakdown__group {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ranking-breakdown__entry {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 36rem) {
+  .ranking-board__item:not(.ranking-board__item--expandable),
+  .ranking-board__summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .ranking-board__right {
+    justify-content: space-between;
+  }
+
+  .ranking-history-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ranking-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.ranking-notice {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface-2);
+}
