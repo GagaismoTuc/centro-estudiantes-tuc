@@ -63,3 +63,29 @@ describe("shared error messages", () => {
     expect(errorFields("invalid_time")).toEqual(["startTime", "endTime"]);
   });
 });
+
+describe("ranking context and field mapping", () => {
+  test("translates shared and ranking-specific errors cleanly", () => {
+    expect(errorMessage("course_exists", "ranking")).toMatch(/Ya existe un curso con ese nombre/i);
+    expect(errorMessage("course_archived", "ranking")).toMatch(/archivado/i);
+    expect(errorMessage("school_year_closed", "ranking")).toMatch(/ciclo lectivo.*cerrado/i);
+    expect(errorMessage("no_active_school_year", "ranking")).toMatch(/ciclo lectivo activo/i);
+    expect(errorMessage("invalid_points", "ranking")).toMatch(/puntos/i);
+    expect(errorMessage("future_date", "ranking")).toMatch(/futura/i);
+    expect(errorMessage("already_reversed", "ranking")).toMatch(/revertido/i);
+    expect(errorMessage("cannot_reverse_reversal", "ranking")).toMatch(/reversión/i);
+    expect(errorMessage("forbidden", "ranking")).toMatch(/permiso/i);
+  });
+
+  test("maps ranking server errors to target field names", () => {
+    expect(errorFields("invalid_name")).toContain("name");
+    expect(errorFields("invalid_color")).toContain("color");
+    expect(errorFields("invalid_badge")).toContain("badge");
+    expect(errorFields("invalid_points")).toContain("points");
+    expect(errorFields("invalid_date")).toContain("occurredOn");
+    expect(errorFields("future_date")).toContain("occurredOn");
+    expect(errorFields("reason_required")).toContain("reason");
+    expect(errorFields("invalid_detail")).toContain("detail");
+    expect(errorFields("invalid_description")).toContain("description");
+  });
+});

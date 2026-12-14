@@ -9,6 +9,7 @@ import { ThemeSwitch } from "../components/ThemeSwitch.tsx";
 import { formatDate } from "../lib/datetime.ts";
 import { Link, usePathname } from "../lib/router.tsx";
 import { PublicCalendar } from "./PublicCalendar.tsx";
+import { PublicRanking } from "./PublicRanking.tsx";
 
 type PublicSchool = components["schemas"]["PublicSchool"];
 type PublicSchoolYear = components["schemas"]["PublicSchoolYear"];
@@ -97,7 +98,9 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
     state.status === "ready"
       ? view === "calendario"
         ? `Calendario · ${state.school.schoolName}`
-        : state.school.schoolName
+        : view === "ranking"
+          ? `Ranking · ${state.school.schoolName}`
+          : state.school.schoolName
       : state.status === "not_found"
         ? "Escuela no encontrada"
         : "Portal escolar",
@@ -172,6 +175,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
   const yearQuery = selectedYear ? `?ciclo=${encodeURIComponent(selectedYear.id)}` : "";
   const homeHref = `/escuela/${encodedSlug}${yearQuery}`;
   const calendarHref = `/escuela/${encodedSlug}/calendario${yearQuery}`;
+  const rankingHref = `/escuela/${encodedSlug}/ranking${yearQuery}`;
 
   function onYearChange(nextId: string) {
     setSelectedYearId(nextId);
@@ -184,7 +188,8 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
     {
       title: "Ranking",
       text: "Tabla de posiciones entre cursos y detalle de puntos auditados.",
-      icon: "users",
+      icon: "trophy",
+      to: rankingHref,
     },
     {
       title: "Calendario",
@@ -224,6 +229,9 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
         <nav aria-label="Portal público" className="portal-nav">
           <Link to={homeHref} className="portal-nav__item" aria-current={view === "home" ? "page" : undefined}>
             Inicio
+          </Link>
+          <Link to={rankingHref} className="portal-nav__item" aria-current={view === "ranking" ? "page" : undefined}>
+            Ranking
           </Link>
           <Link to={calendarHref} className="portal-nav__item" aria-current={view === "calendario" ? "page" : undefined}>
             Calendario
@@ -267,45 +275,51 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
         </section>
 
         {view === "home" && (
-          <section aria-labelledby={sectionsHeadingId}>
-            <h2 id={sectionsHeadingId} className="section-title">
-              Secciones del portal
-            </h2>
-            <ul className="cards">
-              {sections.map((section) => (
-                <li key={section.title}>
-                  {section.to ? (
-                    <Link to={section.to} className="card card--link">
-                      <span className="card__icon">
-                        <Icon name={section.icon} />
-                      </span>
-                      <h3 className="card__title">{section.title}</h3>
-                      <span className="card__text">{section.text}</span>
-                      <span className="card__cta">
-                        Abrir <Icon name="arrow" />
-                      </span>
-                    </Link>
-                  ) : (
-                    <div className="card card--muted">
-                      <span className="card__icon">
-                        <Icon name={section.icon} />
-                      </span>
-                      <h3 className="card__title">{section.title}</h3>
-                      <span className="card__text">{section.text}</span>
-                      <span className="badge">Próximamente</span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <>
+            {selectedYear && <PublicRanking slug={slug} schoolYear={selectedYear} />}
+
+            <section aria-labelledby={sectionsHeadingId}>
+              <h2 id={sectionsHeadingId} className="section-title">
+                Secciones del portal
+              </h2>
+              <ul className="cards">
+                {sections.map((section) => (
+                  <li key={section.title}>
+                    {section.to ? (
+                      <Link to={section.to} className="card card--link">
+                        <span className="card__icon">
+                          <Icon name={section.icon} />
+                        </span>
+                        <h3 className="card__title">{section.title}</h3>
+                        <span className="card__text">{section.text}</span>
+                        <span className="card__cta">
+                          Abrir <Icon name="arrow" />
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="card card--muted">
+                        <span className="card__icon">
+                          <Icon name={section.icon} />
+                        </span>
+                        <h3 className="card__title">{section.title}</h3>
+                        <span className="card__text">{section.text}</span>
+                        <span className="badge">Próximamente</span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
         )}
+
+        {view === "ranking" && <PublicRanking slug={slug} schoolYear={selectedYear} />}
 
         {view === "calendario" && <PublicCalendar slug={slug} schoolYear={selectedYear} />}
 
-        {(view === "cronogramas" || view === "ranking") && (
+        {view === "cronogramas" && (
           <section className="panel">
-            <h2>{view === "cronogramas" ? "Cronogramas" : "Ranking intercursos"}</h2>
+            <h2>Cronogramas</h2>
             <p className="muted">Esta sección estará disponible próximamente en el portal público.</p>
             <div className="panel__actions">
               <Link className="button button--secondary button--small" to={calendarHref}>

@@ -140,6 +140,8 @@ export type ErrorContext =
   | "event"
   | "mfa"
   | "mfa-recovery"
+  | "event"
+  | "ranking"
   | "reset"
   | "school-year"
   | "verify";
@@ -189,6 +191,20 @@ const contextual: Record<ErrorContext, Record<string, string>> = {
   verify: {
     invalid_token: "El enlace ya se usó o venció.",
   },
+  ranking: {
+    no_active_school_year: "Necesitás un ciclo lectivo activo para gestionar cursos, etapas o puntos.",
+    school_year_closed: "El ciclo lectivo está cerrado y no acepta modificaciones en el ranking.",
+    forbidden: "No tenés permiso para realizar esta acción sobre el ranking.",
+    not_found: "No encontramos el curso, etapa, disciplina o movimiento indicado.",
+    invalid_name: "El nombre no es válido o excede el largo permitido.",
+    invalid_description: "La descripción no puede superar los 500 caracteres.",
+    invalid_date: "Ingresá una fecha válida.",
+    future_date: "La fecha del movimiento no puede ser futura.",
+    reason_required: "Escribí un motivo.",
+    reason_too_long: "El motivo no puede superar los 200 caracteres.",
+    invalid_detail: "El detalle no puede superar los 1000 caracteres.",
+    already_reversed: "Este movimiento de puntos ya fue revertido.",
+  },
 };
 
 export function errorMessage(code: string, context?: ErrorContext): string {
@@ -199,8 +215,8 @@ export function errorMessage(code: string, context?: ErrorContext): string {
 const fieldsByCode: Record<string, string[]> = {
   invalid_amount: ["amount"],
   overpayment: ["amount"],
-  invalid_date: ["date", "dueDate"],
-  future_date: ["date", "to"],
+  invalid_date: ["date", "dueDate", "occurredOn"],
+  future_date: ["date", "to", "occurredOn"],
   term_required: ["term"],
   invalid_range: ["from", "to"],
   description_required: ["description"],
@@ -230,6 +246,15 @@ const fieldsByCode: Record<string, string[]> = {
   invalid_location: ["location"],
   invalid_description: ["description"],
   invalid_cancellation_reason: ["cancellationReason"],
+  invalid_color: ["color"],
+  invalid_badge: ["badge"],
+  invalid_points: ["points"],
+  points_cannot_be_zero: ["points"],
+  course_exists: ["name"],
+  stage_exists: ["name"],
+  discipline_exists: ["name"],
+  course_archived: ["courses"],
+  invalid_detail: ["detail"],
 };
 
 export function errorFields(code: string): string[] {

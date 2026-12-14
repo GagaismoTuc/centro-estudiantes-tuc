@@ -43,6 +43,11 @@ describe("public School portal (/escuela/:slug)", () => {
         publicAccountabilityEnabled: false,
         schoolYears: [year2026, year2025],
       }),
+      "GET /public/schools/escuela-normal-1/ranking": ok({
+        schoolYearId: "y-2026",
+        standings: [],
+        stages: [],
+      }),
     });
 
     renderAt("/escuela/escuela-normal-1");
@@ -86,6 +91,11 @@ describe("public School portal (/escuela/:slug)", () => {
         publicAccountabilityEnabled: false,
         schoolYears: [year2026, year2025],
       }),
+      "GET /public/schools/comercio-1/ranking": ok({
+        schoolYearId: "y-2026",
+        standings: [],
+        stages: [],
+      }),
     });
 
     renderAt("/escuela/comercio-1");
@@ -105,6 +115,11 @@ describe("public School portal (/escuela/:slug)", () => {
         schoolName: "Escuela de Comercio 1",
         publicAccountabilityEnabled: false,
         schoolYears: [year2026, year2025],
+      }),
+      "GET /public/schools/comercio-1/ranking": ok({
+        schoolYearId: "y-2025",
+        standings: [],
+        stages: [],
       }),
     });
     renderAt("/escuela/comercio-1?ciclo=y-2025");
@@ -134,6 +149,11 @@ describe("public School portal (/escuela/:slug)", () => {
         schoolName: "Colegio Transparente",
         publicAccountabilityEnabled: true,
         schoolYears: [year2026],
+      }),
+      "GET /public/schools/con-rendicion/ranking": ok({
+        schoolYearId: "y-2026",
+        standings: [],
+        stages: [],
       }),
     });
     renderAt("/escuela/con-rendicion");

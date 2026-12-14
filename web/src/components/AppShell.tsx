@@ -79,6 +79,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   Calendario
                 </Link>
               </li>
+              <li>
+                <Link to="/ranking" className="nav__item" onClick={onNavigate}>
+                  <Icon name="trophy" />
+                  Ranking
+                </Link>
+              </li>
             </>
           )}
           {hasRole(me, "officer") && (

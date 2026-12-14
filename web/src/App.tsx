@@ -27,6 +27,7 @@ import { Members } from "./screens/Members.tsx";
 import { ResetPassword } from "./screens/ResetPassword.tsx";
 import { PublicSchoolPortal } from "./screens/PublicSchoolPortal.tsx";
 import { Calendar } from "./screens/Calendar.tsx";
+import { Ranking } from "./screens/Ranking.tsx";
 import { SchoolYears } from "./screens/SchoolYears.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 import { Roster } from "./screens/Roster.tsx";
@@ -80,6 +81,7 @@ const shellRoutes: Record<string, { page: string; Screen: () => JSX.Element }> =
   "/centro-de-estudiantes": { page: "Centro de estudiantes", Screen: CommissionPanel },
   "/ciclos": { page: "Ciclos lectivos", Screen: SchoolYears },
   "/calendario": { page: "Calendario", Screen: Calendar },
+  "/ranking": { page: "Ranking intercursos", Screen: () => <Ranking /> },
   "/presupuestos": { page: "Presupuestos", Screen: EventBudgets },
   "/calculadora": { page: "Calculadora", Screen: Calculator },
   "/contactos": { page: "Contactos", Screen: Contacts },
@@ -116,7 +118,7 @@ function Routes() {
   }
   if (path === "/centro-de-estudiantes" && hasRole(me, "veedor")) return <Redirect to="/eleccion" />;
   if ((path === "/padron" || path === "/miembros") && !hasRole(me, "school_admin")) return <Redirect to="/" />;
-  if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos" || path === "/calendario") && me.role === null) return <Redirect to="/" />;
+  if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos" || path === "/calendario" || path === "/ranking") && me.role === null) return <Redirect to="/" />;
 
   const route = shellRoutes[path];
   return (
