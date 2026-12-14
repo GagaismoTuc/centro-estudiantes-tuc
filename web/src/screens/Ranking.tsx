@@ -14,6 +14,7 @@ import { errorFields, errorMessage } from "../api/errors.ts";
 import type { components } from "../api/schema.gen.ts";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
+import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
 import { formatDate, todayArgentina } from "../lib/datetime.ts";
 import {
   formatPoints,
@@ -90,18 +91,29 @@ function CourseBadgeChip({ course }: { course: Pick<Course, "name" | "color" | "
   );
 }
 
-function StageDisciplineForm({
-  stageId,
+function joinDescribedBy(...ids: Array<string | false | null | undefined>): string | undefined {
+  const parts = ids.filter((v): v is string => Boolean(v));
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+function DisciplineForm({
+  mode,
+  initialValues,
   disabled,
-  onCreate,
+  submitLabel,
+  onCancel,
+  onSubmit,
 }: {
-  stageId: string;
+  mode: "create" | "edit";
+  initialValues?: DisciplineFormValues | undefined;
   disabled: boolean;
-  onCreate: (stageId: string, values: DisciplineFormValues) => Promise<{ ok: boolean; code?: string }>;
+  submitLabel: string;
+  onCancel?: (() => void) | undefined;
+  onSubmit: (values: DisciplineFormValues) => Promise<{ ok: boolean; code?: string }>;
 }) {
   const baseId = useId();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const [name, setName] = useState(initialValues?.name ?? "");
+  const [description, setDescription] = useState(initialValues?.description ?? "");
   const [errors, setErrors] = useState<FieldErrors<DisciplineField>>({});
   const [related, setRelated] = useState<string[]>([]);
   const [statusError, setStatusError] = useState<Status>(null);
@@ -109,21 +121,30 @@ function StageDisciplineForm({
 
   const nameRef = useRef<HTMLInputElement>(null);
   const descRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<HTMLElement | null>(null);
+
+  const nameId = `${baseId}-disc-name`;
+  const descId = `${baseId}-disc-desc`;
+  const nameErrId = `${nameId}-error`;
+  const descErrId = `${descId}-error`;
+  const statusId = `${baseId}-disc-status`;
 
   useEffect(() => {
     if (focusNext.current) {
       focusNext.current.focus();
       focusNext.current = null;
     }
-  }, [errors, related]);
+  }, [errors, related, statusError]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextErrors = validateDisciplineValues({ name, description });
+    const trimmed = { name: name.trim(), description: description.trim() };
+    const nextErrors = validateDisciplineValues(trimmed);
     if (nextErrors.name || nextErrors.description) {
       setErrors(nextErrors);
       setRelated([]);
+      setStatusError(null);
       const target = nextErrors.name ? nameRef.current : descRef.current;
       focusNext.current = target;
       target?.focus();
@@ -134,12 +155,14 @@ function StageDisciplineForm({
     setRelated([]);
     setStatusError(null);
     setSaving(true);
-    const result = await onCreate(stageId, { name: name.trim(), description: description.trim() });
+    const result = await onSubmit(trimmed);
     setSaving(false);
 
     if (result.ok) {
-      setName("");
-      setDescription("");
+      if (mode === "create") {
+        setName("");
+        setDescription("");
+      }
       return;
     }
 
@@ -147,65 +170,97 @@ function StageDisciplineForm({
       setStatusError({ tone: "error", text: errorMessage(result.code, "ranking") });
       const affected = errorFields(result.code);
       setRelated(affected);
-      const target = affected.includes("description") ? descRef.current : affected.includes("name") ? nameRef.current : null;
-      if (target) {
-        focusNext.current = target;
-        target.focus();
-      }
+      const target = affected.includes("description")
+        ? descRef.current
+        : affected.includes("name")
+          ? nameRef.current
+          : statusRef.current;
+      focusNext.current = target;
+      target?.focus();
     }
   }
 
   return (
-    <form className="ranking-discipline-form" noValidate onSubmit={(e) => void handleSubmit(e)}>
-      <div className="ranking-discipline-form__fields">
+    <form
+      className={mode === "create" ? "ranking-discipline-form" : "ranking-stack"}
+      noValidate
+      onSubmit={(e) => void handleSubmit(e)}
+    >
+      <div className={mode === "create" ? "ranking-discipline-form__fields" : "ranking-stack"}>
         <div className="field">
-          <label htmlFor={`${baseId}-disc-name`}>Nueva disciplina</label>
+          <label htmlFor={nameId}>{mode === "create" ? "Nueva disciplina" : "Nombre"}</label>
           <input
             ref={nameRef}
-            id={`${baseId}-disc-name`}
+            id={nameId}
             name="name"
             type="text"
             maxLength={120}
             value={name}
             disabled={disabled || saving}
             aria-invalid={errors.name || related.includes("name") ? true : undefined}
-            aria-describedby={errors.name ? `${baseId}-disc-name-error` : undefined}
+            aria-describedby={joinDescribedBy(errors.name && nameErrId, related.includes("name") && statusId)}
             onChange={(e) => {
               setName(e.target.value);
               setErrors((prev) => clearFieldError(prev, "name"));
+              setRelated((prev) => prev.filter((f) => f !== "name"));
             }}
           />
-          <FieldInlineError id={`${baseId}-disc-name-error`} message={errors.name} />
+          <FieldInlineError id={nameErrId} message={errors.name} />
         </div>
         <div className="field">
-          <label htmlFor={`${baseId}-disc-desc`}>Descripción (opcional)</label>
+          <label htmlFor={descId}>{mode === "create" ? "Descripción (opcional)" : "Descripción"}</label>
           <input
             ref={descRef}
-            id={`${baseId}-disc-desc`}
+            id={descId}
             name="description"
             type="text"
             maxLength={500}
             value={description}
             disabled={disabled || saving}
             aria-invalid={errors.description || related.includes("description") ? true : undefined}
-            aria-describedby={errors.description ? `${baseId}-disc-desc-error` : undefined}
+            aria-describedby={joinDescribedBy(
+              errors.description && descErrId,
+              related.includes("description") && statusId,
+            )}
             onChange={(e) => {
               setDescription(e.target.value);
               setErrors((prev) => clearFieldError(prev, "description"));
+              setRelated((prev) => prev.filter((f) => f !== "description"));
             }}
           />
-          <FieldInlineError id={`${baseId}-disc-desc-error`} message={errors.description} />
+          <FieldInlineError id={descErrId} message={errors.description} />
         </div>
       </div>
-      <FormStatus status={statusError} />
-      <button type="submit" className="button button--secondary button--small" disabled={disabled || saving}>
-        Agregar disciplina
-      </button>
+      <FormStatus id={statusId} ref={statusRef} status={statusError} />
+      <div className="panel__actions">
+        <button
+          type="submit"
+          className={
+            mode === "create"
+              ? "button button--secondary button--small"
+              : "button button--primary button--small"
+          }
+          disabled={disabled || saving}
+        >
+          {submitLabel}
+        </button>
+        {onCancel && (
+          <button
+            type="button"
+            className="button button--secondary button--small"
+            disabled={saving}
+            onClick={onCancel}
+          >
+            Cancelar
+          </button>
+        )}
+      </div>
     </form>
   );
 }
 
 export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | undefined }) {
+  useDocumentTitle("Ranking intercursos");
   const pathname = usePathname();
   const baseId = useId();
 
@@ -255,7 +310,9 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const courseNameRef = useRef<HTMLInputElement>(null);
   const courseColorRef = useRef<HTMLInputElement>(null);
   const courseBadgeRef = useRef<HTMLInputElement>(null);
+  const courseStatusRef = useRef<HTMLDivElement>(null);
   const courseFocusNext = useRef<HTMLElement | null>(null);
+  const archivingRef = useRef(false);
 
   const [editingStage, setEditingStage] = useState<RankingStage | null>(null);
   const [stageValues, setStageValues] = useState<StageFormValues>({ name: "", eventId: "" });
@@ -267,11 +324,9 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const [reorderingStage, setReorderingStage] = useState(false);
 
   const [editingDiscipline, setEditingDiscipline] = useState<RankingDiscipline | null>(null);
-  const [editDiscValues, setEditDiscValues] = useState<DisciplineFormValues>({ name: "", description: "" });
-  const [editDiscError, setEditDiscError] = useState<Status>(null);
-  const [savingDiscipline, setSavingDiscipline] = useState(false);
 
   const stageNameRef = useRef<HTMLInputElement>(null);
+  const stageStatusRef = useRef<HTMLDivElement>(null);
   const stageFocusNext = useRef<HTMLElement | null>(null);
 
   const [pointValues, setPointValues] = useState<PointEntryFormValues>(() => ({
@@ -295,6 +350,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const pointValueRef = useRef<HTMLInputElement>(null);
   const pointReasonRef = useRef<HTMLInputElement>(null);
   const pointDetailRef = useRef<HTMLTextAreaElement>(null);
+  const pointStatusRef = useRef<HTMLDivElement>(null);
   const pointFocusNext = useRef<HTMLElement | null>(null);
 
   const [filterCourseId, setFilterCourseId] = useState("");
@@ -302,10 +358,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const [reversalTarget, setReversalTarget] = useState<PointEntry | null>(null);
   const [reversalValues, setReversalValues] = useState<ReversalFormValues>({ reason: "", detail: "" });
   const [reversalErrors, setReversalErrors] = useState<FieldErrors<ReversalField>>({});
+  const [reversalRelated, setReversalRelated] = useState<string[]>([]);
   const [reversalServerError, setReversalServerError] = useState<Status>(null);
   const [reversing, setReversing] = useState(false);
+  const reversingRef = useRef(false);
   const reversalReasonRef = useRef<HTMLTextAreaElement>(null);
   const reversalDetailRef = useRef<HTMLTextAreaElement>(null);
+  const reversalStatusRef = useRef<HTMLDivElement>(null);
+  const reversalFocusNext = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -561,11 +621,9 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
       const affected = errorFields(res.code);
       setCourseRelated(affected);
       const firstServer = (affected.find((f): f is CourseField => f === "name" || f === "color" || f === "badge") ?? null);
-      const target = firstServer ? courseFieldRef(firstServer) : null;
-      if (target) {
-        courseFocusNext.current = target;
-        target.focus();
-      }
+      const target = firstServer ? courseFieldRef(firstServer) : courseStatusRef.current;
+      courseFocusNext.current = target;
+      target?.focus();
       return;
     }
 
@@ -579,16 +637,20 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   }
 
   async function confirmArchiveCourse() {
-    if (!archiveTarget) return;
+    if (!archiveTarget || archivingRef.current) return;
+    archivingRef.current = true;
     setArchiving(true);
     setCourseStatus(null);
     const res = await call(
       apiClient.POST("/courses/{id}/archive", { params: { path: { id: archiveTarget.id } } }),
     );
+    archivingRef.current = false;
     setArchiving(false);
     setArchiveTarget(null);
     if (!res.ok) {
       setCourseStatus({ tone: "error", text: errorMessage(res.code, "ranking") });
+      courseFocusNext.current = courseStatusRef.current;
+      courseStatusRef.current?.focus();
       return;
     }
     setCourseStatus({ tone: "ok", text: "Curso archivado." });
@@ -654,10 +716,9 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
       setStageStatus({ tone: "error", text: errorMessage(res.code, "ranking") });
       const affected = errorFields(res.code);
       setStageRelated(affected);
-      if (affected.includes("name")) {
-        stageFocusNext.current = stageNameRef.current;
-        stageNameRef.current?.focus();
-      }
+      const target = affected.includes("name") ? stageNameRef.current : stageStatusRef.current;
+      stageFocusNext.current = target;
+      target?.focus();
       return;
     }
 
@@ -709,36 +770,25 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
     return { ok: true };
   }
 
-  async function handleSaveEditedDiscipline(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editingDiscipline) return;
-    const trimmed = {
-      name: editDiscValues.name.trim(),
-      description: editDiscValues.description.trim(),
-    };
-    const nextErrors = validateDisciplineValues(trimmed);
-    if (nextErrors.name || nextErrors.description) {
-      setEditDiscError({ tone: "error", text: nextErrors.name ?? nextErrors.description ?? "Revisá los datos." });
-      return;
-    }
-    setSavingDiscipline(true);
-    setEditDiscError(null);
+  async function handleSaveEditedDiscipline(
+    disciplineId: string,
+    values: DisciplineFormValues,
+  ): Promise<{ ok: boolean; code?: string }> {
     const res = await call(
       apiClient.PATCH("/ranking/disciplines/{id}", {
-        params: { path: { id: editingDiscipline.id } },
+        params: { path: { id: disciplineId } },
         body: {
-          name: trimmed.name,
-          description: trimmed.description || null,
+          name: values.name,
+          description: values.description || null,
         },
       }),
     );
-    setSavingDiscipline(false);
     if (!res.ok) {
-      setEditDiscError({ tone: "error", text: errorMessage(res.code, "ranking") });
-      return;
+      return { ok: false, code: res.code };
     }
     setEditingDiscipline(null);
     await loadYearData(selectedYearId);
+    return { ok: true };
   }
 
   function pointFieldRef(field: PointEntryField): HTMLElement | null {
@@ -844,9 +894,13 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
       const field = mapServerPointField(firstFailureCode);
       if (field) {
         setPointRelated([field]);
-        const target = pointFieldRef(field);
+        const target = pointFieldRef(field) ?? pointStatusRef.current;
         pointFocusNext.current = target;
         target?.focus();
+      } else {
+        setPointRelated([]);
+        pointFocusNext.current = pointStatusRef.current;
+        pointStatusRef.current?.focus();
       }
       if (recordedCount > 0) {
         await loadYearData(selectedYearId);
@@ -871,7 +925,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   }
 
   async function confirmReversal() {
-    if (!reversalTarget) return;
+    if (!reversalTarget || reversingRef.current) return;
     const trimmed = {
       reason: reversalValues.reason.trim(),
       detail: reversalValues.detail.trim(),
@@ -879,13 +933,17 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
     const nextErrors = validateReversalValues(trimmed);
     if (nextErrors.reason || nextErrors.detail) {
       setReversalErrors(nextErrors);
+      setReversalRelated([]);
       setReversalServerError(null);
-      if (nextErrors.reason) reversalReasonRef.current?.focus();
-      else reversalDetailRef.current?.focus();
+      const target = nextErrors.reason ? reversalReasonRef.current : reversalDetailRef.current;
+      reversalFocusNext.current = target;
+      target?.focus();
       return;
     }
 
+    reversingRef.current = true;
     setReversalErrors({});
+    setReversalRelated([]);
     setReversalServerError(null);
     setReversing(true);
     const res = await call(
@@ -897,17 +955,56 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
         },
       }),
     );
+    reversingRef.current = false;
     setReversing(false);
     if (!res.ok) {
       setReversalServerError({ tone: "error", text: errorMessage(res.code, "ranking") });
+      const affected = errorFields(res.code);
+      setReversalRelated(affected);
+      const target = affected.includes("reason")
+        ? reversalReasonRef.current
+        : affected.includes("detail")
+          ? reversalDetailRef.current
+          : reversalStatusRef.current;
+      reversalFocusNext.current = target;
+      target?.focus();
       return;
     }
 
     setReversalTarget(null);
     setReversalValues({ reason: "", detail: "" });
     setReversalErrors({});
+    setReversalRelated([]);
     await loadYearData(selectedYearId);
   }
+
+  useEffect(() => {
+    if (courseFocusNext.current) {
+      courseFocusNext.current.focus();
+      courseFocusNext.current = null;
+    }
+  }, [courseErrors, courseRelated, courseStatus]);
+
+  useEffect(() => {
+    if (stageFocusNext.current) {
+      stageFocusNext.current.focus();
+      stageFocusNext.current = null;
+    }
+  }, [stageErrors, stageRelated, stageStatus]);
+
+  useEffect(() => {
+    if (pointFocusNext.current) {
+      pointFocusNext.current.focus();
+      pointFocusNext.current = null;
+    }
+  }, [pointErrors, pointRelated, pointStatus]);
+
+  useEffect(() => {
+    if (reversalFocusNext.current) {
+      reversalFocusNext.current.focus();
+      reversalFocusNext.current = null;
+    }
+  }, [reversalErrors, reversalRelated, reversalServerError, reversalTarget]);
 
   const standingsHeadingId = `${baseId}-standings`;
   const coursesHeadingId = `${baseId}-courses`;
@@ -915,6 +1012,10 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const stagesHeadingId = `${baseId}-stages`;
   const pointsHeadingId = `${baseId}-points`;
   const historyHeadingId = `${baseId}-history`;
+  const courseStatusId = `${baseId}-course-status`;
+  const stageStatusId = `${baseId}-stage-status`;
+  const pointStatusId = `${baseId}-point-status`;
+  const reversalStatusId = `${baseId}-reversal-status`;
 
   if (loadingYears) {
     return (
@@ -949,11 +1050,10 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
   const eventsForSelectedYear = eventsByYear[selectedYearId] ?? [];
 
   return (
-    <div className="stack ranking-screen">
+    <div className="ranking-stack ranking-screen">
       <header className="page-header ranking-header">
         <div>
-          <p className="eyebrow">Participación estudiantil</p>
-          <h1>Ranking intercursos</h1>
+          <PageTitle eyebrow="Participación estudiantil">Ranking intercursos</PageTitle>
           <p className="muted">
             Administrá cursos, etapas, disciplinas y el historial inmutable de puntos por ciclo lectivo.
           </p>
@@ -982,13 +1082,13 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
       </header>
 
       {isClosedYear && (
-        <p className="notice" role="status">
+        <p className="ranking-notice" role="status">
           Este ciclo lectivo está cerrado. Se muestra en modo solo lectura.
         </p>
       )}
 
       {!isClosedYear && data && data.canManageCourses && !data.canManage && (
-        <p className="notice" role="status">
+        <p className="ranking-notice" role="status">
           Podés crear, editar y archivar cursos. Mientras haya una Comisión Directiva activa, solo la Comisión Directiva puede gestionar etapas y puntos.
         </p>
       )}
@@ -1060,7 +1160,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
           {canMutateRanking && (
             <section className="panel" aria-labelledby={pointsHeadingId}>
               <h2 id={pointsHeadingId}>Cargar puntos</h2>
-              <form className="stack" noValidate onSubmit={(e) => void handlePointEntrySubmit(e)}>
+              <form className="ranking-stack" noValidate onSubmit={(e) => void handlePointEntrySubmit(e)}>
                 <div className="ranking-form-grid">
                   <div className="field">
                     <label htmlFor={`${baseId}-point-stage`}>Etapa</label>
@@ -1070,7 +1170,10 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       name="stageId"
                       value={pointValues.stageId}
                       aria-invalid={pointErrors.stageId || pointRelated.includes("stageId") ? true : undefined}
-                      aria-describedby={pointErrors.stageId ? `${baseId}-point-stage-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        pointErrors.stageId && `${baseId}-point-stage-error`,
+                        pointRelated.includes("stageId") && pointStatusId,
+                      )}
                       onChange={(e) => {
                         const nextStageId = e.target.value;
                         setPointValues((prev) => ({
@@ -1079,6 +1182,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                           disciplineId: "",
                         }));
                         setPointErrors((prev) => clearFieldError(prev, "stageId"));
+                        setPointRelated((prev) => prev.filter((f) => f !== "stageId"));
                       }}
                     >
                       {orderedStages.length === 0 && <option value="">Sin etapas cargadas</option>}
@@ -1099,9 +1203,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       name="disciplineId"
                       value={pointValues.disciplineId}
                       disabled={pointDisciplines.length === 0}
-                      onChange={(e) =>
-                        setPointValues((prev) => ({ ...prev, disciplineId: e.target.value }))
-                      }
+                      aria-invalid={pointRelated.includes("disciplineId") ? true : undefined}
+                      aria-describedby={joinDescribedBy(
+                        pointRelated.includes("disciplineId") && pointStatusId,
+                      )}
+                      onChange={(e) => {
+                        setPointValues((prev) => ({ ...prev, disciplineId: e.target.value }));
+                        setPointRelated((prev) => prev.filter((f) => f !== "disciplineId"));
+                      }}
                     >
                       <option value="">Sin disciplina específica</option>
                       {pointDisciplines.map((d) => (
@@ -1115,7 +1224,11 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
 
                 <fieldset
                   className="ranking-course-picker"
-                  aria-describedby={pointErrors.courses ? `${baseId}-point-courses-error` : undefined}
+                  aria-invalid={pointErrors.courses || pointRelated.includes("courses") ? true : undefined}
+                  aria-describedby={joinDescribedBy(
+                    pointErrors.courses && `${baseId}-point-courses-error`,
+                    pointRelated.includes("courses") && pointStatusId,
+                  )}
                 >
                   <legend>Cursos</legend>
                   {activeCourses.length === 0 ? (
@@ -1130,6 +1243,13 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                               ref={idx === 0 ? firstCourseCheckRef : undefined}
                               type="checkbox"
                               checked={checked}
+                              aria-invalid={
+                                pointErrors.courses || pointRelated.includes("courses") ? true : undefined
+                              }
+                              aria-describedby={joinDescribedBy(
+                                pointErrors.courses && `${baseId}-point-courses-error`,
+                                pointRelated.includes("courses") && pointStatusId,
+                              )}
                               onChange={(e) => {
                                 const isChecked = e.target.checked;
                                 setPointValues((prev) => ({
@@ -1139,6 +1259,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                                     : prev.courseIds.filter((id) => id !== course.id),
                                 }));
                                 setPointErrors((prev) => clearFieldError(prev, "courses"));
+                                setPointRelated((prev) => prev.filter((f) => f !== "courses"));
                               }}
                             />
                             <span>
@@ -1162,10 +1283,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       type="date"
                       value={pointValues.occurredOn}
                       aria-invalid={pointErrors.occurredOn || pointRelated.includes("occurredOn") ? true : undefined}
-                      aria-describedby={pointErrors.occurredOn ? `${baseId}-point-date-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        pointErrors.occurredOn && `${baseId}-point-date-error`,
+                        pointRelated.includes("occurredOn") && pointStatusId,
+                      )}
                       onChange={(e) => {
                         setPointValues((prev) => ({ ...prev, occurredOn: e.target.value }));
                         setPointErrors((prev) => clearFieldError(prev, "occurredOn"));
+                        setPointRelated((prev) => prev.filter((f) => f !== "occurredOn"));
                       }}
                     />
                     <FieldInlineError id={`${baseId}-point-date-error`} message={pointErrors.occurredOn} />
@@ -1181,12 +1306,15 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       step={1}
                       value={pointValues.points}
                       aria-invalid={pointErrors.points || pointRelated.includes("points") ? true : undefined}
-                      aria-describedby={`${baseId}-point-value-hint${
-                        pointErrors.points ? ` ${baseId}-point-value-error` : ""
-                      }`}
+                      aria-describedby={joinDescribedBy(
+                        `${baseId}-point-value-hint`,
+                        pointErrors.points && `${baseId}-point-value-error`,
+                        pointRelated.includes("points") && pointStatusId,
+                      )}
                       onChange={(e) => {
                         setPointValues((prev) => ({ ...prev, points: e.target.value }));
                         setPointErrors((prev) => clearFieldError(prev, "points"));
+                        setPointRelated((prev) => prev.filter((f) => f !== "points"));
                       }}
                     />
                     <p id={`${baseId}-point-value-hint`} className="field__hint">
@@ -1206,10 +1334,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                     maxLength={200}
                     value={pointValues.reason}
                     aria-invalid={pointErrors.reason || pointRelated.includes("reason") ? true : undefined}
-                    aria-describedby={pointErrors.reason ? `${baseId}-point-reason-error` : undefined}
+                    aria-describedby={joinDescribedBy(
+                      pointErrors.reason && `${baseId}-point-reason-error`,
+                      pointRelated.includes("reason") && pointStatusId,
+                    )}
                     onChange={(e) => {
                       setPointValues((prev) => ({ ...prev, reason: e.target.value }));
                       setPointErrors((prev) => clearFieldError(prev, "reason"));
+                      setPointRelated((prev) => prev.filter((f) => f !== "reason"));
                     }}
                   />
                   <FieldInlineError id={`${baseId}-point-reason-error`} message={pointErrors.reason} />
@@ -1225,16 +1357,20 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                     maxLength={1000}
                     value={pointValues.detail}
                     aria-invalid={pointErrors.detail || pointRelated.includes("detail") ? true : undefined}
-                    aria-describedby={pointErrors.detail ? `${baseId}-point-detail-error` : undefined}
+                    aria-describedby={joinDescribedBy(
+                      pointErrors.detail && `${baseId}-point-detail-error`,
+                      pointRelated.includes("detail") && pointStatusId,
+                    )}
                     onChange={(e) => {
                       setPointValues((prev) => ({ ...prev, detail: e.target.value }));
                       setPointErrors((prev) => clearFieldError(prev, "detail"));
+                      setPointRelated((prev) => prev.filter((f) => f !== "detail"));
                     }}
                   />
                   <FieldInlineError id={`${baseId}-point-detail-error`} message={pointErrors.detail} />
                 </div>
 
-                <FormStatus status={pointStatus} />
+                <FormStatus id={pointStatusId} ref={pointStatusRef} status={pointStatus} />
 
                 <div>
                   <button type="submit" className="button button--primary" disabled={savingPoint}>
@@ -1249,7 +1385,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
             <h2 id={coursesHeadingId}>Cursos</h2>
 
             {canMutateCourses && (
-              <form className="stack ranking-subform" noValidate onSubmit={(e) => void handleCourseSubmit(e)}>
+              <form className="ranking-stack ranking-subform" noValidate onSubmit={(e) => void handleCourseSubmit(e)}>
                 <h3>{editingCourse ? "Editar curso" : "Nuevo curso"}</h3>
                 <div className="ranking-form-grid">
                   <div className="field">
@@ -1262,10 +1398,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       maxLength={80}
                       value={courseValues.name}
                       aria-invalid={courseErrors.name || courseRelated.includes("name") ? true : undefined}
-                      aria-describedby={courseErrors.name ? `${baseId}-course-name-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        courseErrors.name && `${baseId}-course-name-error`,
+                        courseRelated.includes("name") && courseStatusId,
+                      )}
                       onChange={(e) => {
                         setCourseValues((prev) => ({ ...prev, name: e.target.value }));
                         setCourseErrors((prev) => clearFieldError(prev, "name"));
+                        setCourseRelated((prev) => prev.filter((f) => f !== "name"));
                       }}
                     />
                     <FieldInlineError id={`${baseId}-course-name-error`} message={courseErrors.name} />
@@ -1282,10 +1422,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       maxLength={32}
                       value={courseValues.color}
                       aria-invalid={courseErrors.color || courseRelated.includes("color") ? true : undefined}
-                      aria-describedby={courseErrors.color ? `${baseId}-course-color-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        courseErrors.color && `${baseId}-course-color-error`,
+                        courseRelated.includes("color") && courseStatusId,
+                      )}
                       onChange={(e) => {
                         setCourseValues((prev) => ({ ...prev, color: e.target.value }));
                         setCourseErrors((prev) => clearFieldError(prev, "color"));
+                        setCourseRelated((prev) => prev.filter((f) => f !== "color"));
                       }}
                     />
                     <FieldInlineError id={`${baseId}-course-color-error`} message={courseErrors.color} />
@@ -1301,17 +1445,21 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       maxLength={32}
                       value={courseValues.badge}
                       aria-invalid={courseErrors.badge || courseRelated.includes("badge") ? true : undefined}
-                      aria-describedby={courseErrors.badge ? `${baseId}-course-badge-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        courseErrors.badge && `${baseId}-course-badge-error`,
+                        courseRelated.includes("badge") && courseStatusId,
+                      )}
                       onChange={(e) => {
                         setCourseValues((prev) => ({ ...prev, badge: e.target.value }));
                         setCourseErrors((prev) => clearFieldError(prev, "badge"));
+                        setCourseRelated((prev) => prev.filter((f) => f !== "badge"));
                       }}
                     />
                     <FieldInlineError id={`${baseId}-course-badge-error`} message={courseErrors.badge} />
                   </div>
                 </div>
 
-                <FormStatus status={courseStatus} />
+                <FormStatus id={courseStatusId} ref={courseStatusRef} status={courseStatus} />
 
                 <div className="panel__actions">
                   <button type="submit" className="button button--primary button--small" disabled={savingCourse}>
@@ -1325,6 +1473,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                         setEditingCourse(null);
                         setCourseValues({ name: "", color: "", badge: "" });
                         setCourseErrors({});
+                        setCourseRelated([]);
                       }}
                     >
                       Cancelar edición
@@ -1334,7 +1483,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
               </form>
             )}
 
-            {!canMutateCourses && <FormStatus status={courseStatus} />}
+            {!canMutateCourses && <FormStatus id={courseStatusId} ref={courseStatusRef} status={courseStatus} />}
 
             {activeCourses.length === 0 ? (
               <p className="muted">No hay cursos activos en este ciclo lectivo.</p>
@@ -1405,7 +1554,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
             <h2 id={stagesHeadingId}>Etapas y disciplinas</h2>
 
             {canMutateRanking && (
-              <form className="stack ranking-subform" noValidate onSubmit={(e) => void handleStageSubmit(e)}>
+              <form className="ranking-stack ranking-subform" noValidate onSubmit={(e) => void handleStageSubmit(e)}>
                 <h3>{editingStage ? "Editar etapa" : "Nueva etapa"}</h3>
                 <div className="ranking-form-grid">
                   <div className="field">
@@ -1418,10 +1567,14 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                       maxLength={120}
                       value={stageValues.name}
                       aria-invalid={stageErrors.name || stageRelated.includes("name") ? true : undefined}
-                      aria-describedby={stageErrors.name ? `${baseId}-stage-name-error` : undefined}
+                      aria-describedby={joinDescribedBy(
+                        stageErrors.name && `${baseId}-stage-name-error`,
+                        stageRelated.includes("name") && stageStatusId,
+                      )}
                       onChange={(e) => {
                         setStageValues((prev) => ({ ...prev, name: e.target.value }));
                         setStageErrors((prev) => clearFieldError(prev, "name"));
+                        setStageRelated((prev) => prev.filter((f) => f !== "name"));
                       }}
                     />
                     <FieldInlineError id={`${baseId}-stage-name-error`} message={stageErrors.name} />
@@ -1464,7 +1617,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                   </div>
                 </div>
 
-                <FormStatus status={stageStatus} />
+                <FormStatus id={stageStatusId} ref={stageStatusRef} status={stageStatus} />
 
                 <div className="panel__actions">
                   <button type="submit" className="button button--primary button--small" disabled={savingStage}>
@@ -1478,6 +1631,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                         setEditingStage(null);
                         setStageValues({ name: "", eventId: "" });
                         setStageErrors({});
+                        setStageRelated([]);
                       }}
                     >
                       Cancelar
@@ -1545,51 +1699,17 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                         {stage.disciplines.map((disc) => (
                           <li key={disc.id} className="ranking-disciplines__item">
                             {editingDiscipline?.id === disc.id ? (
-                              <form className="stack" noValidate onSubmit={(e) => void handleSaveEditedDiscipline(e)}>
-                                <div className="field">
-                                  <label htmlFor={`${baseId}-edit-disc-${disc.id}`}>Nombre</label>
-                                  <input
-                                    id={`${baseId}-edit-disc-${disc.id}`}
-                                    type="text"
-                                    maxLength={120}
-                                    value={editDiscValues.name}
-                                    onChange={(e) =>
-                                      setEditDiscValues((prev) => ({ ...prev, name: e.target.value }))
-                                    }
-                                  />
-                                </div>
-                                <div className="field">
-                                  <label htmlFor={`${baseId}-edit-disc-desc-${disc.id}`}>Descripción</label>
-                                  <input
-                                    id={`${baseId}-edit-disc-desc-${disc.id}`}
-                                    type="text"
-                                    maxLength={500}
-                                    value={editDiscValues.description}
-                                    onChange={(e) =>
-                                      setEditDiscValues((prev) => ({
-                                        ...prev,
-                                        description: e.target.value,
-                                      }))
-                                    }
-                                  />
-                                </div>
-                                <FormStatus status={editDiscError} />
-                                <div className="panel__actions">
-                                  <button type="submit" className="button button--primary button--small" disabled={savingDiscipline}>
-                                    Guardar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="button button--secondary button--small"
-                                    onClick={() => {
-                                      setEditingDiscipline(null);
-                                      setEditDiscError(null);
-                                    }}
-                                  >
-                                    Cancelar
-                                  </button>
-                                </div>
-                              </form>
+                              <DisciplineForm
+                                mode="edit"
+                                initialValues={{
+                                  name: disc.name,
+                                  description: disc.description ?? "",
+                                }}
+                                disabled={isClosedYear}
+                                submitLabel="Guardar"
+                                onCancel={() => setEditingDiscipline(null)}
+                                onSubmit={(values) => handleSaveEditedDiscipline(disc.id, values)}
+                              />
                             ) : (
                               <>
                                 <div>
@@ -1606,14 +1726,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                                   <button
                                     type="button"
                                     className="button button--secondary button--small"
-                                    onClick={() => {
-                                      setEditingDiscipline(disc);
-                                      setEditDiscValues({
-                                        name: disc.name,
-                                        description: disc.description ?? "",
-                                      });
-                                      setEditDiscError(null);
-                                    }}
+                                    onClick={() => setEditingDiscipline(disc)}
                                   >
                                     Editar
                                   </button>
@@ -1626,10 +1739,11 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                     )}
 
                     {canMutateRanking && (
-                      <StageDisciplineForm
-                        stageId={stage.id}
+                      <DisciplineForm
+                        mode="create"
                         disabled={isClosedYear}
-                        onCreate={handleCreateDiscipline}
+                        submitLabel="Agregar disciplina"
+                        onSubmit={(values) => handleCreateDiscipline(stage.id, values)}
                       />
                     )}
                   </li>
@@ -1773,6 +1887,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
             if (!reversing) {
               setReversalTarget(null);
               setReversalErrors({});
+              setReversalRelated([]);
               setReversalServerError(null);
             }
           }}
@@ -1782,7 +1897,7 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
             Se va a registrar una contrapartida de <strong>{formatPoints(-reversalTarget.points)}</strong> para{" "}
             <strong><bdi>{reversalTarget.courseName}</bdi></strong> ({reversalTarget.reason}).
           </p>
-          <div className="stack">
+          <div className="ranking-stack">
             <div className="field">
               <label htmlFor={`${baseId}-reversal-reason`}>Motivo de la reversa</label>
               <textarea
@@ -1792,11 +1907,15 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                 rows={2}
                 maxLength={200}
                 value={reversalValues.reason}
-                aria-invalid={reversalErrors.reason ? true : undefined}
-                aria-describedby={reversalErrors.reason ? `${baseId}-reversal-reason-error` : undefined}
+                aria-invalid={reversalErrors.reason || reversalRelated.includes("reason") ? true : undefined}
+                aria-describedby={joinDescribedBy(
+                  reversalErrors.reason && `${baseId}-reversal-reason-error`,
+                  reversalRelated.includes("reason") && reversalStatusId,
+                )}
                 onChange={(e) => {
                   setReversalValues((prev) => ({ ...prev, reason: e.target.value }));
                   setReversalErrors((prev) => clearFieldError(prev, "reason"));
+                  setReversalRelated((prev) => prev.filter((f) => f !== "reason"));
                 }}
               />
               <FieldInlineError id={`${baseId}-reversal-reason-error`} message={reversalErrors.reason} />
@@ -1811,16 +1930,20 @@ export function Ranking({ initialPrefill }: { initialPrefill?: RankingPrefill | 
                 rows={2}
                 maxLength={1000}
                 value={reversalValues.detail}
-                aria-invalid={reversalErrors.detail ? true : undefined}
-                aria-describedby={reversalErrors.detail ? `${baseId}-reversal-detail-error` : undefined}
+                aria-invalid={reversalErrors.detail || reversalRelated.includes("detail") ? true : undefined}
+                aria-describedby={joinDescribedBy(
+                  reversalErrors.detail && `${baseId}-reversal-detail-error`,
+                  reversalRelated.includes("detail") && reversalStatusId,
+                )}
                 onChange={(e) => {
                   setReversalValues((prev) => ({ ...prev, detail: e.target.value }));
                   setReversalErrors((prev) => clearFieldError(prev, "detail"));
+                  setReversalRelated((prev) => prev.filter((f) => f !== "detail"));
                 }}
               />
               <FieldInlineError id={`${baseId}-reversal-detail-error`} message={reversalErrors.detail} />
             </div>
-            <FormStatus status={reversalServerError} />
+            <FormStatus id={reversalStatusId} ref={reversalStatusRef} status={reversalServerError} />
           </div>
         </ConfirmDialog>
       )}

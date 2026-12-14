@@ -140,7 +140,6 @@ export type ErrorContext =
   | "event"
   | "mfa"
   | "mfa-recovery"
-  | "event"
   | "ranking"
   | "reset"
   | "school-year"

@@ -104,6 +104,7 @@ function apiUrls(): string[] {
 
 describe("Authenticated Ranking management (/ranking)", () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -502,7 +503,238 @@ describe("Authenticated Ranking management (/ranking)", () => {
     fireEvent.click(within(coursesSection).getByRole("button", { name: "Crear curso" }));
 
     expect(await screen.findByText(/Ya existe un curso con ese nombre/i)).toBeTruthy();
+    const statusEl = within(coursesSection).getByText(/Ya existe un curso con ese nombre/i).closest(".form-status") as HTMLElement;
+    expect(statusEl.id).toBeTruthy();
     expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(nameInput.getAttribute("aria-describedby")).toContain(statusEl.id);
     expect(document.activeElement).toBe(nameInput);
+
+    // Clearing field removes aria-invalid and server aria-describedby link
+    fireEvent.change(nameInput, { target: { value: "5° C Sociales" } });
+    expect(nameInput.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  test("edits a discipline with client/server CS-9 validation, aria-describedby, focus, and PATCH update", async () => {
+    const st1 = makeStage();
+    const updatedDisc = { ...st1.disciplines[0]!, name: "Fútbol 7 mixto", description: "Cancha auxiliar" };
+    const sent = mockApi({
+      "GET /auth/me": ok(officerMe),
+      "GET /school-years": ok({ schoolYears: [activeYear], canManage: true }),
+      "GET /ranking/leaderboard": ok({ schoolYearId: "sy-2026", standings: [], stages: [st1], canManage: true, canManageCourses: true }),
+      "GET /courses": ok({ schoolYearId: "sy-2026", courses: [], canManage: true }),
+      "GET /ranking/stages": [
+        ok({ schoolYearId: "sy-2026", stages: [st1], canManage: true }),
+        ok({ schoolYearId: "sy-2026", stages: [{ ...st1, disciplines: [updatedDisc] }], canManage: true }),
+      ],
+      "GET /ranking/point-entries": ok({ schoolYearId: "sy-2026", entries: [], canManage: true }),
+      "PATCH /ranking/disciplines/disc-1": [
+        fail(409, "discipline_exists"),
+        ok(updatedDisc),
+      ],
+    });
+
+    renderRanking();
+    const stagesSection = await screen.findByRole("region", { name: "Etapas y disciplinas" });
+    const discRow = (await within(stagesSection).findByText("Fútbol mixto")).closest("li")!;
+    fireEvent.click(within(discRow).getByRole("button", { name: "Editar" }));
+
+    const nameInput = within(discRow).getByLabelText("Nombre") as HTMLInputElement;
+    // Empty validation sets aria-invalid + aria-describedby alert + focus
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    fireEvent.click(within(discRow).getByRole("button", { name: "Guardar" }));
+
+    const alert = (await within(discRow).findByText(/Escribí un nombre para la disciplina/i)).closest('[role="alert"]')!;
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(nameInput.getAttribute("aria-describedby")).toContain(alert.id);
+    expect(document.activeElement).toBe(nameInput);
+    expect(sentTo(sent, "PATCH /ranking/disciplines/disc-1")).toHaveLength(0);
+
+    // Server error links FormStatus via aria-describedby and focuses field
+    fireEvent.change(nameInput, { target: { value: "Fútbol 7" } });
+    fireEvent.click(within(discRow).getByRole("button", { name: "Guardar" }));
+
+    const statusMsg = await within(discRow).findByText(/Ya existe una disciplina con ese nombre/i);
+    const statusEl = statusMsg.closest(".form-status") as HTMLElement;
+    expect(statusEl.id).toBeTruthy();
+    expect(nameInput.getAttribute("aria-invalid")).toBe("true");
+    expect(nameInput.getAttribute("aria-describedby")).toContain(statusEl.id);
+    expect(document.activeElement).toBe(nameInput);
+
+    // Valid edit saves
+    fireEvent.change(nameInput, { target: { value: "Fútbol 7 mixto" } });
+    fireEvent.change(within(discRow).getByLabelText("Descripción"), { target: { value: "Cancha auxiliar" } });
+    fireEvent.click(within(discRow).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(sentTo(sent, "PATCH /ranking/disciplines/disc-1")).toHaveLength(2));
+    expect(sentTo(sent, "PATCH /ranking/disciplines/disc-1")[1]?.body).toEqual({
+      name: "Fútbol 7 mixto",
+      description: "Cancha auxiliar",
+    });
+    expect(await within(stagesSection).findByText("Fútbol 7 mixto")).toBeTruthy();
+  });
+
+  test("marks course checkboxes aria-invalid on course_archived, focuses FormStatus on unmapped/reversal errors, and guards against double submit", async () => {
+    const c5a = makeCourse();
+    const st1 = makeStage();
+    const entry = makeEntry();
+
+    let resolveSlowReversal!: () => void;
+    const slowPromise = new Promise<void>((res) => {
+      resolveSlowReversal = res;
+    });
+
+    const sent = mockApi({
+      "GET /auth/me": ok(officerMe),
+      "GET /school-years": ok({ schoolYears: [activeYear], canManage: true }),
+      "GET /ranking/leaderboard": ok({ schoolYearId: "sy-2026", standings: [], stages: [st1], canManage: true, canManageCourses: true }),
+      "GET /courses": ok({ schoolYearId: "sy-2026", courses: [c5a], canManage: true }),
+      "GET /ranking/stages": ok({ schoolYearId: "sy-2026", stages: [st1], canManage: true }),
+      "GET /ranking/point-entries": ok({ schoolYearId: "sy-2026", entries: [entry], canManage: true }),
+      "POST /ranking/stages": fail(409, "school_year_closed"),
+      "POST /ranking/point-entries": fail(409, "course_archived"),
+      "POST /ranking/point-entries/pe-1/reversal": fail(409, "already_reversed"),
+    });
+
+    const baseImpl = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const responsePromise = baseImpl(input, init);
+      const req = input as Request;
+      if (req.method === "POST" && req.url.includes("/reversal")) {
+        await slowPromise;
+      }
+      return responsePromise;
+    });
+
+    renderRanking();
+
+    // Unmapped stage server error focuses stage FormStatus
+    const stagesSection = await screen.findByRole("region", { name: "Etapas y disciplinas" });
+    fireEvent.change(within(stagesSection).getByLabelText("Nombre de la etapa"), { target: { value: "Primavera" } });
+    fireEvent.click(within(stagesSection).getByRole("button", { name: "Agregar etapa" }));
+    const stageErr = await within(stagesSection).findByText(/ciclo lectivo está cerrado/i);
+    const stageStatusEl = stageErr.closest(".form-status") as HTMLElement;
+    expect(document.activeElement).toBe(stageStatusEl);
+
+    // course_archived marks course checkbox aria-invalid and links FormStatus id
+    const pointsSection = screen.getByRole("region", { name: "Cargar puntos" });
+    const checkbox5a = within(pointsSection).getByLabelText("5° A Sociales") as HTMLInputElement;
+    fireEvent.click(checkbox5a);
+    fireEvent.change(within(pointsSection).getByLabelText("Puntos"), { target: { value: "10" } });
+    fireEvent.change(within(pointsSection).getByLabelText("Fecha"), { target: { value: "2026-06-18" } });
+    fireEvent.change(within(pointsSection).getByLabelText("Motivo"), { target: { value: "Bonus" } });
+    fireEvent.click(within(pointsSection).getByRole("button", { name: "Registrar puntos" }));
+
+    const archivedErr = await within(pointsSection).findByText(/archivado/i);
+    const pointStatusEl = archivedErr.closest(".form-status") as HTMLElement;
+    expect(pointStatusEl.id).toBeTruthy();
+    expect(checkbox5a.getAttribute("aria-invalid")).toBe("true");
+    expect(checkbox5a.getAttribute("aria-describedby")).toContain(pointStatusEl.id);
+    expect(document.activeElement).toBe(checkbox5a);
+
+    // Reversal double-submit guard + unmapped reversal server error focuses dialog FormStatus
+    const historySection = screen.getByRole("region", { name: "Historial de puntos" });
+    fireEvent.click(within(historySection).getByRole("button", { name: "Revertir" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Motivo de la reversa"), { target: { value: "Duplicado" } });
+    const confirmBtn = within(dialog).getByRole("button", { name: "Confirmar reversa" });
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => expect(sentTo(sent, "POST /ranking/point-entries/pe-1/reversal")).toHaveLength(1));
+    resolveSlowReversal();
+
+    const revErr = await within(dialog).findByText(/ya fue revertido/i);
+    const revStatusEl = revErr.closest(".form-status") as HTMLElement;
+    expect(document.activeElement).toBe(revStatusEl);
+    expect(sentTo(sent, "POST /ranking/point-entries/pe-1/reversal")).toHaveLength(1);
+  });
+
+  test("edits and restores an archived course and lazy-loads events when linking a stage", async () => {
+    const cArchived = makeCourse({ id: "c-arch", name: "4° C", archivedAt: "2026-05-01T00:00:00Z" });
+    const cRestored = makeCourse({ id: "c-arch", name: "4° C", archivedAt: null });
+    const cEdited = makeCourse({ id: "c-arch", name: "4° C Exactas", archivedAt: null, badge: "4CE" });
+    const st1 = makeStage({ id: "st-ev", name: "Semana", eventId: "ev-1", disciplines: [] });
+
+    const sent = mockApi({
+      "GET /auth/me": ok(officerMe),
+      "GET /school-years": ok({ schoolYears: [activeYear], canManage: true }),
+      "GET /ranking/leaderboard": ok({ schoolYearId: "sy-2026", standings: [], stages: [], canManage: true, canManageCourses: true }),
+      "GET /courses": [
+        ok({ schoolYearId: "sy-2026", courses: [cArchived], canManage: true }),
+        ok({ schoolYearId: "sy-2026", courses: [cRestored], canManage: true }),
+        ok({ schoolYearId: "sy-2026", courses: [cEdited], canManage: true }),
+      ],
+      "GET /ranking/stages": [
+        ok({ schoolYearId: "sy-2026", stages: [], canManage: true }),
+        ok({ schoolYearId: "sy-2026", stages: [st1], canManage: true }),
+      ],
+      "GET /ranking/point-entries": ok({ schoolYearId: "sy-2026", entries: [], canManage: true }),
+      "POST /courses/c-arch/unarchive": ok(cRestored),
+      "PATCH /courses/c-arch": ok(cEdited),
+      "GET /events": ok({
+        schoolYearId: "sy-2026",
+        events: [
+          {
+            id: "ev-1",
+            schoolYearId: "sy-2026",
+            title: "Semana Estudiantil",
+            startsOn: "2026-09-21",
+            endsOn: "2026-09-25",
+            startTime: null,
+            endTime: null,
+            location: null,
+            description: null,
+            category: "deportiva",
+            awardsPoints: true,
+            status: "published",
+            cancellationReason: null,
+            scheduleEnabled: true,
+            hasBudget: false,
+            budgetId: null,
+            stageId: null,
+            createdAt: "2026-09-01T12:00:00Z",
+            updatedAt: "2026-09-01T12:00:00Z",
+          },
+        ],
+        canManage: true,
+      }),
+      "POST /ranking/stages": ok(st1, 201),
+    });
+
+    renderRanking();
+
+    const archivedRegion = await screen.findByRole("region", { name: "Cursos archivados" });
+    fireEvent.click(within(archivedRegion).getByRole("button", { name: "Restaurar" }));
+    await waitFor(() => expect(sentTo(sent, "POST /courses/c-arch/unarchive")).toHaveLength(1));
+
+    const coursesSection = screen.getByRole("region", { name: "Cursos" });
+    const row4c = (await within(coursesSection).findByText("4° C")).closest("li")!;
+    fireEvent.click(within(row4c).getByRole("button", { name: "Editar" }));
+    fireEvent.change(within(coursesSection).getByLabelText("Nombre del curso"), { target: { value: "4° C Exactas" } });
+    fireEvent.change(within(coursesSection).getByLabelText("Distintivo o sigla (opcional)"), { target: { value: "4CE" } });
+    fireEvent.click(within(coursesSection).getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(sentTo(sent, "PATCH /courses/c-arch")).toHaveLength(1));
+    expect(sentTo(sent, "PATCH /courses/c-arch")[0]?.body).toEqual({
+      name: "4° C Exactas",
+      color: "#1b4332",
+      badge: "4CE",
+    });
+
+    // Stage event linking lazy-loads GET /events
+    const stagesSection = screen.getByRole("region", { name: "Etapas y disciplinas" });
+    fireEvent.click(within(stagesSection).getByRole("button", { name: "Vincular con evento del calendario" }));
+    const eventSelect = await within(stagesSection).findByLabelText("Evento vinculado (opcional)");
+    await waitFor(() => expect(within(eventSelect).getByText("Semana Estudiantil")).toBeTruthy());
+    fireEvent.change(eventSelect, { target: { value: "ev-1" } });
+    fireEvent.change(within(stagesSection).getByLabelText("Nombre de la etapa"), { target: { value: "Semana" } });
+    fireEvent.click(within(stagesSection).getByRole("button", { name: "Agregar etapa" }));
+
+    await waitFor(() => expect(sentTo(sent, "POST /ranking/stages")).toHaveLength(1));
+    expect(sentTo(sent, "POST /ranking/stages")[0]?.body).toEqual({
+      schoolYearId: "sy-2026",
+      name: "Semana",
+      eventId: "ev-1",
+    });
   });
 });

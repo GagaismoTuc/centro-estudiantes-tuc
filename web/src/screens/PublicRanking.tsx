@@ -187,7 +187,7 @@ export function PublicRanking({
       )}
 
       {schoolYear && ranking && (
-        <div className="stack">
+        <div className="ranking-stack">
           {champions.length > 0 && (
             <div
               className="ranking-champion-banner"
@@ -206,7 +206,7 @@ export function PublicRanking({
           )}
 
           {highlightedStage && (
-            <p className="notice" role="status">
+            <p className="ranking-notice" role="status">
               Etapa destacada: <strong><bdi>{highlightedStage.name}</bdi></strong>
             </p>
           )}
