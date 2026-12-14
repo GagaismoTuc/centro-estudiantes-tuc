@@ -16,12 +16,15 @@ import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
 import { formatDate, todayArgentina } from "../lib/datetime.ts";
 import {
-  clearFieldError,
   formatPoints,
   formatRank,
   parseRankingPrefill,
   reorderIds,
   sanitizeHexColor,
+  type RankingPrefill,
+} from "../lib/ranking.ts";
+import {
+  clearFieldError,
   validateCourseValues,
   validateDisciplineValues,
   validatePointEntryValues,
@@ -34,12 +37,11 @@ import {
   type FieldErrors,
   type PointEntryField,
   type PointEntryFormValues,
-  type RankingPrefill,
   type ReversalField,
   type ReversalFormValues,
   type StageField,
   type StageFormValues,
-} from "../lib/ranking.ts";
+} from "./rankingValidation.ts";
 import { Link, usePathname } from "../lib/router.tsx";
 
 export type { RankingPrefill } from "../lib/ranking.ts";
