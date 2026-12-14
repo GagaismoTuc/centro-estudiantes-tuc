@@ -101,6 +101,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}/events/{eventId}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school event's public schedule without authentication
+         * @description Unauthenticated public Event schedule feed for a school (ADR 0008, ADR 0009). Resolves slug and executes read-only tenant queries under RLS. Answers 404 `not_found` for unknown slugs, draft events, disabled schedules, or foreign events, and supports optional day and shift filters with zero personal data.
+         */
+        get: operations["getPublicSchoolEventSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/schools/{slug}/ranking": {
         parameters: {
             query?: never;
@@ -1899,6 +1919,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List schedule blocks for a calendar event
+         * @description Lists schedule blocks for the event ordered by day and start time, supporting optional day and shift filters. Requires verified 2FA for Officers, school admins, and veedors; other roles fail 403 `forbidden` and unverified 2FA sessions fail 403 `mfa_required`.
+         */
+        get: operations["getEventSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Enable or disable the schedule on any calendar event
+         * @description Updates whether a schedule is enabled for any Calendar event (draft, published, or cancelled) in an active school year. Closed school years reject changes with 409 `school_year_closed`.
+         */
+        patch: operations["patchEventSchedule"];
+        trace?: never;
+    };
+    "/events/{id}/schedule/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a schedule block under an enabled calendar event */
+        post: operations["postScheduleBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/schedule/blocks/{blockId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a schedule block */
+        delete: operations["deleteScheduleBlock"];
+        options?: never;
+        head?: never;
+        /** Update or quickly reschedule a schedule block in place */
+        patch: operations["patchScheduleBlock"];
+        trace?: never;
+    };
+    "/schedule-spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Autocomplete previously used physical spaces for the current school */
+        get: operations["getScheduleSpaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses": {
         parameters: {
             query?: never;
@@ -2854,6 +2957,99 @@ export interface components {
             schoolYearId: string | null;
             events: components["schemas"]["PublicEvent"][];
         };
+        /** @enum {string} */
+        ScheduleShift: "morning" | "afternoon";
+        /** @enum {string} */
+        ScheduleParticipantMode: "all" | "courses";
+        /** @enum {string} */
+        ScheduleBlockStatus: "scheduled" | "in_progress" | "finished" | "rescheduled";
+        SetEventScheduleRequest: {
+            scheduleEnabled: boolean;
+        };
+        CreateScheduleBlockRequest: {
+            day: string;
+            startTime: string;
+            endTime?: string | null;
+            shift?: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId?: string | null;
+            disciplineId?: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courseIds?: string[];
+            space?: string | null;
+            status?: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake?: number | null;
+            statusNote?: string | null;
+        };
+        UpdateScheduleBlockRequest: {
+            day?: string;
+            startTime?: string;
+            endTime?: string | null;
+            shift?: components["schemas"]["ScheduleShift"] | null;
+            title?: string;
+            stageId?: string | null;
+            disciplineId?: string | null;
+            participantMode?: components["schemas"]["ScheduleParticipantMode"];
+            courseIds?: string[];
+            space?: string | null;
+            status?: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake?: number | null;
+            statusNote?: string | null;
+        };
+        ScheduleBlock: {
+            id: string;
+            eventId: string;
+            schoolYearId: string;
+            day: string;
+            startTime: string;
+            endTime: string | null;
+            shift: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId: string | null;
+            stageName: string | null;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courses: components["schemas"]["PublicCourseSummary"][];
+            space: string;
+            status: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake: number | null;
+            statusNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EventScheduleResponse: {
+            event: components["schemas"]["CalendarEvent"];
+            blocks: components["schemas"]["ScheduleBlock"][];
+            canManage: boolean;
+        };
+        ScheduleSpacesResponse: {
+            spaces: string[];
+        };
+        PublicScheduleBlock: {
+            id: string;
+            day: string;
+            startTime: string;
+            endTime: string | null;
+            shift: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId: string | null;
+            stageName: string | null;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courses: components["schemas"]["PublicCourseSummary"][];
+            space: string;
+            status: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake: number | null;
+            statusNote: string | null;
+        };
+        PublicEventScheduleResponse: {
+            event: components["schemas"]["PublicEvent"];
+            blocks: components["schemas"]["PublicScheduleBlock"][];
+        };
         Course: {
             id: string;
             schoolYearId: string;
@@ -3650,6 +3846,50 @@ export interface operations {
                 };
             };
             /** @description Invalid category filter (`invalid_category`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicSchoolEventSchedule: {
+        parameters: {
+            query?: {
+                day?: string;
+                shift?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public schedule blocks ordered chronologically by day and start time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventScheduleResponse"];
+                };
+            };
+            /** @description School slug or enabled public event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Validation error (`invalid_date`, `invalid_shift`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8183,6 +8423,336 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getEventSchedule: {
+        parameters: {
+            query?: {
+                day?: string;
+                shift?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event schedule and ordered blocks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventScheduleResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Validation error (`invalid_date`, `invalid_shift`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchEventSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEventScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Created schedule block. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "schedule_disabled" | "course_archived" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`, `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`, `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`, `invalid_status_note`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted schedule block. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event or block not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is closed (`school_year_closed`) or schedule disabled (`schedule_disabled`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed" | "schedule_disabled";
+                    };
+                };
+            };
+        };
+    };
+    patchScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated schedule block. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event or block not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "schedule_disabled" | "course_archived" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`, `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`, `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`, `invalid_status_note`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getScheduleSpaces: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distinct non-empty space names scoped strictly to the caller's school. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSpacesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
                 };
             };
         };

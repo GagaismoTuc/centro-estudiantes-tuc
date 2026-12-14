@@ -196,6 +196,56 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/schools/{slug}/events/{eventId}/schedule:
+    get:
+      operationId: getPublicSchoolEventSchedule
+      summary: Read a school event's public schedule without authentication
+      description: >
+        Unauthenticated public Event schedule feed for a school (ADR 0008, ADR 0009). Resolves
+        slug and executes read-only tenant queries under RLS. Answers 404 `not_found` for unknown
+        slugs, draft events, disabled schedules, or foreign events, and supports optional day and
+        shift filters with zero personal data.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: day
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: shift
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public schedule blocks ordered chronologically by day and start time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicEventScheduleResponse"
+        "404":
+          description: School slug or enabled public event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "422":
+          description: Validation error (`invalid_date`, `invalid_shift`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /public/schools/{slug}/ranking:
     get:
       operationId: getPublicSchoolRanking
@@ -4106,6 +4156,270 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /events/{id}/schedule:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getEventSchedule
+      summary: List schedule blocks for a calendar event
+      description: >
+        Lists schedule blocks for the event ordered by day and start time, supporting optional day
+        and shift filters. Requires verified 2FA for Officers, school admins, and veedors; other
+        roles fail 403 `forbidden` and unverified 2FA sessions fail 403 `mfa_required`.
+      parameters:
+        - name: day
+          in: query
+          required: false
+          schema: { type: string }
+        - name: shift
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Event schedule and ordered blocks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventScheduleResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "422":
+          description: Validation error (`invalid_date`, `invalid_shift`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: patchEventSchedule
+      summary: Enable or disable the schedule on any calendar event
+      description: >
+        Updates whether a schedule is enabled for any Calendar event (draft, published, or
+        cancelled) in an active school year. Closed school years reject changes with 409
+        `school_year_closed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetEventScheduleRequest"
+      responses:
+        "200":
+          description: Updated calendar event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: School year is closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [school_year_closed]
+  /events/{id}/schedule/blocks:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: postScheduleBlock
+      summary: Create a schedule block under an enabled calendar event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateScheduleBlockRequest"
+      responses:
+        "201":
+          description: Created schedule block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleBlock"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [schedule_disabled, course_archived, school_year_closed]
+        "422":
+          description: >
+            Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`,
+            `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`,
+            `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`,
+            `invalid_status_note`, `invalid_ranking_link`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /events/{id}/schedule/blocks/{blockId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: blockId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: patchScheduleBlock
+      summary: Update or quickly reschedule a schedule block in place
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateScheduleBlockRequest"
+      responses:
+        "200":
+          description: Updated schedule block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleBlock"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event or block not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [schedule_disabled, course_archived, school_year_closed]
+        "422":
+          description: >
+            Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`,
+            `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`,
+            `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`,
+            `invalid_status_note`, `invalid_ranking_link`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteScheduleBlock
+      summary: Delete a schedule block
+      responses:
+        "204":
+          description: Deleted schedule block.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Event or block not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: School year is closed (`school_year_closed`) or schedule disabled (`schedule_disabled`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [school_year_closed, schedule_disabled]
+  /schedule-spaces:
+    get:
+      operationId: getScheduleSpaces
+      summary: Autocomplete previously used physical spaces for the current school
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Distinct non-empty space names scoped strictly to the caller's school.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleSpacesResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
   /courses:
     get:
       operationId: getCourses
@@ -5993,6 +6307,185 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicEvent"
+    ScheduleShift:
+      type: string
+      enum: [morning, afternoon]
+    ScheduleParticipantMode:
+      type: string
+      enum: [all, courses]
+    ScheduleBlockStatus:
+      type: string
+      enum: [scheduled, in_progress, finished, rescheduled]
+    SetEventScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [scheduleEnabled]
+      properties:
+        scheduleEnabled: { type: boolean }
+    CreateScheduleBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [day, startTime, title, participantMode]
+      properties:
+        day: { type: string }
+        startTime: { type: string }
+        endTime: { type: string, nullable: true }
+        shift:
+          allOf:
+            - $ref: "#/components/schemas/ScheduleShift"
+          nullable: true
+        title: { type: string, minLength: 1, maxLength: 200 }
+        stageId: { type: string, nullable: true }
+        disciplineId: { type: string, nullable: true }
+        participantMode: { $ref: "#/components/schemas/ScheduleParticipantMode" }
+        courseIds:
+          type: array
+          items: { type: string }
+        space: { type: string, nullable: true, maxLength: 200 }
+        status: { $ref: "#/components/schemas/ScheduleBlockStatus" }
+        pointsAtStake: { type: integer, nullable: true, minimum: 1 }
+        statusNote: { type: string, nullable: true, maxLength: 500 }
+    UpdateScheduleBlockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        day: { type: string }
+        startTime: { type: string }
+        endTime: { type: string, nullable: true }
+        shift:
+          allOf:
+            - $ref: "#/components/schemas/ScheduleShift"
+          nullable: true
+        title: { type: string, minLength: 1, maxLength: 200 }
+        stageId: { type: string, nullable: true }
+        disciplineId: { type: string, nullable: true }
+        participantMode: { $ref: "#/components/schemas/ScheduleParticipantMode" }
+        courseIds:
+          type: array
+          items: { type: string }
+        space: { type: string, nullable: true, maxLength: 200 }
+        status: { $ref: "#/components/schemas/ScheduleBlockStatus" }
+        pointsAtStake: { type: integer, nullable: true, minimum: 1 }
+        statusNote: { type: string, nullable: true, maxLength: 500 }
+    ScheduleBlock:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - eventId
+        - schoolYearId
+        - day
+        - startTime
+        - endTime
+        - shift
+        - title
+        - stageId
+        - stageName
+        - disciplineId
+        - disciplineName
+        - participantMode
+        - courses
+        - space
+        - status
+        - pointsAtStake
+        - statusNote
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string }
+        eventId: { type: string }
+        schoolYearId: { type: string }
+        day: { type: string }
+        startTime: { type: string }
+        endTime: { type: string, nullable: true }
+        shift:
+          allOf:
+            - $ref: "#/components/schemas/ScheduleShift"
+          nullable: true
+        title: { type: string }
+        stageId: { type: string, nullable: true }
+        stageName: { type: string, nullable: true }
+        disciplineId: { type: string, nullable: true }
+        disciplineName: { type: string, nullable: true }
+        participantMode: { $ref: "#/components/schemas/ScheduleParticipantMode" }
+        courses:
+          type: array
+          items: { $ref: "#/components/schemas/PublicCourseSummary" }
+        space: { type: string }
+        status: { $ref: "#/components/schemas/ScheduleBlockStatus" }
+        pointsAtStake: { type: integer, nullable: true }
+        statusNote: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    EventScheduleResponse:
+      type: object
+      additionalProperties: false
+      required: [event, blocks, canManage]
+      properties:
+        event: { $ref: "#/components/schemas/CalendarEvent" }
+        blocks:
+          type: array
+          items: { $ref: "#/components/schemas/ScheduleBlock" }
+        canManage: { type: boolean }
+    ScheduleSpacesResponse:
+      type: object
+      additionalProperties: false
+      required: [spaces]
+      properties:
+        spaces:
+          type: array
+          items: { type: string }
+    PublicScheduleBlock:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - day
+        - startTime
+        - endTime
+        - shift
+        - title
+        - stageId
+        - stageName
+        - disciplineId
+        - disciplineName
+        - participantMode
+        - courses
+        - space
+        - status
+        - pointsAtStake
+        - statusNote
+      properties:
+        id: { type: string }
+        day: { type: string }
+        startTime: { type: string }
+        endTime: { type: string, nullable: true }
+        shift:
+          allOf:
+            - $ref: "#/components/schemas/ScheduleShift"
+          nullable: true
+        title: { type: string }
+        stageId: { type: string, nullable: true }
+        stageName: { type: string, nullable: true }
+        disciplineId: { type: string, nullable: true }
+        disciplineName: { type: string, nullable: true }
+        participantMode: { $ref: "#/components/schemas/ScheduleParticipantMode" }
+        courses:
+          type: array
+          items: { $ref: "#/components/schemas/PublicCourseSummary" }
+        space: { type: string }
+        status: { $ref: "#/components/schemas/ScheduleBlockStatus" }
+        pointsAtStake: { type: integer, nullable: true }
+        statusNote: { type: string, nullable: true }
+    PublicEventScheduleResponse:
+      type: object
+      additionalProperties: false
+      required: [event, blocks]
+      properties:
+        event: { $ref: "#/components/schemas/PublicEvent" }
+        blocks:
+          type: array
+          items: { $ref: "#/components/schemas/PublicScheduleBlock" }
     Course:
       type: object
       additionalProperties: false

@@ -446,6 +446,66 @@ func (e RowErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleBlockStatus.
+const (
+	ScheduleBlockStatusFinished    ScheduleBlockStatus = "finished"
+	ScheduleBlockStatusInProgress  ScheduleBlockStatus = "in_progress"
+	ScheduleBlockStatusRescheduled ScheduleBlockStatus = "rescheduled"
+	ScheduleBlockStatusScheduled   ScheduleBlockStatus = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBlockStatus enum.
+func (e ScheduleBlockStatus) Valid() bool {
+	switch e {
+	case ScheduleBlockStatusFinished:
+		return true
+	case ScheduleBlockStatusInProgress:
+		return true
+	case ScheduleBlockStatusRescheduled:
+		return true
+	case ScheduleBlockStatusScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleParticipantMode.
+const (
+	All     ScheduleParticipantMode = "all"
+	Courses ScheduleParticipantMode = "courses"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleParticipantMode enum.
+func (e ScheduleParticipantMode) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Courses:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleShift.
+const (
+	Afternoon ScheduleShift = "afternoon"
+	Morning   ScheduleShift = "morning"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleShift enum.
+func (e ScheduleShift) Valid() bool {
+	switch e {
+	case Afternoon:
+		return true
+	case Morning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SchoolYearStatus.
 const (
 	SchoolYearStatusActive SchoolYearStatus = "active"
@@ -1406,6 +1466,81 @@ func (e PostEventPublish409JSONResponseBodyError) Valid() bool {
 	case PostEventPublish409JSONResponseBodyErrorEventNotDraft:
 		return true
 	case PostEventPublish409JSONResponseBodyErrorSchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatchEventSchedule409JSONResponseBodyError.
+const (
+	PatchEventSchedule409JSONResponseBodyErrorSchoolYearClosed PatchEventSchedule409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the PatchEventSchedule409JSONResponseBodyError enum.
+func (e PatchEventSchedule409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PatchEventSchedule409JSONResponseBodyErrorSchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostScheduleBlock409JSONResponseBodyError.
+const (
+	PostScheduleBlock409JSONResponseBodyErrorCourseArchived   PostScheduleBlock409JSONResponseBodyError = "course_archived"
+	PostScheduleBlock409JSONResponseBodyErrorScheduleDisabled PostScheduleBlock409JSONResponseBodyError = "schedule_disabled"
+	PostScheduleBlock409JSONResponseBodyErrorSchoolYearClosed PostScheduleBlock409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the PostScheduleBlock409JSONResponseBodyError enum.
+func (e PostScheduleBlock409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PostScheduleBlock409JSONResponseBodyErrorCourseArchived:
+		return true
+	case PostScheduleBlock409JSONResponseBodyErrorScheduleDisabled:
+		return true
+	case PostScheduleBlock409JSONResponseBodyErrorSchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeleteScheduleBlock409JSONResponseBodyError.
+const (
+	DeleteScheduleBlock409JSONResponseBodyErrorScheduleDisabled DeleteScheduleBlock409JSONResponseBodyError = "schedule_disabled"
+	DeleteScheduleBlock409JSONResponseBodyErrorSchoolYearClosed DeleteScheduleBlock409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the DeleteScheduleBlock409JSONResponseBodyError enum.
+func (e DeleteScheduleBlock409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case DeleteScheduleBlock409JSONResponseBodyErrorScheduleDisabled:
+		return true
+	case DeleteScheduleBlock409JSONResponseBodyErrorSchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatchScheduleBlock409JSONResponseBodyError.
+const (
+	PatchScheduleBlock409JSONResponseBodyErrorCourseArchived   PatchScheduleBlock409JSONResponseBodyError = "course_archived"
+	PatchScheduleBlock409JSONResponseBodyErrorScheduleDisabled PatchScheduleBlock409JSONResponseBodyError = "schedule_disabled"
+	PatchScheduleBlock409JSONResponseBodyErrorSchoolYearClosed PatchScheduleBlock409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the PatchScheduleBlock409JSONResponseBodyError enum.
+func (e PatchScheduleBlock409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PatchScheduleBlock409JSONResponseBodyErrorCourseArchived:
+		return true
+	case PatchScheduleBlock409JSONResponseBodyErrorScheduleDisabled:
+		return true
+	case PatchScheduleBlock409JSONResponseBodyErrorSchoolYearClosed:
 		return true
 	default:
 		return false
@@ -2436,6 +2571,23 @@ type CreateReferencePriceRequest struct {
 	Description string `json:"description"`
 }
 
+// CreateScheduleBlockRequest defines model for CreateScheduleBlockRequest.
+type CreateScheduleBlockRequest struct {
+	CourseIds       *[]string               `json:"courseIds,omitempty"`
+	Day             string                  `json:"day"`
+	DisciplineId    *string                 `json:"disciplineId,omitempty"`
+	EndTime         *string                 `json:"endTime,omitempty"`
+	ParticipantMode ScheduleParticipantMode `json:"participantMode"`
+	PointsAtStake   *int                    `json:"pointsAtStake,omitempty"`
+	Shift           *ScheduleShift          `json:"shift,omitempty"`
+	Space           *string                 `json:"space,omitempty"`
+	StageId         *string                 `json:"stageId,omitempty"`
+	StartTime       string                  `json:"startTime"`
+	Status          *ScheduleBlockStatus    `json:"status,omitempty"`
+	StatusNote      *string                 `json:"statusNote,omitempty"`
+	Title           string                  `json:"title"`
+}
+
 // CreateSchoolYearRequest defines model for CreateSchoolYearRequest.
 type CreateSchoolYearRequest struct {
 	Name string `json:"name"`
@@ -2691,6 +2843,13 @@ type EventBudgetTotals struct {
 
 // EventCategory defines model for EventCategory.
 type EventCategory string
+
+// EventScheduleResponse defines model for EventScheduleResponse.
+type EventScheduleResponse struct {
+	Blocks    []ScheduleBlock `json:"blocks"`
+	CanManage bool            `json:"canManage"`
+	Event     CalendarEvent   `json:"event"`
+}
 
 // EventStatus defines model for EventStatus.
 type EventStatus string
@@ -3194,6 +3353,12 @@ type PublicEvent struct {
 	Title              string            `json:"title"`
 }
 
+// PublicEventScheduleResponse defines model for PublicEventScheduleResponse.
+type PublicEventScheduleResponse struct {
+	Blocks []PublicScheduleBlock `json:"blocks"`
+	Event  PublicEvent           `json:"event"`
+}
+
 // PublicEventStatus defines model for PublicEventStatus.
 type PublicEventStatus string
 
@@ -3236,6 +3401,26 @@ type PublicRankingStage struct {
 	Id          string                    `json:"id"`
 	Name        string                    `json:"name"`
 	SortOrder   int                       `json:"sortOrder"`
+}
+
+// PublicScheduleBlock defines model for PublicScheduleBlock.
+type PublicScheduleBlock struct {
+	Courses         []PublicCourseSummary   `json:"courses"`
+	Day             string                  `json:"day"`
+	DisciplineId    *string                 `json:"disciplineId"`
+	DisciplineName  *string                 `json:"disciplineName"`
+	EndTime         *string                 `json:"endTime"`
+	Id              string                  `json:"id"`
+	ParticipantMode ScheduleParticipantMode `json:"participantMode"`
+	PointsAtStake   *int                    `json:"pointsAtStake"`
+	Shift           *ScheduleShift          `json:"shift"`
+	Space           string                  `json:"space"`
+	StageId         *string                 `json:"stageId"`
+	StageName       *string                 `json:"stageName"`
+	StartTime       string                  `json:"startTime"`
+	Status          ScheduleBlockStatus     `json:"status"`
+	StatusNote      *string                 `json:"statusNote"`
+	Title           string                  `json:"title"`
 }
 
 // PublicSchool defines model for PublicSchool.
@@ -3374,6 +3559,44 @@ type RowError struct {
 // RowErrorCode What is wrong with the line; clients explain it in their own language.
 type RowErrorCode string
 
+// ScheduleBlock defines model for ScheduleBlock.
+type ScheduleBlock struct {
+	Courses         []PublicCourseSummary   `json:"courses"`
+	CreatedAt       time.Time               `json:"createdAt"`
+	Day             string                  `json:"day"`
+	DisciplineId    *string                 `json:"disciplineId"`
+	DisciplineName  *string                 `json:"disciplineName"`
+	EndTime         *string                 `json:"endTime"`
+	EventId         string                  `json:"eventId"`
+	Id              string                  `json:"id"`
+	ParticipantMode ScheduleParticipantMode `json:"participantMode"`
+	PointsAtStake   *int                    `json:"pointsAtStake"`
+	SchoolYearId    string                  `json:"schoolYearId"`
+	Shift           *ScheduleShift          `json:"shift"`
+	Space           string                  `json:"space"`
+	StageId         *string                 `json:"stageId"`
+	StageName       *string                 `json:"stageName"`
+	StartTime       string                  `json:"startTime"`
+	Status          ScheduleBlockStatus     `json:"status"`
+	StatusNote      *string                 `json:"statusNote"`
+	Title           string                  `json:"title"`
+	UpdatedAt       time.Time               `json:"updatedAt"`
+}
+
+// ScheduleBlockStatus defines model for ScheduleBlockStatus.
+type ScheduleBlockStatus string
+
+// ScheduleParticipantMode defines model for ScheduleParticipantMode.
+type ScheduleParticipantMode string
+
+// ScheduleShift defines model for ScheduleShift.
+type ScheduleShift string
+
+// ScheduleSpacesResponse defines model for ScheduleSpacesResponse.
+type ScheduleSpacesResponse struct {
+	Spaces []string `json:"spaces"`
+}
+
 // SchoolMember defines model for SchoolMember.
 type SchoolMember struct {
 	Email          *string `json:"email"`
@@ -3400,6 +3623,11 @@ type SchoolYearStatus string
 type SchoolYearsResponse struct {
 	CanManage   bool         `json:"canManage"`
 	SchoolYears []SchoolYear `json:"schoolYears"`
+}
+
+// SetEventScheduleRequest defines model for SetEventScheduleRequest.
+type SetEventScheduleRequest struct {
+	ScheduleEnabled bool `json:"scheduleEnabled"`
 }
 
 // ShareStatus defines model for ShareStatus.
@@ -3510,6 +3738,23 @@ type UpdateRankingStageRequest struct {
 	EventId   *string `json:"eventId,omitempty"`
 	Name      *string `json:"name,omitempty"`
 	SortOrder *int    `json:"sortOrder,omitempty"`
+}
+
+// UpdateScheduleBlockRequest defines model for UpdateScheduleBlockRequest.
+type UpdateScheduleBlockRequest struct {
+	CourseIds       *[]string                `json:"courseIds,omitempty"`
+	Day             *string                  `json:"day,omitempty"`
+	DisciplineId    *string                  `json:"disciplineId,omitempty"`
+	EndTime         *string                  `json:"endTime,omitempty"`
+	ParticipantMode *ScheduleParticipantMode `json:"participantMode,omitempty"`
+	PointsAtStake   *int                     `json:"pointsAtStake,omitempty"`
+	Shift           *ScheduleShift           `json:"shift,omitempty"`
+	Space           *string                  `json:"space,omitempty"`
+	StageId         *string                  `json:"stageId,omitempty"`
+	StartTime       *string                  `json:"startTime,omitempty"`
+	Status          *ScheduleBlockStatus     `json:"status,omitempty"`
+	StatusNote      *string                  `json:"statusNote,omitempty"`
+	Title           *string                  `json:"title,omitempty"`
 }
 
 // VoteRequest defines model for VoteRequest.
@@ -3755,6 +4000,24 @@ type PostEventCancel409JSONResponseBodyError string
 // PostEventPublish409JSONResponseBodyError defines parameters for PostEventPublish.
 type PostEventPublish409JSONResponseBodyError string
 
+// GetEventScheduleParams defines parameters for GetEventSchedule.
+type GetEventScheduleParams struct {
+	Day   *string `form:"day,omitempty" json:"day,omitempty"`
+	Shift *string `form:"shift,omitempty" json:"shift,omitempty"`
+}
+
+// PatchEventSchedule409JSONResponseBodyError defines parameters for PatchEventSchedule.
+type PatchEventSchedule409JSONResponseBodyError string
+
+// PostScheduleBlock409JSONResponseBodyError defines parameters for PostScheduleBlock.
+type PostScheduleBlock409JSONResponseBodyError string
+
+// DeleteScheduleBlock409JSONResponseBodyError defines parameters for DeleteScheduleBlock.
+type DeleteScheduleBlock409JSONResponseBodyError string
+
+// PatchScheduleBlock409JSONResponseBodyError defines parameters for PatchScheduleBlock.
+type PatchScheduleBlock409JSONResponseBodyError string
+
 // PostFinanceAccountabilityReports422JSONResponseBodyError defines parameters for PostFinanceAccountabilityReports.
 type PostFinanceAccountabilityReports422JSONResponseBodyError string
 
@@ -3907,6 +4170,12 @@ type GetPublicSchoolEventsParams struct {
 	Category     *string `form:"category,omitempty" json:"category,omitempty"`
 }
 
+// GetPublicSchoolEventScheduleParams defines parameters for GetPublicSchoolEventSchedule.
+type GetPublicSchoolEventScheduleParams struct {
+	Day   *string `form:"day,omitempty" json:"day,omitempty"`
+	Shift *string `form:"shift,omitempty" json:"shift,omitempty"`
+}
+
 // GetPublicSchoolRankingParams defines parameters for GetPublicSchoolRanking.
 type GetPublicSchoolRankingParams struct {
 	SchoolYearId *string `form:"schoolYearId,omitempty" json:"schoolYearId,omitempty"`
@@ -3954,6 +4223,11 @@ type PatchRankingStage409JSONResponseBodyError string
 
 // PostRankingDiscipline409JSONResponseBodyError defines parameters for PostRankingDiscipline.
 type PostRankingDiscipline409JSONResponseBodyError string
+
+// GetScheduleSpacesParams defines parameters for GetScheduleSpaces.
+type GetScheduleSpacesParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
 
 // PostSchoolYear409JSONResponseBodyError defines parameters for PostSchoolYear.
 type PostSchoolYear409JSONResponseBodyError string
@@ -4075,6 +4349,15 @@ type PatchEventJSONRequestBody = UpdateEventRequest
 
 // PostEventCancelJSONRequestBody defines body for PostEventCancel for application/json ContentType.
 type PostEventCancelJSONRequestBody = CancelEventRequest
+
+// PatchEventScheduleJSONRequestBody defines body for PatchEventSchedule for application/json ContentType.
+type PatchEventScheduleJSONRequestBody = SetEventScheduleRequest
+
+// PostScheduleBlockJSONRequestBody defines body for PostScheduleBlock for application/json ContentType.
+type PostScheduleBlockJSONRequestBody = CreateScheduleBlockRequest
+
+// PatchScheduleBlockJSONRequestBody defines body for PatchScheduleBlock for application/json ContentType.
+type PatchScheduleBlockJSONRequestBody = UpdateScheduleBlockRequest
 
 // PostFinanceAccountabilityReportsJSONRequestBody defines body for PostFinanceAccountabilityReports for application/json ContentType.
 type PostFinanceAccountabilityReportsJSONRequestBody = NewAccountabilityReport
@@ -4336,6 +4619,21 @@ type ServerInterface interface {
 	// PostEventPublish Publish a draft calendar event
 	// (POST /events/{id}/publish)
 	PostEventPublish(w http.ResponseWriter, r *http.Request, id string)
+	// GetEventSchedule List schedule blocks for a calendar event
+	// (GET /events/{id}/schedule)
+	GetEventSchedule(w http.ResponseWriter, r *http.Request, id string, params GetEventScheduleParams)
+	// PatchEventSchedule Enable or disable the schedule on any calendar event
+	// (PATCH /events/{id}/schedule)
+	PatchEventSchedule(w http.ResponseWriter, r *http.Request, id string)
+	// PostScheduleBlock Create a schedule block under an enabled calendar event
+	// (POST /events/{id}/schedule/blocks)
+	PostScheduleBlock(w http.ResponseWriter, r *http.Request, id string)
+	// DeleteScheduleBlock Delete a schedule block
+	// (DELETE /events/{id}/schedule/blocks/{blockId})
+	DeleteScheduleBlock(w http.ResponseWriter, r *http.Request, id string, blockId string)
+	// PatchScheduleBlock Update or quickly reschedule a schedule block in place
+	// (PATCH /events/{id}/schedule/blocks/{blockId})
+	PatchScheduleBlock(w http.ResponseWriter, r *http.Request, id string, blockId string)
 	// GetFinanceAccountabilityReports Published Financial accountability reports (Rendiciones de cuentas), newest first
 	// (GET /finance/accountability-reports)
 	GetFinanceAccountabilityReports(w http.ResponseWriter, r *http.Request)
@@ -4450,6 +4748,9 @@ type ServerInterface interface {
 	// GetPublicSchoolEvents Read a school's public calendar events without authentication
 	// (GET /public/schools/{slug}/events)
 	GetPublicSchoolEvents(w http.ResponseWriter, r *http.Request, slug string, params GetPublicSchoolEventsParams)
+	// GetPublicSchoolEventSchedule Read a school event's public schedule without authentication
+	// (GET /public/schools/{slug}/events/{eventId}/schedule)
+	GetPublicSchoolEventSchedule(w http.ResponseWriter, r *http.Request, slug string, eventId string, params GetPublicSchoolEventScheduleParams)
 	// GetPublicSchoolRanking Read a school's public inter-course ranking leaderboard without authentication
 	// (GET /public/schools/{slug}/ranking)
 	GetPublicSchoolRanking(w http.ResponseWriter, r *http.Request, slug string, params GetPublicSchoolRankingParams)
@@ -4498,6 +4799,9 @@ type ServerInterface interface {
 	// PostRosterMemberAccessCode Issue an access code for one roster member
 	// (POST /roster/{memberId}/access-code)
 	PostRosterMemberAccessCode(w http.ResponseWriter, r *http.Request, memberId string)
+	// GetScheduleSpaces Autocomplete previously used physical spaces for the current school
+	// (GET /schedule-spaces)
+	GetScheduleSpaces(w http.ResponseWriter, r *http.Request, params GetScheduleSpacesParams)
 	// GetSchoolYears List school years in the active school
 	// (GET /school-years)
 	GetSchoolYears(w http.ResponseWriter, r *http.Request)
@@ -6096,6 +6400,183 @@ func (siw *ServerInterfaceWrapper) PostEventPublish(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetEventSchedule operation middleware
+func (siw *ServerInterfaceWrapper) GetEventSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetEventScheduleParams
+
+	// ------------- Optional query parameter "day" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "day", r.URL.Query(), &params.Day, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "day"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "shift" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "shift", r.URL.Query(), &params.Shift, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "shift"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "shift", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEventSchedule(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchEventSchedule operation middleware
+func (siw *ServerInterfaceWrapper) PatchEventSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchEventSchedule(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostScheduleBlock operation middleware
+func (siw *ServerInterfaceWrapper) PostScheduleBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostScheduleBlock(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteScheduleBlock operation middleware
+func (siw *ServerInterfaceWrapper) DeleteScheduleBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "blockId" -------------
+	var blockId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "blockId", r.PathValue("blockId"), &blockId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "blockId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteScheduleBlock(w, r, id, blockId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchScheduleBlock operation middleware
+func (siw *ServerInterfaceWrapper) PatchScheduleBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "blockId" -------------
+	var blockId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "blockId", r.PathValue("blockId"), &blockId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "blockId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchScheduleBlock(w, r, id, blockId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFinanceAccountabilityReports operation middleware
 func (siw *ServerInterfaceWrapper) GetFinanceAccountabilityReports(w http.ResponseWriter, r *http.Request) {
 
@@ -7061,6 +7542,70 @@ func (siw *ServerInterfaceWrapper) GetPublicSchoolEvents(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetPublicSchoolEventSchedule operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicSchoolEventSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPublicSchoolEventScheduleParams
+
+	// ------------- Optional query parameter "day" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "day", r.URL.Query(), &params.Day, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "day"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "shift" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "shift", r.URL.Query(), &params.Shift, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "shift"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "shift", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicSchoolEventSchedule(w, r, slug, eventId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPublicSchoolRanking operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicSchoolRanking(w http.ResponseWriter, r *http.Request) {
 
@@ -7493,6 +8038,39 @@ func (siw *ServerInterfaceWrapper) PostRosterMemberAccessCode(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// GetScheduleSpaces operation middleware
+func (siw *ServerInterfaceWrapper) GetScheduleSpaces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetScheduleSpacesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetScheduleSpaces(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSchoolYears operation middleware
 func (siw *ServerInterfaceWrapper) GetSchoolYears(w http.ResponseWriter, r *http.Request) {
 
@@ -7757,6 +8335,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}", wrapper.GetPublicSchool)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/events", wrapper.GetPublicSchoolEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/events/{eventId}/schedule", wrapper.GetPublicSchoolEventSchedule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/ranking", wrapper.GetPublicSchoolRanking)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/ranking/courses/{courseId}", wrapper.GetPublicSchoolCourseBreakdown)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
@@ -7864,6 +8443,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/events/{id}", wrapper.PatchEvent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/events/{id}/publish", wrapper.PostEventPublish)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/events/{id}/cancel", wrapper.PostEventCancel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events/{id}/schedule", wrapper.GetEventSchedule)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/events/{id}/schedule", wrapper.PatchEventSchedule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/events/{id}/schedule/blocks", wrapper.PostScheduleBlock)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/events/{id}/schedule/blocks/{blockId}", wrapper.DeleteScheduleBlock)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/events/{id}/schedule/blocks/{blockId}", wrapper.PatchScheduleBlock)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/schedule-spaces", wrapper.GetScheduleSpaces)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/courses", wrapper.GetCourses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/courses", wrapper.PostCourse)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/courses/{id}", wrapper.PatchCourse)

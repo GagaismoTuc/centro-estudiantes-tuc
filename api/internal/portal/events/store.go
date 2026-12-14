@@ -388,12 +388,58 @@ func ensureSchoolYearActive(ctx context.Context, tx pgx.Tx, tenantID, schoolYear
 	}
 }
 
-func (s *Store) fetchEvent(ctx context.Context, tx pgx.Tx, tenantID, eventID string) (Event, error) {
-	return scanEvent(tx.QueryRow(ctx, `
+func FetchTx(ctx context.Context, tx pgx.Tx, tenantID, eventID string) (Event, error) {
+	if !uuidPattern.MatchString(eventID) {
+		return Event{}, ErrNotFound
+	}
+	ev, err := scanEvent(tx.QueryRow(ctx, `
 		SELECT `+eventSelectCols+`
 		FROM events e
 		LEFT JOIN event_budgets eb ON eb.tenant_id = e.tenant_id AND eb.event_id = e.id
 		WHERE e.tenant_id = $1 AND e.id = $2`, tenantID, eventID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Event{}, ErrNotFound
+	}
+	return ev, err
+}
+
+func FetchPublicTx(ctx context.Context, tx pgx.Tx, tenantID, eventID string) (PublicEvent, error) {
+	if !uuidPattern.MatchString(eventID) {
+		return PublicEvent{}, ErrNotFound
+	}
+	var ev PublicEvent
+	err := tx.QueryRow(ctx, `
+		SELECT e.id::text,
+		       e.school_year_id::text,
+		       e.title,
+		       e.starts_on::text,
+		       e.ends_on::text,
+		       to_char(e.start_time, 'HH24:MI'),
+		       to_char(e.end_time, 'HH24:MI'),
+		       e.location,
+		       e.description,
+		       e.category,
+		       e.awards_points,
+		       e.status,
+		       e.cancellation_reason,
+		       e.schedule_enabled,
+		       (SELECT rs.id::text FROM ranking_stages rs WHERE rs.tenant_id = e.tenant_id AND rs.event_id = e.id ORDER BY rs.sort_order ASC, rs.id ASC LIMIT 1)
+		FROM events e
+		WHERE e.tenant_id = $1 AND e.id = $2 AND e.status IN ('published', 'cancelled')`,
+		tenantID, eventID).Scan(
+		&ev.ID, &ev.SchoolYearID, &ev.Title, &ev.StartsOn, &ev.EndsOn,
+		&ev.StartTime, &ev.EndTime, &ev.Location, &ev.Description,
+		&ev.Category, &ev.AwardsPoints, &ev.Status, &ev.CancellationReason,
+		&ev.HasSchedule, &ev.StageID,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PublicEvent{}, ErrNotFound
+	}
+	return ev, err
+}
+
+func (s *Store) fetchEvent(ctx context.Context, tx pgx.Tx, tenantID, eventID string) (Event, error) {
+	return FetchTx(ctx, tx, tenantID, eventID)
 }
 
 func (s *Store) List(ctx context.Context, sess auth.Session, filter ListFilter) (ListResult, error) {
@@ -721,6 +767,45 @@ func (s *Store) Cancel(ctx context.Context, sess auth.Session, id string, reason
 			SET status = 'cancelled', cancellation_reason = $3, updated_at = $4
 			WHERE tenant_id = $1 AND id = $2`,
 			sess.TenantID, id, normReason, now,
+		); err != nil {
+			return err
+		}
+
+		ev, err := s.fetchEvent(ctx, tx, sess.TenantID, id)
+		if err != nil {
+			return err
+		}
+		out = ev
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) SetScheduleEnabled(ctx context.Context, sess auth.Session, id string, enabled bool) (Event, error) {
+	var out Event
+	err := s.asManager(ctx, sess, func(tx pgx.Tx) error {
+		if !uuidPattern.MatchString(id) {
+			return ErrNotFound
+		}
+		var schoolYearID string
+		err := tx.QueryRow(ctx,
+			`SELECT school_year_id::text FROM events WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+			sess.TenantID, id,
+		).Scan(&schoolYearID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := ensureSchoolYearActive(ctx, tx, sess.TenantID, schoolYearID); err != nil {
+			return err
+		}
+
+		now := s.now().UTC().Truncate(time.Microsecond)
+		if _, err := tx.Exec(ctx,
+			`UPDATE events SET schedule_enabled = $3, updated_at = $4 WHERE tenant_id = $1 AND id = $2`,
+			sess.TenantID, id, enabled, now,
 		); err != nil {
 			return err
 		}

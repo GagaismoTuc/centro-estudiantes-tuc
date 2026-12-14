@@ -126,6 +126,15 @@ const messages: Record<string, string> = {
   invalid_points: "Ingresá una cantidad de puntos distinta de cero.",
   invalid_detail: "El detalle puede tener hasta 1000 caracteres.",
   invalid_ranking_link: "La etapa, disciplina o evento elegido no corresponde al ciclo lectivo.",
+  schedule_disabled: "Activá el cronograma del evento antes de agregar o editar bloques.",
+  day_out_of_event_range: "El día del bloque tiene que estar dentro de las fechas del evento.",
+  invalid_shift: "Elegí un turno válido (Mañana o Tarde).",
+  invalid_participant_mode: "Elegí si participan todos los cursos o una selección.",
+  invalid_participants: "Elegí al menos un curso activo del mismo ciclo lectivo.",
+  invalid_space: "El espacio puede tener hasta 200 caracteres.",
+  invalid_schedule_status: "Elegí un estado de bloque válido.",
+  invalid_points_at_stake: "Los puntos en juego tienen que ser mayores a cero.",
+  invalid_status_note: "La nota de estado puede tener hasta 500 caracteres.",
   network: "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
 };
 
