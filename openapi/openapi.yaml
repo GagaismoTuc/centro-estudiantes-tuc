@@ -196,6 +196,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/schools/{slug}/ranking:
+    get:
+      operationId: getPublicSchoolRanking
+      summary: Read a school's public inter-course ranking leaderboard without authentication
+      description: >
+        Unauthenticated public Ranking leaderboard for a school (ADR 0008). Resolves slug to
+        the active school and executes read-only tenant queries under RLS. Returns active courses
+        ordered by cumulative points descending with standard competition tie ranking (1, 1, 3),
+        ordered stages and disciplines, and zero personal data. Answers 404 `not_found` for
+        unknown slugs or unknown/foreign `schoolYearId`.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public inter-course leaderboard for the selected school year.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicRankingResponse"
+        "404":
+          description: School slug or school year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+  /public/schools/{slug}/ranking/courses/{courseId}:
+    get:
+      operationId: getPublicSchoolCourseBreakdown
+      summary: Read a course's public point breakdown by stage and discipline without authentication
+      description: >
+        Unauthenticated public point breakdown for one Course in a school (ADR 0008). Includes
+        archived courses with `rank` set to null so historical point records remain auditable.
+        Structurally omits recorder user IDs and personal names. Answers 404 `not_found` for
+        unknown slugs, unknown/foreign `schoolYearId`, or unknown/foreign courses.
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public course point breakdown grouped by stage and discipline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicCourseBreakdownResponse"
+        "404":
+          description: School slug, school year, or course not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
   /auth/login:
     post:
       operationId: postAuthLogin
@@ -4032,6 +4106,690 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /courses:
+    get:
+      operationId: getCourses
+      summary: List courses in a school year
+      description: >
+        Lists courses for the requested school year (or active / latest closed year when omitted).
+        Requires verified two-factor authentication for Officers, school admins, and veedors;
+        school members without privileged roles receive 403 `forbidden`.
+      parameters:
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: includeArchived
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Courses for the school year with management flag.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoursesResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+    post:
+      operationId: postCourse
+      summary: Create a course in an active school year
+      description: >
+        Officers (ADR 0007) or school admins (at any time, independent of Roster) with verified 2FA
+        create a Course in an active school year. Rejected with 409 `school_year_closed` on a
+        closed school year or `no_active_school_year` if none exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCourseRequest"
+      responses:
+        "201":
+          description: Created course.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Course"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate name (`course_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [course_exists, no_active_school_year, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_color`, `invalid_badge`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /courses/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: patchCourse
+      summary: Update a course in an active school year
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCourseRequest"
+      responses:
+        "200":
+          description: Updated course.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Course"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Course not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate name (`course_exists`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [course_exists, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_color`, `invalid_badge`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /courses/{id}/archive:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: postCourseArchive
+      summary: Archive an active course
+      responses:
+        "200":
+          description: Archived course.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Course"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Course not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Already archived (`course_already_archived`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [course_already_archived, school_year_closed]
+  /courses/{id}/unarchive:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: postCourseUnarchive
+      summary: Unarchive an archived course
+      responses:
+        "200":
+          description: Restored course.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Course"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Course not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Course not archived (`course_not_archived`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [course_not_archived, school_year_closed]
+  /ranking/stages:
+    get:
+      operationId: getRankingStages
+      summary: List ranking stages and disciplines in a school year
+      parameters:
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ordered ranking stages with nested disciplines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingStagesResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+    post:
+      operationId: postRankingStage
+      summary: Create a ranking stage in an active school year
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRankingStageRequest"
+      responses:
+        "201":
+          description: Created ranking stage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingStage"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year or linked event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate stage (`stage_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [stage_exists, no_active_school_year, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/stages/reorder:
+    post:
+      operationId: postRankingStagesReorder
+      summary: Reorder all ranking stages in an active school year
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRankingStagesRequest"
+      responses:
+        "200":
+          description: Reordered ranking stages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingStagesResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: No active school year (`no_active_school_year`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [no_active_school_year, school_year_closed]
+        "422":
+          description: Invalid stage order (`invalid_stage_order`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/stages/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: patchRankingStage
+      summary: Update a ranking stage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRankingStageRequest"
+      responses:
+        "200":
+          description: Updated ranking stage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingStage"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Stage or linked event not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate stage (`stage_exists`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [stage_exists, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/stages/{id}/disciplines:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: postRankingDiscipline
+      summary: Create a discipline inside a ranking stage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRankingDisciplineRequest"
+      responses:
+        "201":
+          description: Created ranking discipline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingDiscipline"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Stage not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [discipline_exists, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_description`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/disciplines/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      operationId: patchRankingDiscipline
+      summary: Update a ranking discipline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRankingDisciplineRequest"
+      responses:
+        "200":
+          description: Updated ranking discipline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingDiscipline"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Discipline not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [discipline_exists, school_year_closed]
+        "422":
+          description: Validation error (`invalid_name`, `invalid_description`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/leaderboard:
+    get:
+      operationId: getRankingLeaderboard
+      summary: Read authenticated inter-course ranking standings
+      parameters:
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Authenticated standings, stages, and management flags.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RankingLeaderboardResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+  /ranking/point-entries:
+    get:
+      operationId: getRankingPointEntries
+      summary: List immutable point entries with full internal audit attribution
+      parameters:
+        - name: schoolYearId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: courseId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: stageId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Immutable point audit entries including recordedBy and recordedByName.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointEntriesResponse"
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: School year, course, or stage not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+    post:
+      operationId: postRankingPointEntry
+      summary: Record an immutable positive or negative point entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePointEntryRequest"
+      responses:
+        "201":
+          description: Recorded immutable point entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointEntry"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Course, stage, discipline, or school year not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Course archived (`course_archived`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [course_archived, no_active_school_year, school_year_closed]
+        "422":
+          description: Validation error (`invalid_points`, `invalid_date`, `future_date`, `reason_required`, `reason_too_long`, `invalid_detail`, `invalid_ranking_link`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ranking/point-entries/{id}/reversal:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: postRankingPointEntryReversal
+      summary: Reverse an immutable point entry once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReversePointEntryRequest"
+      responses:
+        "201":
+          description: Recorded point reversal entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointEntry"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForbiddenError"
+        "404":
+          description: Point entry not found (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+        "409":
+          description: Entry already reversed (`already_reversed`) or school year closed (`school_year_closed`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [already_reversed, school_year_closed]
+        "422":
+          description: Validation error (`cannot_reverse_reversal`, `reason_required`, `reason_too_long`, `invalid_detail`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     ReportFrom:
@@ -5235,6 +5993,327 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicEvent"
+    Course:
+      type: object
+      additionalProperties: false
+      required: [id, schoolYearId, name, color, badge, archivedAt, createdAt]
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        name: { type: string }
+        color: { type: string, nullable: true }
+        badge: { type: string, nullable: true }
+        archivedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    CoursesResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, courses, canManage]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Course"
+        canManage: { type: boolean }
+    CreateCourseRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        schoolYearId: { type: string }
+        name: { type: string, maxLength: 80 }
+        color: { type: string, nullable: true, maxLength: 32 }
+        badge: { type: string, nullable: true, maxLength: 32 }
+    UpdateCourseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 80 }
+        color: { type: string, nullable: true, maxLength: 32 }
+        badge: { type: string, nullable: true, maxLength: 32 }
+    RankingDiscipline:
+      type: object
+      additionalProperties: false
+      required: [id, stageId, name, description, createdAt]
+      properties:
+        id: { type: string }
+        stageId: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    CreateRankingDisciplineRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        description: { type: string, nullable: true, maxLength: 500 }
+    UpdateRankingDisciplineRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 120 }
+        description: { type: string, nullable: true, maxLength: 500 }
+    RankingStage:
+      type: object
+      additionalProperties: false
+      required: [id, schoolYearId, name, sortOrder, eventId, disciplines, createdAt]
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer }
+        eventId: { type: string, nullable: true }
+        disciplines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RankingDiscipline"
+        createdAt: { type: string, format: date-time }
+    RankingStagesResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, stages, canManage]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/RankingStage"
+        canManage: { type: boolean }
+    CreateRankingStageRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        schoolYearId: { type: string }
+        name: { type: string, maxLength: 120 }
+        sortOrder: { type: integer, minimum: 0 }
+        eventId: { type: string, nullable: true }
+    UpdateRankingStageRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 120 }
+        sortOrder: { type: integer, minimum: 0 }
+        eventId: { type: string, nullable: true }
+    ReorderRankingStagesRequest:
+      type: object
+      additionalProperties: false
+      required: [stageIds]
+      properties:
+        schoolYearId: { type: string }
+        stageIds:
+          type: array
+          items:
+            type: string
+    PointEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - schoolYearId
+        - stageId
+        - stageName
+        - disciplineId
+        - disciplineName
+        - courseId
+        - courseName
+        - points
+        - occurredOn
+        - reason
+        - detail
+        - recordedBy
+        - recordedByName
+        - reversesEntryId
+        - reversedByEntryId
+        - createdAt
+      properties:
+        id: { type: string }
+        schoolYearId: { type: string }
+        stageId: { type: string }
+        stageName: { type: string }
+        disciplineId: { type: string, nullable: true }
+        disciplineName: { type: string, nullable: true }
+        courseId: { type: string }
+        courseName: { type: string }
+        points: { type: integer }
+        occurredOn: { type: string }
+        reason: { type: string }
+        detail: { type: string, nullable: true }
+        recordedBy: { type: string }
+        recordedByName: { type: string }
+        reversesEntryId: { type: string, nullable: true }
+        reversedByEntryId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    PointEntriesResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, entries, canManage]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PointEntry"
+        canManage: { type: boolean }
+    CreatePointEntryRequest:
+      type: object
+      additionalProperties: false
+      required: [stageId, courseId, points, occurredOn, reason]
+      properties:
+        schoolYearId: { type: string }
+        stageId: { type: string }
+        disciplineId: { type: string, nullable: true }
+        courseId: { type: string }
+        points: { type: integer }
+        occurredOn: { type: string }
+        reason: { type: string, maxLength: 200 }
+        detail: { type: string, nullable: true, maxLength: 1000 }
+    ReversePointEntryRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 200 }
+        detail: { type: string, nullable: true, maxLength: 1000 }
+    CourseStanding:
+      type: object
+      additionalProperties: false
+      required: [rank, course, totalPoints, isChampion]
+      properties:
+        rank: { type: integer }
+        course:
+          $ref: "#/components/schemas/Course"
+        totalPoints: { type: integer }
+        isChampion: { type: boolean }
+    RankingLeaderboardResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, standings, stages, canManage, canManageCourses]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        standings:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseStanding"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/RankingStage"
+        canManage: { type: boolean }
+        canManageCourses: { type: boolean }
+    PublicRankingDiscipline:
+      type: object
+      additionalProperties: false
+      required: [id, name, description]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+    PublicRankingStage:
+      type: object
+      additionalProperties: false
+      required: [id, name, sortOrder, eventId, disciplines]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer }
+        eventId: { type: string, nullable: true }
+        disciplines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicRankingDiscipline"
+    PublicCourseSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, color, badge, archived]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        color: { type: string, nullable: true }
+        badge: { type: string, nullable: true }
+        archived: { type: boolean }
+    PublicCourseStanding:
+      type: object
+      additionalProperties: false
+      required: [rank, course, totalPoints, isChampion]
+      properties:
+        rank: { type: integer }
+        course:
+          $ref: "#/components/schemas/PublicCourseSummary"
+        totalPoints: { type: integer }
+        isChampion: { type: boolean }
+    PublicRankingResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, standings, stages]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        standings:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCourseStanding"
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicRankingStage"
+    PublicPointEntry:
+      type: object
+      additionalProperties: false
+      required: [id, occurredOn, points, reason, detail, reversesEntryId, reversedByEntryId, createdAt]
+      properties:
+        id: { type: string }
+        occurredOn: { type: string }
+        points: { type: integer }
+        reason: { type: string }
+        detail: { type: string, nullable: true }
+        reversesEntryId: { type: string, nullable: true }
+        reversedByEntryId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    PublicDisciplineBreakdown:
+      type: object
+      additionalProperties: false
+      required: [discipline, subtotalPoints, entries]
+      properties:
+        discipline:
+          $ref: "#/components/schemas/PublicRankingDiscipline"
+        subtotalPoints: { type: integer }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPointEntry"
+    PublicStageBreakdown:
+      type: object
+      additionalProperties: false
+      required: [stage, subtotalPoints, stageEntries, disciplines]
+      properties:
+        stage:
+          $ref: "#/components/schemas/PublicRankingStage"
+        subtotalPoints: { type: integer }
+        stageEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPointEntry"
+        disciplines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicDisciplineBreakdown"
+    PublicCourseBreakdownResponse:
+      type: object
+      additionalProperties: false
+      required: [schoolYearId, course, rank, totalPoints, isChampion, stages]
+      properties:
+        schoolYearId: { type: string, nullable: true }
+        course:
+          $ref: "#/components/schemas/PublicCourseSummary"
+        rank: { type: integer, nullable: true }
+        totalPoints: { type: integer }
+        isChampion: { type: boolean }
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicStageBreakdown"
     Error:
       type: object
       required: [error]

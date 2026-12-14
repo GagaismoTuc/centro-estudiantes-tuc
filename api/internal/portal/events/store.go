@@ -312,7 +312,7 @@ const eventSelectCols = `
 	e.schedule_enabled,
 	eb.id IS NOT NULL,
 	eb.id::text,
-	NULL::text,
+	(SELECT rs.id::text FROM ranking_stages rs WHERE rs.tenant_id = e.tenant_id AND rs.event_id = e.id ORDER BY rs.sort_order ASC, rs.id ASC LIMIT 1),
 	e.created_at,
 	e.updated_at`
 
@@ -756,27 +756,27 @@ func (s *Store) ListPublic(ctx context.Context, portalStore *portal.Store, slug 
 		}
 
 		rows, err := tx.Query(ctx, `
-			SELECT id::text,
-			       school_year_id::text,
-			       title,
-			       starts_on::text,
-			       ends_on::text,
-			       to_char(start_time, 'HH24:MI'),
-			       to_char(end_time, 'HH24:MI'),
-			       location,
-			       description,
-			       category,
-			       awards_points,
-			       status,
-			       cancellation_reason,
-			       schedule_enabled,
-			       NULL::text
-			FROM events
-			WHERE tenant_id = $1
-			  AND school_year_id = $2
-			  AND status IN ('published', 'cancelled')
-			  AND ($3::text = '' OR category = $3)
-			ORDER BY starts_on ASC, start_time ASC NULLS LAST, id ASC`,
+			SELECT e.id::text,
+			       e.school_year_id::text,
+			       e.title,
+			       e.starts_on::text,
+			       e.ends_on::text,
+			       to_char(e.start_time, 'HH24:MI'),
+			       to_char(e.end_time, 'HH24:MI'),
+			       e.location,
+			       e.description,
+			       e.category,
+			       e.awards_points,
+			       e.status,
+			       e.cancellation_reason,
+			       e.schedule_enabled,
+			       (SELECT rs.id::text FROM ranking_stages rs WHERE rs.tenant_id = e.tenant_id AND rs.event_id = e.id ORDER BY rs.sort_order ASC, rs.id ASC LIMIT 1)
+			FROM events e
+			WHERE e.tenant_id = $1
+			  AND e.school_year_id = $2
+			  AND e.status IN ('published', 'cancelled')
+			  AND ($3::text = '' OR e.category = $3)
+			ORDER BY e.starts_on ASC, e.start_time ASC NULLS LAST, e.id ASC`,
 			school.ID, *syID, catFilter)
 		if err != nil {
 			return err
