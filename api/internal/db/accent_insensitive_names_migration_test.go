@@ -50,19 +50,19 @@ func openMigrationTestDB(t *testing.T, ctx context.Context, name string) (*sql.D
 	}
 	var prevVersion int64
 	for _, src := range p.ListSources() {
-		if src.Version < 41 && src.Version > prevVersion {
+		if src.Version < 52 && src.Version > prevVersion {
 			prevVersion = src.Version
 		}
 	}
 	if prevVersion == 0 {
-		t.Fatal("no migration found before 00041")
+		t.Fatal("no migration found before 00052")
 	}
 	return sqlDB, appPool, p, prevVersion
 }
 
 func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testing.T) {
-	if _, err := migrations.FS.ReadFile("00041_accent_insensitive_names.sql"); err != nil {
-		t.Fatalf("migration 00041 is missing: %v", err)
+	if _, err := migrations.FS.ReadFile("00052_accent_insensitive_names.sql"); err != nil {
+		t.Fatalf("migration 00052 is missing: %v", err)
 	}
 	ctx := integration(t)
 	sqlDB, appPool, p, prevVersion := openMigrationTestDB(t, ctx, "accent_names_dup_check")
@@ -102,9 +102,9 @@ func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testi
 		t.Fatal(err)
 	}
 
-	_, err := p.UpTo(ctx, 41)
+	_, err := p.UpTo(ctx, 52)
 	if err == nil {
-		t.Fatal("UpTo(41) succeeded despite colliding heading and category rows")
+		t.Fatal("UpTo(52) succeeded despite colliding heading and category rows")
 	}
 	msg := err.Error()
 	for _, want := range []string{"contact_headings", "finance_categories", "no rows were merged"} {
@@ -130,9 +130,9 @@ func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testi
 	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM contact_headings WHERE id = $1`, hDup); err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.UpTo(ctx, 41)
+	_, err = p.UpTo(ctx, 52)
 	if err == nil || !strings.Contains(err.Error(), "finance_categories") {
-		t.Fatalf("UpTo(41) after clearing only headings = %v, want finance_categories error", err)
+		t.Fatalf("UpTo(52) after clearing only headings = %v, want finance_categories error", err)
 	}
 	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM finance_categories WHERE tenant_id = $1 AND id IN ($2, $3)`, schoolA, cKeep, cDup).Scan(&cCount); err != nil || cCount != 2 {
 		t.Fatalf("category rows after second failed migration = %d (err=%v), want 2", cCount, err)
@@ -141,8 +141,8 @@ func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testi
 	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM finance_categories WHERE id = $1`, cDup); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(ctx, 41); err != nil {
-		t.Fatalf("UpTo(41) after clearing collisions: %v", err)
+	if _, err := p.UpTo(ctx, 52); err != nil {
+		t.Fatalf("UpTo(52) after clearing collisions: %v", err)
 	}
 
 	for _, table := range []string{"contact_headings", "finance_categories"} {
@@ -158,26 +158,26 @@ func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testi
 		return err
 	})
 	if !errors.As(err, &pe) || pe.Code != "23505" {
-		t.Fatalf("accent-colliding heading insert after 00041 = %v, want 23505", err)
+		t.Fatalf("accent-colliding heading insert after 00052 = %v, want 23505", err)
 	}
 	err = db.WithTenant(ctx, appPool, schoolA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO finance_categories (tenant_id, direction, name) VALUES ($1, 'expense', 'utiles')`, schoolA)
 		return err
 	})
 	if !errors.As(err, &pe) || pe.Code != "23505" {
-		t.Fatalf("accent-colliding expense category insert after 00041 = %v, want 23505", err)
+		t.Fatalf("accent-colliding expense category insert after 00052 = %v, want 23505", err)
 	}
 }
 
 func TestAccentInsensitiveNamesMigrationDownRestoresPreviousIndexes(t *testing.T) {
-	if _, err := migrations.FS.ReadFile("00041_accent_insensitive_names.sql"); err != nil {
-		t.Fatalf("migration 00041 is missing: %v", err)
+	if _, err := migrations.FS.ReadFile("00052_accent_insensitive_names.sql"); err != nil {
+		t.Fatalf("migration 00052 is missing: %v", err)
 	}
 	ctx := integration(t)
 	sqlDB, appPool, p, prevVersion := openMigrationTestDB(t, ctx, "accent_names_down_check")
 
-	if _, err := p.UpTo(ctx, 41); err != nil {
-		t.Fatalf("up to 41: %v", err)
+	if _, err := p.UpTo(ctx, 52); err != nil {
+		t.Fatalf("up to 52: %v", err)
 	}
 
 	var schoolA string
@@ -206,10 +206,10 @@ func TestAccentInsensitiveNamesMigrationDownRestoresPreviousIndexes(t *testing.T
 
 	var pe *pgconn.PgError
 	if err := insertHeading("fotografia"); !errors.As(err, &pe) || pe.Code != "23505" {
-		t.Fatalf("at 41 heading collision = %v, want 23505", err)
+		t.Fatalf("at 52 heading collision = %v, want 23505", err)
 	}
 	if err := insertCategory("expense", "utiles"); !errors.As(err, &pe) || pe.Code != "23505" {
-		t.Fatalf("at 41 category collision = %v, want 23505", err)
+		t.Fatalf("at 52 category collision = %v, want 23505", err)
 	}
 
 	if _, err := p.DownTo(ctx, prevVersion); err != nil {
@@ -236,7 +236,7 @@ func TestAccentInsensitiveNamesMigrationDownRestoresPreviousIndexes(t *testing.T
 	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM finance_categories WHERE tenant_id = $1 AND name = 'utiles'`, schoolA); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(ctx, 41); err != nil {
-		t.Fatalf("re-up to 41: %v", err)
+	if _, err := p.UpTo(ctx, 52); err != nil {
+		t.Fatalf("re-up to 52: %v", err)
 	}
 }
