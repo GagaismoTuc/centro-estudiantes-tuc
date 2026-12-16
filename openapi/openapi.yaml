@@ -1266,6 +1266,103 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /notes/templates:
+    get:
+      operationId: getNoteTemplates
+      summary: List the generic Note templates and their distinct fields
+      description: Officers with a verified second factor. System fields include the current Board's positions.
+      responses:
+        "200":
+          description: Solicitud, Invitación and Informe, embedded without letterhead.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items: { $ref: "#/components/schemas/NoteTemplate" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not an Officer or second factor not verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+  /notes:
+    post:
+      operationId: postNote
+      summary: Issue and store an immutable Note from a template
+      description: >
+        Only a current Officer with a verified second factor may issue a Note.
+        Numbering starts at 1 for each school and calendar year in America/Argentina/Tucuman.
+        A rejected request stores nothing and consumes no number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IssueNoteRequest" }
+      responses:
+        "201":
+          description: Issued Note register row.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedNote" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not an Officer or second factor not verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+        "404":
+          description: No such template in the active school.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundError" }
+        "422":
+          description: Missing, empty or overlong recipient or subject.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
+                    enum: [recipient_required, recipient_too_long, subject_required, subject_too_long]
+  /notes/{id}/docx:
+    get:
+      operationId: getNoteDocx
+      summary: Download the stored DOCX exactly as issued
+      description: Officers, school admins and Veedors with a verified second factor.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Original Note file as an attachment.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            X-Content-Type-Options:
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a Note reader or second factor not verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+        "404":
+          description: Invalid UUID or no such Note in the active school.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundError" }
   /contacts/headings:
     get:
       operationId: getContactHeadings
@@ -5278,6 +5375,40 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    NoteTemplate:
+      type: object
+      required: [id, name, systemFields, freeFields]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        systemFields:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+        freeFields:
+          type: array
+          uniqueItems: true
+          items: { type: string }
+    IssueNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [templateId, recipient, subject]
+      properties:
+        templateId: { type: string }
+        recipient: { type: string, minLength: 1, maxLength: 200 }
+        subject: { type: string, minLength: 1, maxLength: 200 }
+    IssuedNote:
+      type: object
+      required: [id, templateId, number, year, issuedOn, recipient, subject, issuedBy]
+      properties:
+        id: { type: string }
+        templateId: { type: string }
+        number: { type: integer, minimum: 1 }
+        year: { type: integer }
+        issuedOn: { type: string, format: date }
+        recipient: { type: string, minLength: 1, maxLength: 200 }
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        issuedBy: { type: string, description: User ID of the issuing Officer. }
     EventBudgetTotals:
       type: object
       required: [costCents, incomeCents, resultCents, breakEvenCents]
