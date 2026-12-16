@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -33,9 +34,16 @@ const (
 // Tucumán (ART) is UTC-3 year-round; used to determine "today" when rejecting future price dates.
 var tucumanZone = time.FixedZone("ART", -3*3600)
 
+var phonePattern = regexp.MustCompile(`^\+?[0-9]{6,15}$`)
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 var (
+	ErrNameTooLong  = errors.New("contacts: name too long")
+	ErrZoneTooLong  = errors.New("contacts: zone too long")
+	ErrPhoneTooLong = errors.New("contacts: phone too long")
+	ErrNotesTooLong = errors.New("contacts: notes too long")
+	ErrInvalidPhone = errors.New("contacts: invalid phone")
 	// ErrForbidden means the session user lacks the required role in the active tenant.
 	ErrForbidden = errors.New("contacts: forbidden")
 	// ErrNotFound means the heading, contact, or reference price does not exist in the active tenant.
@@ -463,6 +471,9 @@ func (s *Store) CreateContact(ctx context.Context, sess auth.Session, in CreateC
 		if name == "" {
 			return ErrNameRequired
 		}
+		if err := validateContactFields(&in.Name, &in.Phone, &in.Zone, &in.Notes); err != nil {
+			return err
+		}
 		email, err := validateOptionalEmail(in.Email)
 		if err != nil {
 			return err
@@ -510,6 +521,9 @@ func (s *Store) UpdateContact(ctx context.Context, sess auth.Session, id string,
 			return err
 		}
 
+		if err := validateContactFields(in.Name, in.Phone, in.Zone, in.Notes); err != nil {
+			return err
+		}
 		nextHeadingID := curHeadingID
 		if in.HeadingID != nil {
 			trimmed := strings.TrimSpace(*in.HeadingID)
@@ -718,6 +732,30 @@ func loadContact(ctx context.Context, tx pgx.Tx, tenantID, id string) (Contact, 
 		return Contact{}, err
 	}
 	return one[0], nil
+}
+
+func validateContactFields(name, phone, zone, notes *string) error {
+	for _, f := range []struct {
+		value *string
+		max   int
+		err   error
+	}{
+		{name, 120, ErrNameTooLong}, {zone, 120, ErrZoneTooLong}, {phone, 30, ErrPhoneTooLong}, {notes, 2000, ErrNotesTooLong},
+	} {
+		if f.value != nil && utf8.RuneCountInString(strings.TrimSpace(*f.value)) > f.max {
+			return f.err
+		}
+	}
+	if phone != nil {
+		value := strings.TrimSpace(*phone)
+		if value != "" {
+			compact := strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "").Replace(value)
+			if !phonePattern.MatchString(compact) {
+				return ErrInvalidPhone
+			}
+		}
+	}
+	return nil
 }
 
 func validateOptionalEmail(s string) (string, error) {

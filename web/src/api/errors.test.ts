@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import contract from "../../../openapi/openapi.yaml?raw";
-import { errorMessage } from "./errors.ts";
+import { errorFields, errorMessage } from "./errors.ts";
 
 // Error codes the contract names in backticks (`invalid_credentials`), minus the
 // backticked words that are states, token purposes or CSV columns, plus the two
@@ -54,5 +54,38 @@ describe("shared error messages", () => {
     expect(errorMessage("invalid_amount", "finance")).toBe("Ingres\u00e1 un monto positivo con hasta dos decimales.");
     expect(errorMessage("invalid_date")).toBe("Ingres\u00e1 una fecha v\u00e1lida.");
     expect(errorMessage("invalid_date", "finance")).toBe("Eleg\u00ed una fecha v\u00e1lida.");
+  });
+
+  test("maps calendar event contextual messages and field hints", () => {
+    expect(errorMessage("invalid_category", "event")).toBe("Eleg\u00ed una categor\u00eda v\u00e1lida para el evento.");
+    expect(errorMessage("invalid_range", "event")).toBe("Revis\u00e1 las fechas: la fecha de fin no puede ser anterior a la de inicio.");
+    expect(errorFields("invalid_title")).toEqual(["title"]);
+    expect(errorFields("invalid_time")).toEqual(["startTime", "endTime"]);
+  });
+});
+
+describe("ranking context and field mapping", () => {
+  test("translates shared and ranking-specific errors cleanly", () => {
+    expect(errorMessage("course_exists", "ranking")).toMatch(/Ya existe un curso con ese nombre/i);
+    expect(errorMessage("course_archived", "ranking")).toMatch(/archivado/i);
+    expect(errorMessage("school_year_closed", "ranking")).toMatch(/ciclo lectivo.*cerrado/i);
+    expect(errorMessage("no_active_school_year", "ranking")).toMatch(/ciclo lectivo activo/i);
+    expect(errorMessage("invalid_points", "ranking")).toMatch(/puntos/i);
+    expect(errorMessage("future_date", "ranking")).toMatch(/futura/i);
+    expect(errorMessage("already_reversed", "ranking")).toMatch(/revertido/i);
+    expect(errorMessage("cannot_reverse_reversal", "ranking")).toMatch(/reversión/i);
+    expect(errorMessage("forbidden", "ranking")).toMatch(/permiso/i);
+  });
+
+  test("maps ranking server errors to target field names", () => {
+    expect(errorFields("invalid_name")).toContain("name");
+    expect(errorFields("invalid_color")).toContain("color");
+    expect(errorFields("invalid_badge")).toContain("badge");
+    expect(errorFields("invalid_points")).toContain("points");
+    expect(errorFields("invalid_date")).toContain("occurredOn");
+    expect(errorFields("future_date")).toContain("occurredOn");
+    expect(errorFields("reason_required")).toContain("reason");
+    expect(errorFields("invalid_detail")).toContain("detail");
+    expect(errorFields("invalid_description")).toContain("description");
   });
 });

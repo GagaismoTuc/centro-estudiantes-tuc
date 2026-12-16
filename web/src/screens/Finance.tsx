@@ -21,6 +21,7 @@ import { formatPesos, parsePesos } from "../lib/money.ts";
 import { FinanceCategories } from "./FinanceCategories.tsx";
 
 type Category = components["schemas"]["FinanceCategory"];
+type CalendarEvent = components["schemas"]["CalendarEvent"];
 type EventBudget = components["schemas"]["EventBudget"];
 type Entry = Omit<components["schemas"]["FinanceEntry"], "amountCents"> & { amountCents: string };
 type EntryDetail = { entry: Entry; receipts: FinanceReceipt[] };
@@ -62,8 +63,9 @@ export function Finance() {
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventBudgets, setEventBudgets] = useState<EventBudget[]>([]);
-  const [eventBudgetId, setEventBudgetId] = useState("");
+  const [eventId, setEventId] = useState("");
   const [eventHeadings, setEventHeadings] = useState<EventHeadingOption[]>([]);
   const [eventHeadingsLoading, setEventHeadingsLoading] = useState(false);
   const [headingId, setHeadingId] = useState("");
@@ -74,7 +76,7 @@ export function Finance() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const categoryRef = useRef<HTMLSelectElement>(null);
-  const eventBudgetRef = useRef<HTMLSelectElement>(null);
+  const eventSelectRef = useRef<HTMLSelectElement>(null);
   const headingRef = useRef<HTMLSelectElement>(null);
   const detailFileRef = useRef<HTMLInputElement>(null);
   const focusDetailFile = useRef(false);
@@ -87,27 +89,40 @@ export function Finance() {
   const [confirmOverdraft, setConfirmOverdraft] = useState<string | null>(null);
   const form = useFormErrors();
 
+  const selectedEvent = events.find((ev) => ev.id === eventId);
+  const selectedBudget = eventId
+    ? (eventBudgets.find((b) => !b.archived && b.eventId === eventId)
+      ?? (selectedEvent?.hasBudget && selectedEvent.budgetId
+        ? eventBudgets.find((b) => !b.archived && b.id === selectedEvent.budgetId)
+        : undefined))
+    : undefined;
+  const selectedBudgetId = selectedBudget?.id ?? "";
+
   useLayoutEffect(() => {
     if (!focusEventField.current || busy) return;
     if (focusEventField.current === "heading" && eventHeadingsLoading) return;
     const target = focusEventField.current;
     focusEventField.current = null;
     if (target === "heading") headingRef.current?.focus();
-    else eventBudgetRef.current?.focus();
+    else eventSelectRef.current?.focus();
   }, [busy, eventHeadingsLoading, eventError, headingError]);
 
   useEffect(() => {
     if (!isOfficer || !open) return;
     let cancelled = false;
-    void call(apiClient.GET("/event-budgets")).then((res) => {
+    void Promise.all([
+      call(apiClient.GET("/events")),
+      call(apiClient.GET("/event-budgets")),
+    ]).then(([evRes, budgetRes]) => {
       if (cancelled) return;
-      if (res.ok) setEventBudgets(res.data.filter((b) => !b.archived));
+      if (evRes.ok) setEvents(evRes.data.events);
+      if (budgetRes.ok) setEventBudgets(budgetRes.data.filter((b) => !b.archived));
     });
     return () => { cancelled = true; };
   }, [isOfficer, open]);
 
   useEffect(() => {
-    if (!eventBudgetId) {
+    if (!selectedBudgetId) {
       setEventHeadings([]);
       setEventHeadingsLoading(false);
       return;
@@ -115,7 +130,7 @@ export function Finance() {
     let cancelled = false;
     setEventHeadings([]);
     setEventHeadingsLoading(true);
-    void call(apiClient.GET("/event-budgets/{id}", { params: { path: { id: eventBudgetId } } })).then((res) => {
+    void call(apiClient.GET("/event-budgets/{id}", { params: { path: { id: selectedBudgetId } } })).then((res) => {
       if (cancelled) return;
       setEventHeadingsLoading(false);
       if (res.ok) {
@@ -130,7 +145,7 @@ export function Finance() {
       }
     });
     return () => { cancelled = true; };
-  }, [eventBudgetId]);
+  }, [selectedBudgetId]);
 
   useLayoutEffect(() => {
     if (!focusDetailFile.current || busy || !detailReceiptError) return;
@@ -184,12 +199,6 @@ export function Finance() {
             ? "La descripci\u00f3n puede tener hasta 500 caracteres."
             : null,
     })) return;
-    if (eventBudgetId && !headingId) {
-      focusEventField.current = "heading";
-      setHeadingError("Eleg\u00ed un rubro del evento.");
-      if (!eventHeadingsLoading) headingRef.current?.focus();
-      return;
-    }
     if (!overdraftConfirmed && direction === "expense" && balance !== null) {
       // #135: an expense may still overdraw the fund, but only after the officer confirms it.
       // shortcut: no warning while the balance is unknown (not loaded or failed); the server allows it anyway.
@@ -209,14 +218,15 @@ export function Finance() {
       date,
       amountCents: String(parsePesos(amount)!),
       description,
-      ...(eventBudgetId ? { eventBudgetId, headingId } : {}),
+      ...(eventId ? { eventId } : {}),
+      ...(selectedBudgetId && headingId ? { eventBudgetId: selectedBudgetId, headingId } : {}),
     });
     if (result.ok) {
       setOpen(false);
       setAmount("");
       setDescription("");
       setCategory("");
-      setEventBudgetId("");
+      setEventId("");
       setHeadingId("");
       setEventHeadings([]);
       setEventError("");
@@ -244,7 +254,7 @@ export function Finance() {
       } else if (result.code === "invalid_event_link") {
         focusEventField.current = "event";
         setEventError(errorMessage(result.code, "finance"));
-      } else if (result.code === "invalid_category" || result.code === "reserved_category" || (result.code === "not_found" && !eventBudgetId)) {
+      } else if (result.code === "invalid_category" || result.code === "reserved_category" || (result.code === "not_found" && !eventId)) {
         setCategoryError(errorMessage(result.code, "finance"));
         categoryRef.current?.focus();
       } else form.failed(result.code);
@@ -350,26 +360,26 @@ export function Finance() {
             <label htmlFor="finance-event-budget">Evento (opcional)</label>
             <select
               id="finance-event-budget"
-              ref={eventBudgetRef}
-              value={eventBudgetId}
+              ref={eventSelectRef}
+              value={eventId}
               disabled={busy}
               aria-invalid={!!eventError || undefined}
               aria-describedby={eventError ? "finance-event-budget-error" : undefined}
               onChange={(event) => {
-                setEventBudgetId(event.target.value);
+                setEventId(event.target.value);
                 setHeadingId("");
                 setEventError("");
                 setHeadingError("");
               }}
             >
               <option value="">Sin evento</option>
-              {eventBudgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
             </select>
             {eventError && <p id="finance-event-budget-error" role="alert">{eventError}</p>}
           </div>
-          {eventBudgetId && (
+          {selectedBudgetId && (
             <div className="field">
-              <label htmlFor="finance-heading">Rubro del evento</label>
+              <label htmlFor="finance-heading">Rubro del evento (opcional)</label>
               <select
                 id="finance-heading"
                 ref={headingRef}
@@ -382,7 +392,7 @@ export function Finance() {
                   setHeadingError("");
                 }}
               >
-                <option value="">{eventHeadingsLoading ? "Cargando rubros..." : "Eleg\u00ed un rubro"}</option>
+                <option value="">{eventHeadingsLoading ? "Cargando rubros..." : "Sin rubro"}</option>
                 {eventHeadings.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
               </select>
               {headingError && <p id="finance-heading-error" role="alert">{headingError}</p>}
@@ -411,7 +421,7 @@ export function Finance() {
               JPG, PNG o PDF de hasta 10 MB.
             </p>
           </div>
-          <button className="button button--primary" disabled={busy}>Guardar</button>{" "}<button type="button" className="button button--secondary" disabled={busy} onClick={() => { setOpen(false); setEventBudgetId(""); setHeadingId(""); setEventHeadings([]); setEventError(""); setHeadingError(""); setReceiptFile(null); }}>Cancelar</button>
+          <button className="button button--primary" disabled={busy}>Guardar</button>{" "}<button type="button" className="button button--secondary" disabled={busy} onClick={() => { setOpen(false); setEventId(""); setHeadingId(""); setEventHeadings([]); setEventError(""); setHeadingError(""); setReceiptFile(null); }}>Cancelar</button>
         </form>
       </>}
     </section>}
@@ -420,7 +430,7 @@ export function Finance() {
         <strong>{entry.description}</strong> {"\u2014"} <span className="amount">{formatPesos(entry.amountCents)}</span> ({entry.direction === "income" ? "Ingreso" : "Gasto"})<br />
         {categories.find((c) => c.id === entry.categoryId)?.name} {"\u2014"} {formatDate(entry.date)}<br />
         Registrado por {entry.recordedBy} {"\u2014"} {formatDateTime(entry.recordedAt)}
-        {entry.eventBudgetName && <><br /><span>Evento: {entry.eventBudgetName}{entry.headingName ? ` \u2014 ${entry.headingName}` : ""}</span></>}
+        {(entry.eventTitle || entry.eventBudgetName) && <><br /><span>Evento: {entry.eventTitle ?? entry.eventBudgetName}{entry.headingName ? ` \u2014 ${entry.headingName}` : ""}</span></>}
         {entry.hasReceipt && <><br /><span>Con comprobante</span></>}
         {entry.reversalId && <><br /><span>Revertido por {entry.reversedBy} el {formatDate(entry.reversedOn ?? "")}</span></>}
         {(canViewReceipts || (isOfficer && !entry.reversalId && !entry.reversesId)) && (

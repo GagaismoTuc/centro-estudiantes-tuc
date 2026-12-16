@@ -33,61 +33,74 @@ const myDue = {
   paidCents: 0,
 };
 
+/** 22:00 on 20/11/2026 in Argentina, already 21/11 in UTC. */
+const pinArgentinaEvening = () => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-21T01:00:00Z")); };
+
 test("R10 student sees Mis cuotas without full list or Nueva cuota", async () => {
-  const sent = mockApi({
-    "GET /auth/me": ok(me()),
-    "GET /finance/dues/mine": ok([myDue]),
-  });
-  window.history.replaceState(null, "", "/cuotas");
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "Mis cuotas" })).toBeTruthy();
-  expect(await screen.findByText(/Debés \$ 2\.000,00 — vence el 30\/11\/2026/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Nueva cuota" })).toBeNull();
-  expect(sentTo(sent, "GET /finance/dues")).toHaveLength(0);
+  pinArgentinaEvening();
+  try {
+    const sent = mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /finance/dues/mine": ok([myDue]),
+    });
+    window.history.replaceState(null, "", "/cuotas");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Mis cuotas" })).toBeTruthy();
+    expect(await screen.findByText(/Debés \$ 2\.000,00 — vence el 30\/11\/2026/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Nueva cuota" })).toBeNull();
+    expect(sentTo(sent, "GET /finance/dues")).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("R10 officer sees Nueva cuota, list, detail, Mis cuotas, and prevents double submit", async () => {
-  const sent = mockApi({
-    "GET /auth/me": ok(me({ role: "officer", roles: ["student", "officer"], mfa: "satisfied" })),
-    "GET /finance/dues": ok([dueSummary]),
-    "GET /finance/dues/mine": ok([myDue]),
-    "GET /finance/dues/d1": ok(dueDetail),
-    "POST /finance/dues": ok(dueDetail, 201),
-  });
-  const handler = vi.mocked(fetch).getMockImplementation()!;
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => { release = resolve; });
-  vi.mocked(fetch).mockImplementation(async (input, init) => {
-    if ((input as Request).method === "POST") await pending;
-    return handler(input, init);
-  });
+  pinArgentinaEvening();
+  try {
+    const sent = mockApi({
+      "GET /auth/me": ok(me({ role: "officer", roles: ["student", "officer"], mfa: "satisfied" })),
+      "GET /finance/dues": ok([dueSummary]),
+      "GET /finance/dues/mine": ok([myDue]),
+      "GET /finance/dues/d1": ok(dueDetail),
+      "POST /finance/dues": ok(dueDetail, 201),
+    });
+    const handler = vi.mocked(fetch).getMockImplementation()!;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if ((input as Request).method === "POST") await pending;
+      return handler(input, init);
+    });
 
-  window.history.replaceState(null, "", "/cuotas");
-  render(<App />);
-  expect(await screen.findByRole("button", { name: "Nueva cuota" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Mis cuotas" })).toBeTruthy();
-  expect(await screen.findByText(/Debés \$ 2\.000,00 — vence el 30\/11\/2026/)).toBeTruthy();
+    window.history.replaceState(null, "", "/cuotas");
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Nueva cuota" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Mis cuotas" })).toBeTruthy();
+    expect(await screen.findByText(/Debés \$ 2\.000,00 — vence el 30\/11\/2026/)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Nueva cuota" }));
-  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Cuota de noviembre" } });
-  fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "2000" } });
-  fireEvent.change(screen.getByLabelText("Vencimiento"), { target: { value: "2026-11-30" } });
-  const save = screen.getByRole("button", { name: "Guardar" });
-  fireEvent.click(save);
-  expect((save as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(save);
-  release();
+    fireEvent.click(screen.getByRole("button", { name: "Nueva cuota" }));
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Cuota de noviembre" } });
+    fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "2000" } });
+    fireEvent.change(screen.getByLabelText("Vencimiento"), { target: { value: "2026-11-30" } });
+    const save = screen.getByRole("button", { name: "Guardar" });
+    fireEvent.click(save);
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save);
+    release();
 
-  await waitFor(() => expect(sentTo(sent, "POST /finance/dues")).toHaveLength(1));
-  expect(sentTo(sent, "POST /finance/dues")[0]?.body).toEqual({
-    name: "Cuota de noviembre",
-    amountCents: 200000,
-    dueDate: "2026-11-30",
-  });
+    await waitFor(() => expect(sentTo(sent, "POST /finance/dues")).toHaveLength(1));
+    expect(sentTo(sent, "POST /finance/dues")[0]?.body).toEqual({
+      name: "Cuota de noviembre",
+      amountCents: 200000,
+      dueDate: "2026-11-30",
+    });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Ver detalle de Cuota de noviembre" }));
-  expect(await screen.findByText("Ana Ficticia")).toBeTruthy();
-  expect(screen.getByText("Beto Ficticio")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Ver detalle de Cuota de noviembre" }));
+    expect(await screen.findByText("Ana Ficticia")).toBeTruthy();
+    expect(screen.getByText("Beto Ficticio")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("R3 and R10 officer edits and deletes a due using ConfirmDialog", async () => {
@@ -326,14 +339,19 @@ test("R9 readers get the CSV link and only officers get Registrar pago", async (
 });
 
 test("R10 student sees what they paid and what is left in Mis cuotas", async () => {
-  mockApi({
-    "GET /auth/me": ok(me()),
-    "GET /finance/dues/mine": ok([{ ...myDue, paidCents: 50000 }, { ...myDue, id: "d2", name: "Cuota de octubre", status: "paid", paidCents: 200000 }]),
-  });
-  window.history.replaceState(null, "", "/cuotas");
-  render(<App />);
-  expect(await screen.findByText("Pagaste $ 500,00 de $ 2.000,00, te falta $ 1.500,00 — vence el 30/11/2026")).toBeTruthy();
-  expect(screen.getByText("Pagada $ 2.000,00 — vencía el 30/11/2026")).toBeTruthy();
+  pinArgentinaEvening();
+  try {
+    mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /finance/dues/mine": ok([{ ...myDue, paidCents: 50000 }, { ...myDue, id: "d2", name: "Cuota de octubre", status: "paid", paidCents: 200000 }]),
+    });
+    window.history.replaceState(null, "", "/cuotas");
+    render(<App />);
+    expect(await screen.findByText("Pagaste $ 500,00 de $ 2.000,00, te falta $ 1.500,00 — vence el 30/11/2026")).toBeTruthy();
+    expect(screen.getByText("Pagada $ 2.000,00 — vencía el 30/11/2026")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("CS-9 after recording a payment, focus moves to the status message and never stays on body", async () => {
@@ -451,8 +469,6 @@ test("#130 R1 R2 Cuotas accepts 1.234,56 in Nueva cuota and Registrar pago and r
 
 const march = { ...dueSummary, name: "Cuota de marzo", dueDate: "2026-03-10" };
 const myMarch = { ...myDue, name: "Cuota de marzo", dueDate: "2026-03-10" };
-/** 22:00 on 20/11/2026 in Argentina, already 21/11 in UTC. */
-const pinArgentinaEvening = () => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-21T01:00:00Z")); };
 const sectionOf = (heading: string) => screen.getByRole("heading", { name: heading }).closest("section")!;
 
 test("#135 R4 an unpaid due past its date says Vencida — venció el 10/03/2026 in Mis cuotas and in the commission list", async () => {

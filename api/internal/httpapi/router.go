@@ -18,6 +18,11 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/gotenberg"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/mail"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/events"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/ranking"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schedules"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/portal/schoolyears"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/roster"
 )
 
@@ -59,6 +64,11 @@ type server struct {
 	contacts     *contacts.Store
 	budgets      *budgets.Store
 	elections    *elections.Store
+	portal       *portal.Store
+	schoolYears  *schoolyears.Store
+	events       *events.Store
+	ranking      *ranking.Store
+	schedules    *schedules.Store
 	// mailLimiter counts emailed-link requests per client IP and per email.
 	mailLimiter *auth.Limiter
 	// tokenLimiter counts invalid emailed tokens per client IP.
@@ -114,7 +124,12 @@ func NewRouter(d Deps) http.Handler {
 		finance:  finance.NewStore(d.Pool, d.Now),
 		pdf:      gotenberg.New(d.GotenbergURL),
 		// The same clock decides election states, so tests move time by moving Deps.Now.
-		elections: elections.NewStore(d.Pool, d.Now),
+		elections:   elections.NewStore(d.Pool, d.Now),
+		portal:      portal.NewStore(d.Pool),
+		schoolYears: schoolyears.NewStore(d.Pool, d.Now),
+		events:      events.NewStore(d.Pool, d.Now),
+		ranking:     ranking.NewStore(d.Pool, d.Now),
+		schedules:   schedules.NewStore(d.Pool, d.Now),
 
 		claimLimiter: auth.NewLimiter(perIPMax, claimWindow, d.Now),
 		mailLimiter:  auth.NewLimiter(mailMaxRequests, mailWindow, d.Now).WithMax("ip:", perIPMax),
@@ -125,8 +140,14 @@ func NewRouter(d Deps) http.Handler {
 		baseURL:      strings.TrimSuffix(d.BaseURL, "/"),
 		background:   d.Background,
 	}
-	// Manual Board changes and the members list publish a closed election first (#58 S7, S10).
+	// Manual Board changes, Membership reads, and Finance writes publish a closed election first (#58 S7, S10; ADR 0007).
 	s.roster.SetPublisher(s.elections.PublishClosed)
+	s.store.SetPublisher(s.elections.PublishClosed)
+	s.finance.SetPublisher(s.elections.PublishClosed)
+	s.schoolYears.SetPublisher(s.elections.PublishClosed)
+	s.events.SetPublisher(s.elections.PublishClosed)
+	s.ranking.SetPublisher(s.elections.PublishClosed)
+	s.schedules.SetPublisher(s.elections.PublishClosed)
 	// Go 1.22 ServeMux rejects registering both DELETE /api/contacts/headings/{id} and
 	// DELETE /api/contacts/{id}/share on the same mux because both match /api/contacts/headings/share.
 	mux := &conflictBypassMux{primary: http.NewServeMux(), secondary: http.NewServeMux()}

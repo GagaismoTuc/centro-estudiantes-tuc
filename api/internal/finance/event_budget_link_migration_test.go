@@ -29,7 +29,7 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 	}
 	defer stop()
 
-	var a, b, user, catA, catB, budgetA, budgetB, headingA, headingB string
+	var a, b, user, catA, catB, evA, evB, budgetA, budgetB, headingA, headingB string
 	for _, dst := range []*string{&a, &b} {
 		if err := env.Super.QueryRow(ctx, `INSERT INTO organizations(kind,name) VALUES ('school','Fixture') RETURNING id::text`).Scan(dst); err != nil {
 			t.Fatal(err)
@@ -46,8 +46,17 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	evPtrs := map[string]*string{a: &evA, b: &evB}
 	for tenant, dst := range map[string]*string{a: &budgetA, b: &budgetB} {
-		if err := env.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,name,starts_on,ends_on) VALUES ($1,'Semana del Estudiante 2026','2026-09-21','2026-09-25') RETURNING id::text`, tenant).Scan(dst); err != nil {
+		var syID string
+		evDst := evPtrs[tenant]
+		if err := env.Super.QueryRow(ctx, `INSERT INTO school_years(tenant_id,name) VALUES ($1,'2026') RETURNING id::text`, tenant).Scan(&syID); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.Super.QueryRow(ctx, `INSERT INTO events(tenant_id,school_year_id,title,starts_on,ends_on,category) VALUES ($1,$2,'Semana del Estudiante 2026','2026-09-21','2026-09-25','institucional') RETURNING id::text`, tenant, syID).Scan(evDst); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.Super.QueryRow(ctx, `INSERT INTO event_budgets(tenant_id,event_id,name,starts_on,ends_on) VALUES ($1,$2,'Semana del Estudiante 2026','2026-09-21','2026-09-25') RETURNING id::text`, tenant, *evDst).Scan(dst); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,12 +66,12 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 		}
 	}
 
-	insert := func(tenant, category, budgetID, headingID string) (id string, err error) {
+	insert := func(tenant, category, eventID, budgetID, headingID string) (id string, err error) {
 		err = db.WithTenant(ctx, env.App, tenant, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `
-				INSERT INTO finance_entries(tenant_id,category_id,direction,entry_date,amount_cents,description,recorded_by,recorded_by_name,event_budget_id,heading_id)
-				VALUES ($1,$2,'expense','2026-11-14',11000000,'Alquiler de sillas',$3,'Ana Ficticia',NULLIF($4,'')::uuid,NULLIF($5,'')::uuid)
-				RETURNING id::text`, tenant, category, user, budgetID, headingID).Scan(&id)
+				INSERT INTO finance_entries(tenant_id,category_id,direction,entry_date,amount_cents,description,recorded_by,recorded_by_name,event_id,event_budget_id,heading_id)
+				VALUES ($1,$2,'expense','2026-11-14',11000000,'Alquiler de sillas',$3,'Ana Ficticia',NULLIF($4,'')::uuid,NULLIF($5,'')::uuid,NULLIF($6,'')::uuid)
+				RETURNING id::text`, tenant, category, user, eventID, budgetID, headingID).Scan(&id)
 		})
 		return
 	}
@@ -77,29 +86,41 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 		}
 	}
 
-	t.Run("R1 accepts both null or both set in same tenant", func(t *testing.T) {
-		if _, err := insert(a, catA, "", ""); err != nil {
-			t.Fatalf("both null: %v", err)
+	t.Run("R1 accepts unlinked or validly linked entries in same tenant", func(t *testing.T) {
+		if _, err := insert(a, catA, "", "", ""); err != nil {
+			t.Fatalf("all null: %v", err)
 		}
-		if _, err := insert(a, catA, budgetA, headingA); err != nil {
-			t.Fatalf("both set: %v", err)
+		if _, err := insert(a, catA, evA, "", ""); err != nil {
+			t.Fatalf("event only: %v", err)
+		}
+		if _, err := insert(a, catA, evA, budgetA, ""); err != nil {
+			t.Fatalf("event and budget without heading: %v", err)
+		}
+		if _, err := insert(a, catA, evA, budgetA, headingA); err != nil {
+			t.Fatalf("event, budget and heading set: %v", err)
 		}
 	})
 
-	t.Run("R2 pair CHECK rejects only one of event_budget_id or heading_id", func(t *testing.T) {
-		_, err := insert(a, catA, budgetA, "")
+	t.Run("R2 pair CHECK rejects heading without budgeted event or budget without event", func(t *testing.T) {
+		_, err := insert(a, catA, "", budgetA, "")
 		wantCode(t, err, "23514", "finance_entries_event_link_pair_check")
-		_, err = insert(a, catA, "", headingA)
+		_, err = insert(a, catA, "", "", headingA)
+		wantCode(t, err, "23514", "finance_entries_event_link_pair_check")
+		_, err = insert(a, catA, evA, "", headingA)
+		wantCode(t, err, "23514", "finance_entries_event_link_pair_check")
+		_, err = insert(a, catA, "", budgetA, headingA)
 		wantCode(t, err, "23514", "finance_entries_event_link_pair_check")
 	})
 
-	t.Run("R7 composite FKs reject cross-tenant budget or heading", func(t *testing.T) {
-		_, err := insert(a, catA, budgetB, headingA)
+	t.Run("R7 composite FKs reject cross-tenant event, budget or heading", func(t *testing.T) {
+		_, err := insert(a, catA, evB, budgetA, headingA)
+		wantCode(t, err, "23503", "finance_entries_event_fkey")
+		_, err = insert(a, catA, evA, budgetB, headingA)
 		wantCode(t, err, "23503", "finance_entries_event_budget_fkey")
-		_, err = insert(a, catA, budgetA, headingB)
+		_, err = insert(a, catA, evA, budgetA, headingB)
 		wantCode(t, err, "23503", "finance_entries_heading_fkey")
 		// Even if both belong to tenant B, tenant A cannot reference them.
-		_, err = insert(a, catA, budgetB, headingB)
+		_, err = insert(a, catA, evB, budgetB, headingB)
 		wantCode(t, err, "23503", "")
 	})
 
@@ -151,6 +172,10 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 		if prevVersion == 0 {
 			t.Fatal("no migration found before 00037")
 		}
+		// Remove the 00049-shape row (budget without heading) before rolling 00049 down to the 00037 pair constraint.
+		if _, err := env.Super.Exec(ctx, `DELETE FROM finance_entries WHERE tenant_id=$1 AND event_budget_id IS NOT NULL AND heading_id IS NULL`, a); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := p.DownTo(ctx, prevVersion); err != nil {
 			t.Fatalf("down to %d: %v", prevVersion, err)
 		}
@@ -161,7 +186,14 @@ func TestFinanceEntryEventBudgetMigration(t *testing.T) {
 		if _, err := p.UpTo(ctx, 37); err != nil {
 			t.Fatalf("up to 37: %v", err)
 		}
-		if _, err := insert(a, catA, budgetA, headingA); err != nil {
+		err = db.WithTenant(ctx, env.App, a, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				INSERT INTO finance_entries(tenant_id,category_id,direction,entry_date,amount_cents,description,recorded_by,recorded_by_name,event_budget_id,heading_id)
+				VALUES ($1,$2,'expense','2026-11-14',11000000,'Alquiler de sillas',$3,'Ana Ficticia',$4,$5)`,
+				a, catA, user, budgetA, headingA)
+			return err
+		})
+		if err != nil {
 			t.Fatalf("insert after re-up: %v", err)
 		}
 	})

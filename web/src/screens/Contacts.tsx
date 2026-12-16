@@ -58,7 +58,7 @@ type ContactFormValues = {
   notes: string;
 };
 
-type ContactField = "name" | "headingId" | "email";
+type ContactField = "name" | "headingId" | "phone" | "email" | "zone" | "notes";
 
 function omitField<K extends string>(prev: Partial<Record<K, string>>, key: K): Partial<Record<K, string>> {
   if (!(key in prev)) return prev;
@@ -107,6 +107,9 @@ function ContactForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLSelectElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const zoneRef = useRef<HTMLInputElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<HTMLElement | null>(null);
 
@@ -120,7 +123,10 @@ function ContactForm({
     const order: [ContactField, HTMLElement | null][] = [
       ["name", nameRef.current],
       ["headingId", headingRef.current],
+      ["phone", phoneRef.current],
       ["email", emailRef.current],
+      ["zone", zoneRef.current],
+      ["notes", notesRef.current],
     ];
     for (const [key, el] of order) {
       if (errs[key] && el) {
@@ -170,8 +176,12 @@ function ContactForm({
       return;
     }
     const serverErrs: Partial<Record<ContactField, string>> = {};
-    const msg = errorMessage(result.code);
-    if (result.code === "name_required") serverErrs.name = msg;
+    const msg = result.code === "body_too_large" ? "El pedido es demasiado grande." : errorMessage(result.code);
+    if (result.code === "name_too_long") serverErrs.name = msg;
+    else if (result.code === "phone_too_long" || result.code === "invalid_phone") serverErrs.phone = msg;
+    else if (result.code === "zone_too_long") serverErrs.zone = msg;
+    else if (result.code === "notes_too_long") serverErrs.notes = msg;
+    else if (result.code === "name_required") serverErrs.name = msg;
     else if (result.code === "invalid_heading") serverErrs.headingId = msg;
     else if (result.code === "invalid_email") serverErrs.email = msg;
     setFieldErrors(serverErrs);
@@ -197,6 +207,7 @@ function ContactForm({
             <input
               id={`${baseId}-name`}
               ref={nameRef}
+              maxLength={120}
               name="name"
               type="text"
               autoComplete="organization"
@@ -208,6 +219,7 @@ function ContactForm({
                 setFieldErrors((f) => omitField(f, "name"));
               }}
             />
+            <p>Hasta 120 caracteres.</p>
             {fieldErrors.name && (
               <p id={`${baseId}-name-err`} className="error field__error" role="alert">
                 {fieldErrors.name}
@@ -247,12 +259,18 @@ function ContactForm({
             <label htmlFor={`${baseId}-phone`}>Teléfono / WhatsApp</label>
             <input
               id={`${baseId}-phone`}
+              ref={phoneRef}
+              maxLength={30}
+              aria-invalid={fieldErrors.phone ? true : undefined}
+              aria-describedby={fieldErrors.phone ? `${baseId}-phone-err` : undefined}
               name="phone"
               type="tel"
               placeholder="381 555-0000"
               value={values.phone}
-              onChange={(e) => setValues((v) => ({ ...v, phone: e.target.value }))}
+              onChange={(e) => { setValues((v) => ({ ...v, phone: e.target.value })); setFieldErrors((v) => omitField(v, "phone")); }}
             />
+            <p>Hasta 30 caracteres.</p>
+            {fieldErrors.phone && <p id={`${baseId}-phone-err`} className="error field__error" role="alert">{fieldErrors.phone}</p>}
           </div>
 
           <div className="field">
@@ -281,23 +299,35 @@ function ContactForm({
             <label htmlFor={`${baseId}-zone`}>Zona o ciudad</label>
             <input
               id={`${baseId}-zone`}
+              ref={zoneRef}
+              maxLength={120}
+              aria-invalid={fieldErrors.zone ? true : undefined}
+              aria-describedby={fieldErrors.zone ? `${baseId}-zone-err` : undefined}
               name="zone"
               type="text"
               placeholder="Yerba Buena"
               value={values.zone}
-              onChange={(e) => setValues((v) => ({ ...v, zone: e.target.value }))}
+              onChange={(e) => { setValues((v) => ({ ...v, zone: e.target.value })); setFieldErrors((v) => omitField(v, "zone")); }}
             />
+            <p>Hasta 120 caracteres.</p>
+            {fieldErrors.zone && <p id={`${baseId}-zone-err`} className="error field__error" role="alert">{fieldErrors.zone}</p>}
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor={`${baseId}-notes`}>Notas</label>
+          <label htmlFor={`${baseId}-notes`}>Observaciones</label>
           <textarea
             id={`${baseId}-notes`}
+            ref={notesRef}
+            maxLength={2000}
+            aria-invalid={fieldErrors.notes ? true : undefined}
+            aria-describedby={fieldErrors.notes ? `${baseId}-notes-err` : undefined}
             name="notes"
             value={values.notes}
-            onChange={(e) => setValues((v) => ({ ...v, notes: e.target.value }))}
+            onChange={(e) => { setValues((v) => ({ ...v, notes: e.target.value })); setFieldErrors((v) => omitField(v, "notes")); }}
           />
+          <p>Hasta 2000 caracteres.</p>
+          {fieldErrors.notes && <p id={`${baseId}-notes-err`} className="error field__error" role="alert">{fieldErrors.notes}</p>}
         </div>
 
         <div className="panel__actions">

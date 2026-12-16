@@ -29,9 +29,18 @@ func accountabilitySummary(r finance.AccountabilityReport) oapi.AccountabilityRe
 
 func accountabilityReport(r finance.AccountabilityReport) oapi.AccountabilityReport {
 	c := r.Copy
+	eventTotals := make([]oapi.AccountabilityEventTotal, 0, len(c.EventTotals))
+	for _, et := range c.EventTotals {
+		eventTotals = append(eventTotals, oapi.AccountabilityEventTotal{
+			EventId: et.EventID, EventTitle: et.EventTitle, IncomeCents: et.IncomeCents, ExpenseCents: et.ExpenseCents, NetCents: et.NetCents,
+		})
+	}
 	out := oapi.AccountabilityReport{Id: r.ID, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt,
 		OpeningCents: c.OpeningCents, ClosingCents: c.ClosingCents, Totals: make([]oapi.FinanceCategoryTotal, 0, len(c.Totals)),
 		Dues: make([]oapi.AccountabilityDueTotal, 0, len(c.Dues)), Entries: make([]oapi.AccountabilityEntry, 0, len(c.Entries))}
+	if len(eventTotals) > 0 {
+		out.EventTotals = &eventTotals
+	}
 	for _, t := range c.Totals {
 		out.Totals = append(out.Totals, oapi.FinanceCategoryTotal{CategoryId: t.CategoryID, Name: t.Name, Direction: oapi.FinanceCategoryTotalDirection(t.Direction), TotalCents: t.TotalCents})
 	}
@@ -41,6 +50,11 @@ func accountabilityReport(r finance.AccountabilityReport) oapi.AccountabilityRep
 	for _, e := range c.Entries {
 		entry := oapi.AccountabilityEntry{Id: e.ID, Date: e.Date, Direction: oapi.AccountabilityEntryDirection(e.Direction), CategoryId: e.CategoryID, Category: e.Category,
 			Description: e.Description, AmountCents: e.AmountCents, RecordedBy: e.RecordedBy, Reversed: e.Reversed}
+		if e.EventID != "" {
+			evID, evTitle := e.EventID, e.EventTitle
+			entry.EventId = &evID
+			entry.EventTitle = &evTitle
+		}
 		if e.ReversesID != "" {
 			entry.ReversesId = &e.ReversesID
 		}
@@ -151,6 +165,13 @@ func (s *server) getAccountabilityReport(w http.ResponseWriter, r *http.Request,
 		_ = cw.Write([]string{"cuota", "vencimiento", "pagaron", "de"})
 		for _, d := range c.Dues {
 			_ = cw.Write([]string{csvText(d.Name), d.DueDate, strconv.Itoa(d.PaidCount), strconv.Itoa(d.TotalCount)})
+		}
+		if len(c.EventTotals) > 0 {
+			_ = cw.Write([]string{})
+			_ = cw.Write([]string{"evento", "ingresos", "gastos", "neto"})
+			for _, et := range c.EventTotals {
+				_ = cw.Write([]string{csvText(et.EventTitle), csvAmount(et.IncomeCents), csvAmount(et.ExpenseCents), csvAmount(et.NetCents)})
+			}
 		}
 		_ = cw.Write([]string{})
 		// The copy never names who paid, so no reader gets the "alumno" column.

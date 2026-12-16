@@ -61,6 +61,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public portal metadata without authentication
+         * @description Unauthenticated lookup by URL slug for the public school portal (ADR 0008). Executes any tenant-scoped reads inside a read-only RLS transaction and returns only public, non-PII school identity and school year summary fields. Answers 404 `not_found` for unknown, malformed or unassigned slugs without enumerating tenants or matching municipalities.
+         */
+        get: operations["getPublicSchool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/schools/{slug}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public calendar events without authentication
+         * @description Unauthenticated public Calendar feed for a school (ADR 0008, ADR 0009). Resolves slug to the active school and executes read-only tenant queries under RLS (`pgx.ReadOnly`). Returns only published and cancelled events (never drafts) for the requested school year (or the active / most recent closed year when omitted), supporting an optional category filter and returning zero personal data or internal budget fields. Answers 404 `not_found` for unknown slugs or unknown/foreign `schoolYearId`.
+         */
+        get: operations["getPublicSchoolEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/schools/{slug}/events/{eventId}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school event's public schedule without authentication
+         * @description Unauthenticated public Event schedule feed for a school (ADR 0008, ADR 0009). Resolves slug and executes read-only tenant queries under RLS. Answers 404 `not_found` for unknown slugs, draft events, disabled schedules, or foreign events, and supports optional day and shift filters with zero personal data.
+         */
+        get: operations["getPublicSchoolEventSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/schools/{slug}/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a school's public inter-course ranking leaderboard without authentication
+         * @description Unauthenticated public Ranking leaderboard for a school (ADR 0008). Resolves slug to the active school and executes read-only tenant queries under RLS. Returns active courses ordered by cumulative points descending with standard competition tie ranking (1, 1, 3), ordered stages and disciplines, and zero personal data. Answers 404 `not_found` for unknown slugs or unknown/foreign `schoolYearId`.
+         */
+        get: operations["getPublicSchoolRanking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/schools/{slug}/ranking/courses/{courseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a course's public point breakdown by stage and discipline without authentication
+         * @description Unauthenticated public point breakdown for one Course in a school (ADR 0008). Includes archived courses with `rank` set to null so historical point records remain auditable. Structurally omits recorder user IDs and personal names. Answers 404 `not_found` for unknown slugs, unknown/foreign `schoolYearId`, or unknown/foreign courses.
+         */
+        get: operations["getPublicSchoolCourseBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -108,7 +208,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current user */
+        /**
+         * Current user
+         * @description Returns the signed-in user, active tenant roles and two-factor state. When the active school has a closed, unpublished Election whose voting window has ended, it publishes the Election (including any Board handover) in the same transaction before deciding roles, so this read may write that publication.
+         */
         get: operations["getAuthMe"];
         put?: never;
         post?: never;
@@ -467,7 +570,7 @@ export interface paths {
         put?: never;
         /**
          * Create an event budget
-         * @description Officers with a verified second factor only.
+         * @description Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
          */
         post: operations["postEventBudget"];
         delete?: never;
@@ -796,7 +899,7 @@ export interface paths {
         };
         /**
          * Read the active school's current Electoral commission
-         * @description Any member of the active school (student, officer or school admin); a Veedor must prove a second factor. `commission` is null until one is designated. `isMember` says whether the caller's roster entry sits on it; `canDesignate` whether the caller may designate or replace it now by role (any officer when the school has officers, otherwise the school admin, or a Veedor when there are no officers or an existing commission can be replaced before the election opens). Responses carry `Cache-Control: no-store`.
+         * @description Any member of the active school (student, officer or school admin); a Veedor must prove a second factor. `commission` is null until one is designated. `isMember` says whether the caller's roster entry sits on it; `canDesignate` whether the caller may designate or replace it now by role (any officer when the school has officers, otherwise the school admin, or a Veedor when there are no officers or an existing commission can be replaced before the election opens). If the active school has a closed, unpublished Election whose voting window has ended, this read publishes it (including any Board handover and commission mandate end) in the same transaction before computing `commission`, `isMember` and `canDesignate`, so this GET may write that publication. Responses carry `Cache-Control: no-store`.
          */
         get: operations["getElectoralCommission"];
         /**
@@ -1254,7 +1357,10 @@ export interface paths {
         /** List entries in the active school */
         get: operations["getFinanceEntries"];
         put?: never;
-        /** Record an income or expense as an officer with MFA */
+        /**
+         * Record an income or expense as an officer with MFA
+         * @description Publishes any closed, unpublished Election of the active school whose voting window has ended in the same transaction before deciding whether the caller holds Officer authority. Authority is evaluated at recording time rather than the Entry's date, so an outgoing Officer receives `forbidden` (403) once voting has ended even before any result is read, and nothing is written.
+         */
         post: operations["postFinanceEntries"];
         delete?: never;
         options?: never;
@@ -1291,7 +1397,7 @@ export interface paths {
         };
         /**
          * Fund report as a PDF download
-         * @description Same readers and inclusive range rules as `/finance/report`; nothing is written.
+         * @description Same readers and filter rules as `/finance/report`; nothing is written.
          */
         get: operations["getFinanceReportPdf"];
         put?: never;
@@ -1311,9 +1417,29 @@ export interface paths {
         };
         /**
          * Fund report as a CSV download
-         * @description Same readers and range rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line ends, amounts with decimal comma and no thousands separator. First a summary section (header `concepto;tipo;monto`, then `Saldo inicial`, one row per Category total with its `tipo` (`ingreso`/`gasto`) and `Saldo final`), an empty line, then the range's ledger with the same columns as `/finance/entries.csv`. A cell starting with `=`, `+`, `-` or `@` gets a leading `'`, except an amount.
+         * @description Same readers and filter rules as `/finance/report`. UTF-8 with BOM, `;` separator, CRLF line ends, amounts with decimal comma and no thousands separator. First a summary section (header `concepto;tipo;monto`, then `Saldo inicial`, one row per Category total with its `tipo` (`ingreso`/`gasto`) and `Saldo final`), an empty line, then the range's ledger with the same columns as `/finance/entries.csv`. A cell starting with `=`, `+`, `-` or `@` gets a leading `'`, except an amount.
          */
         get: operations["getFinanceReportCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Calendar Events visible in Fund reports
+         * @description Officers, school admins and veedors with MFA receive all school Events; students receive published and cancelled Events plus any Event already referenced by Fund entries.
+         */
+        get: operations["getFinanceEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1357,7 +1483,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a frozen Financial accountability report as an Officer with MFA
-         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
+         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
          */
         post: operations["postFinanceAccountabilityReports"];
         delete?: never;
@@ -1657,6 +1783,452 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/school-years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List school years in the active school
+         * @description Any member of the active school may list school years; Officers, school admins and veedors must hold a verified two-factor session (`mfa_required` otherwise). Publishes due closed elections before computing whether the signed-in user may manage student life modules (`canManage`: true for active Officers, or for school admins only when zero active Officers hold office).
+         */
+        get: operations["getSchoolYears"];
+        put?: never;
+        /**
+         * Create an active school year
+         * @description Active Officers with two-factor authentication (or a school admin with two-factor authentication when zero active Officers hold office, after publishing due closed elections) create a new active school year. Outgoing Officers after voting ends or school admins when an active Board exists receive 403 `forbidden` (`mfa_required` if two-factor verification is missing). Returns 422 `invalid_name` when name is blank or exceeds 80 characters, 409 `school_year_active_exists` when another active school year exists, or 409 `school_year_exists` when the trimmed name duplicates an existing year in the school.
+         */
+        post: operations["postSchoolYear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/school-years/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an active school year
+         * @description Freezes an active school year (`closed`), recording the close timestamp and preserving historical records read-only. Uses the shared Officer check (publishing due closed elections first) plus mandatory two-factor authentication, with school admin fallback only when zero active Officers hold office. Answers 404 `not_found` for another school's or missing ID, or 409 `school_year_closed` when already closed.
+         */
+        post: operations["postSchoolYearClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List calendar events in the active school
+         * @description Officers, school admins and veedors with a verified two-factor session (`mfa_required` otherwise) list Calendar events across all statuses (including `draft`). Publishes due closed elections before computing `canManage` (`true` for active Officers, or for school admins only when zero active Officers hold office). Regular students receive 403 `forbidden`.
+         */
+        get: operations["getEvents"];
+        put?: never;
+        /**
+         * Create a draft calendar event
+         * @description Active Officers (or school admin fallback when headless) with verified 2FA create a Calendar event in `draft` status inside an active school year. Rejected with 409 `no_active_school_year` if omitted and no active school year exists, or 409 `school_year_closed` if targeting a closed school year.
+         */
+        post: operations["postEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a draft or published calendar event
+         * @description Updates event details for a `draft` or `published` Calendar event in an active school year. Cancelled events (`event_cancelled`) and closed school years (`school_year_closed`) are rejected without modifying data.
+         */
+        patch: operations["patchEvent"];
+        trace?: never;
+    };
+    "/events/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a draft calendar event
+         * @description Transitions a `draft` Calendar event in an active school year to `published`. Rejects non-draft events with 409 `event_not_draft` and closed school years with 409 `school_year_closed`.
+         */
+        post: operations["postEventPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a published calendar event
+         * @description Transitions a `published` Calendar event in an active school year to `cancelled` with an optional reason (`cancellationReason`), keeping it visible publicly marked as cancelled. Rejects drafts and already-cancelled events with 409 `event_not_published` and closed school years with 409 `school_year_closed`.
+         */
+        post: operations["postEventCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List schedule blocks for a calendar event
+         * @description Lists schedule blocks for the event ordered by day and start time, supporting optional day and shift filters. Requires verified 2FA for Officers, school admins, and veedors; other roles fail 403 `forbidden` and unverified 2FA sessions fail 403 `mfa_required`.
+         */
+        get: operations["getEventSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Enable or disable the schedule on any calendar event
+         * @description Updates whether a schedule is enabled for any Calendar event (draft, published, or cancelled) in an active school year. Closed school years reject changes with 409 `school_year_closed`.
+         */
+        patch: operations["patchEventSchedule"];
+        trace?: never;
+    };
+    "/events/{id}/schedule/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a schedule block under an enabled calendar event */
+        post: operations["postScheduleBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/schedule/blocks/{blockId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a schedule block */
+        delete: operations["deleteScheduleBlock"];
+        options?: never;
+        head?: never;
+        /** Update or quickly reschedule a schedule block in place */
+        patch: operations["patchScheduleBlock"];
+        trace?: never;
+    };
+    "/schedule-spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Autocomplete previously used physical spaces for the current school */
+        get: operations["getScheduleSpaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List courses in a school year
+         * @description Lists courses for the requested school year (or active / latest closed year when omitted). Requires verified two-factor authentication for Officers, school admins, and veedors; school members without privileged roles receive 403 `forbidden`.
+         */
+        get: operations["getCourses"];
+        put?: never;
+        /**
+         * Create a course in an active school year
+         * @description Officers (ADR 0007) or school admins (at any time, independent of Roster) with verified 2FA create a Course in an active school year. Rejected with 409 `school_year_closed` on a closed school year or `no_active_school_year` if none exists.
+         */
+        post: operations["postCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a course in an active school year */
+        patch: operations["patchCourse"];
+        trace?: never;
+    };
+    "/courses/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive an active course */
+        post: operations["postCourseArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unarchive an archived course */
+        post: operations["postCourseUnarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List ranking stages and disciplines in a school year */
+        get: operations["getRankingStages"];
+        put?: never;
+        /** Create a ranking stage in an active school year */
+        post: operations["postRankingStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder all ranking stages in an active school year */
+        post: operations["postRankingStagesReorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/stages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a ranking stage */
+        patch: operations["patchRankingStage"];
+        trace?: never;
+    };
+    "/ranking/stages/{id}/disciplines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a discipline inside a ranking stage */
+        post: operations["postRankingDiscipline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/disciplines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a ranking discipline */
+        patch: operations["patchRankingDiscipline"];
+        trace?: never;
+    };
+    "/ranking/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authenticated inter-course ranking standings */
+        get: operations["getRankingLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/point-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List immutable point entries with full internal audit attribution */
+        get: operations["getRankingPointEntries"];
+        put?: never;
+        /** Record an immutable positive or negative point entry */
+        post: operations["postRankingPointEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ranking/point-entries/{id}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse an immutable point entry once */
+        post: operations["postRankingPointEntryReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1699,6 +2271,7 @@ export interface components {
         };
         EventBudgetDetail: {
             id: string;
+            eventId?: string;
             name: string;
             startsOn: string;
             endsOn: string;
@@ -1738,8 +2311,15 @@ export interface components {
             startsOn: string;
             endsOn: string;
         };
+        CreateEventBudgetInput: {
+            name: string;
+            startsOn: string;
+            endsOn: string;
+            eventId?: string;
+        };
         EventBudget: {
             id: string;
+            eventId?: string;
             name: string;
             startsOn: string;
             endsOn: string;
@@ -1767,9 +2347,11 @@ export interface components {
             /** Format: int64 */
             amountCents: number;
             description: string;
-            /** @description Optional active Event budget id; must be paired with headingId. */
+            /** @description Optional Calendar Event id (with or without an Event budget). */
+            eventId?: string;
+            /** @description Optional active Event budget id. */
             eventBudgetId?: string;
-            /** @description Optional Heading id with at least one line in eventBudgetId; must be paired with eventBudgetId. */
+            /** @description Optional Heading id with at least one line in the Event budget; rejected (`invalid_event_link`) unless the Event has an active budget. */
             headingId?: string;
         };
         FinanceEntry: {
@@ -1785,6 +2367,10 @@ export interface components {
             recordedAt: string;
             /** @description True when at least one Receipt backs this entry. */
             hasReceipt: boolean;
+            /** @description Present when this entry is tagged with a Calendar Event. */
+            eventId?: string;
+            /** @description Present when this entry is tagged with a Calendar Event; visible to all school members in the ledger. */
+            eventTitle?: string;
             /** @description Present when this entry is linked to an Event budget. */
             eventBudgetId?: string;
             /** @description Present when this entry is linked to an Event budget; visible to all school members in the ledger. */
@@ -1827,11 +2413,41 @@ export interface components {
              */
             totalCents: number;
         };
+        FinanceEventOption: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+        };
+        AccountabilityEventTotal: {
+            eventId: string;
+            eventTitle: string;
+            /**
+             * Format: int64
+             * @description Signed net of income Categories tagged with this Event.
+             */
+            incomeCents: number;
+            /**
+             * Format: int64
+             * @description Signed net of expense Categories tagged with this Event (zero or negative unless reversed).
+             */
+            expenseCents: number;
+            /**
+             * Format: int64
+             * @description incomeCents + expenseCents.
+             */
+            netCents: number;
+        };
         FinanceReport: {
-            /** @description YYYY-MM-DD, inclusive. */
+            /** @description YYYY-MM-DD, inclusive (empty when filtered only by eventId). */
             from: string;
-            /** @description YYYY-MM-DD, inclusive. */
+            /** @description YYYY-MM-DD, inclusive (empty when filtered only by eventId). */
             to: string;
+            /** @description Present when filtered by Calendar Event. */
+            eventId?: string;
+            /** @description Title of the filtered Calendar Event. */
+            eventTitle?: string;
             /**
              * Format: int64
              * @description Balance of every Entry dated before `from`.
@@ -1852,6 +2468,13 @@ export interface components {
              * @description Sum of the expense Categories' totals (zero or negative unless reversed).
              */
             expenseCents: number;
+            /**
+             * Format: int64
+             * @description incomeCents + expenseCents.
+             */
+            netCents?: number;
+            /** @description Per-Event breakdown within the report scope. */
+            eventTotals?: components["schemas"]["AccountabilityEventTotal"][];
             /** @description Categories with Entries in the range; income first, then by name. */
             totals: components["schemas"]["FinanceCategoryTotal"][];
             /** @description Entries in the range, oldest first. */
@@ -1884,6 +2507,8 @@ export interface components {
             totals: components["schemas"]["FinanceCategoryTotal"][];
             /** @description Dues whose due date falls in the period, by due date. */
             dues: components["schemas"]["AccountabilityDueTotal"][];
+            /** @description Per-Event breakdown frozen at publication time. */
+            eventTotals?: components["schemas"]["AccountabilityEventTotal"][];
             /** @description Entries in the period as published, oldest first; never who paid. */
             entries: components["schemas"]["AccountabilityEntry"][];
         };
@@ -1910,6 +2535,10 @@ export interface components {
             /** Format: int64 */
             amountCents: number;
             recordedBy: string;
+            /** @description Present when tagged with a Calendar Event. */
+            eventId?: string;
+            /** @description Event title frozen at publication. */
+            eventTitle?: string;
             /** @description Set on a Reversal. */
             reversesId?: string;
             /** @description Whether the Entry had a Reversal at publication. */
@@ -2211,6 +2840,400 @@ export interface components {
         Health: {
             /** @enum {string} */
             status: "ok";
+        };
+        /** @enum {string} */
+        SchoolYearStatus: "active" | "closed";
+        PublicSchoolYear: {
+            id: string;
+            name: string;
+            status: components["schemas"]["SchoolYearStatus"];
+            /** Format: date-time */
+            closedAt: string | null;
+            championCourseIds: string[];
+        };
+        PublicSchool: {
+            slug: string;
+            schoolName: string;
+            publicAccountabilityEnabled: boolean;
+            schoolYears: components["schemas"]["PublicSchoolYear"][];
+        };
+        SchoolYear: {
+            id: string;
+            name: string;
+            status: components["schemas"]["SchoolYearStatus"];
+            /** Format: date-time */
+            closedAt: string | null;
+            championCourseIds: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SchoolYearsResponse: {
+            schoolYears: components["schemas"]["SchoolYear"][];
+            canManage: boolean;
+        };
+        CreateSchoolYearRequest: {
+            name: string;
+        };
+        /** @enum {string} */
+        EventCategory: "deportiva" | "cultural" | "solidaria" | "institucional" | "recreativa";
+        /** @enum {string} */
+        EventStatus: "draft" | "published" | "cancelled";
+        /** @enum {string} */
+        PublicEventStatus: "published" | "cancelled";
+        CalendarEvent: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime: string | null;
+            endTime: string | null;
+            location: string | null;
+            description: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints: boolean;
+            status: components["schemas"]["EventStatus"];
+            cancellationReason: string | null;
+            scheduleEnabled: boolean;
+            hasBudget: boolean;
+            budgetId: string | null;
+            stageId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CalendarEventsResponse: {
+            schoolYearId: string | null;
+            events: components["schemas"]["CalendarEvent"][];
+            canManage: boolean;
+        };
+        CreateEventRequest: {
+            schoolYearId?: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints?: boolean;
+            scheduleEnabled?: boolean;
+        };
+        UpdateEventRequest: {
+            title?: string;
+            startsOn?: string;
+            endsOn?: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category?: components["schemas"]["EventCategory"];
+            awardsPoints?: boolean;
+            scheduleEnabled?: boolean;
+        };
+        CancelEventRequest: {
+            cancellationReason?: string | null;
+        };
+        PublicEvent: {
+            id: string;
+            schoolYearId: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime?: string | null;
+            endTime?: string | null;
+            location?: string | null;
+            description?: string | null;
+            category: components["schemas"]["EventCategory"];
+            awardsPoints: boolean;
+            status: components["schemas"]["PublicEventStatus"];
+            cancellationReason?: string | null;
+            hasSchedule: boolean;
+            stageId?: string | null;
+        };
+        PublicEventsResponse: {
+            schoolYearId: string | null;
+            events: components["schemas"]["PublicEvent"][];
+        };
+        /** @enum {string} */
+        ScheduleShift: "morning" | "afternoon";
+        /** @enum {string} */
+        ScheduleParticipantMode: "all" | "courses";
+        /** @enum {string} */
+        ScheduleBlockStatus: "scheduled" | "in_progress" | "finished" | "rescheduled";
+        SetEventScheduleRequest: {
+            scheduleEnabled: boolean;
+        };
+        CreateScheduleBlockRequest: {
+            day: string;
+            startTime: string;
+            endTime?: string | null;
+            shift?: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId?: string | null;
+            disciplineId?: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courseIds?: string[];
+            space?: string | null;
+            status?: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake?: number | null;
+            statusNote?: string | null;
+        };
+        UpdateScheduleBlockRequest: {
+            day?: string;
+            startTime?: string;
+            endTime?: string | null;
+            shift?: components["schemas"]["ScheduleShift"] | null;
+            title?: string;
+            stageId?: string | null;
+            disciplineId?: string | null;
+            participantMode?: components["schemas"]["ScheduleParticipantMode"];
+            courseIds?: string[];
+            space?: string | null;
+            status?: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake?: number | null;
+            statusNote?: string | null;
+        };
+        ScheduleBlock: {
+            id: string;
+            eventId: string;
+            schoolYearId: string;
+            day: string;
+            startTime: string;
+            endTime: string | null;
+            shift: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId: string | null;
+            stageName: string | null;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courses: components["schemas"]["PublicCourseSummary"][];
+            space: string;
+            status: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake: number | null;
+            statusNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EventScheduleResponse: {
+            event: components["schemas"]["CalendarEvent"];
+            blocks: components["schemas"]["ScheduleBlock"][];
+            canManage: boolean;
+        };
+        ScheduleSpacesResponse: {
+            spaces: string[];
+        };
+        PublicScheduleBlock: {
+            id: string;
+            day: string;
+            startTime: string;
+            endTime: string | null;
+            shift: components["schemas"]["ScheduleShift"] | null;
+            title: string;
+            stageId: string | null;
+            stageName: string | null;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            participantMode: components["schemas"]["ScheduleParticipantMode"];
+            courses: components["schemas"]["PublicCourseSummary"][];
+            space: string;
+            status: components["schemas"]["ScheduleBlockStatus"];
+            pointsAtStake: number | null;
+            statusNote: string | null;
+        };
+        PublicEventScheduleResponse: {
+            event: components["schemas"]["PublicEvent"];
+            blocks: components["schemas"]["PublicScheduleBlock"][];
+        };
+        Course: {
+            id: string;
+            schoolYearId: string;
+            name: string;
+            color: string | null;
+            badge: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CoursesResponse: {
+            schoolYearId: string | null;
+            courses: components["schemas"]["Course"][];
+            canManage: boolean;
+        };
+        CreateCourseRequest: {
+            schoolYearId?: string;
+            name: string;
+            color?: string | null;
+            badge?: string | null;
+        };
+        UpdateCourseRequest: {
+            name?: string;
+            color?: string | null;
+            badge?: string | null;
+        };
+        RankingDiscipline: {
+            id: string;
+            stageId: string;
+            name: string;
+            description: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateRankingDisciplineRequest: {
+            name: string;
+            description?: string | null;
+        };
+        UpdateRankingDisciplineRequest: {
+            name?: string;
+            description?: string | null;
+        };
+        RankingStage: {
+            id: string;
+            schoolYearId: string;
+            name: string;
+            sortOrder: number;
+            eventId: string | null;
+            disciplines: components["schemas"]["RankingDiscipline"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RankingStagesResponse: {
+            schoolYearId: string | null;
+            stages: components["schemas"]["RankingStage"][];
+            canManage: boolean;
+        };
+        CreateRankingStageRequest: {
+            schoolYearId?: string;
+            name: string;
+            sortOrder?: number;
+            eventId?: string | null;
+        };
+        UpdateRankingStageRequest: {
+            name?: string;
+            sortOrder?: number;
+            eventId?: string | null;
+        };
+        ReorderRankingStagesRequest: {
+            schoolYearId?: string;
+            stageIds: string[];
+        };
+        PointEntry: {
+            id: string;
+            schoolYearId: string;
+            stageId: string;
+            stageName: string;
+            disciplineId: string | null;
+            disciplineName: string | null;
+            courseId: string;
+            courseName: string;
+            points: number;
+            occurredOn: string;
+            reason: string;
+            detail: string | null;
+            recordedBy: string;
+            recordedByName: string;
+            reversesEntryId: string | null;
+            reversedByEntryId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PointEntriesResponse: {
+            schoolYearId: string | null;
+            entries: components["schemas"]["PointEntry"][];
+            canManage: boolean;
+        };
+        CreatePointEntryRequest: {
+            schoolYearId?: string;
+            stageId: string;
+            disciplineId?: string | null;
+            courseId: string;
+            points: number;
+            occurredOn: string;
+            reason: string;
+            detail?: string | null;
+        };
+        ReversePointEntryRequest: {
+            reason: string;
+            detail?: string | null;
+        };
+        CourseStanding: {
+            rank: number;
+            course: components["schemas"]["Course"];
+            totalPoints: number;
+            isChampion: boolean;
+        };
+        RankingLeaderboardResponse: {
+            schoolYearId: string | null;
+            standings: components["schemas"]["CourseStanding"][];
+            stages: components["schemas"]["RankingStage"][];
+            canManage: boolean;
+            canManageCourses: boolean;
+        };
+        PublicRankingDiscipline: {
+            id: string;
+            name: string;
+            description: string | null;
+        };
+        PublicRankingStage: {
+            id: string;
+            name: string;
+            sortOrder: number;
+            eventId: string | null;
+            disciplines: components["schemas"]["PublicRankingDiscipline"][];
+        };
+        PublicCourseSummary: {
+            id: string;
+            name: string;
+            color: string | null;
+            badge: string | null;
+            archived: boolean;
+        };
+        PublicCourseStanding: {
+            rank: number;
+            course: components["schemas"]["PublicCourseSummary"];
+            totalPoints: number;
+            isChampion: boolean;
+        };
+        PublicRankingResponse: {
+            schoolYearId: string | null;
+            standings: components["schemas"]["PublicCourseStanding"][];
+            stages: components["schemas"]["PublicRankingStage"][];
+        };
+        PublicPointEntry: {
+            id: string;
+            occurredOn: string;
+            points: number;
+            reason: string;
+            detail: string | null;
+            reversesEntryId: string | null;
+            reversedByEntryId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PublicDisciplineBreakdown: {
+            discipline: components["schemas"]["PublicRankingDiscipline"];
+            subtotalPoints: number;
+            entries: components["schemas"]["PublicPointEntry"][];
+        };
+        PublicStageBreakdown: {
+            stage: components["schemas"]["PublicRankingStage"];
+            subtotalPoints: number;
+            stageEntries: components["schemas"]["PublicPointEntry"][];
+            disciplines: components["schemas"]["PublicDisciplineBreakdown"][];
+        };
+        PublicCourseBreakdownResponse: {
+            schoolYearId: string | null;
+            course: components["schemas"]["PublicCourseSummary"];
+            rank: number | null;
+            totalPoints: number;
+            isChampion: boolean;
+            stages: components["schemas"]["PublicStageBreakdown"][];
         };
         Error: {
             error: string;
@@ -2584,10 +3607,12 @@ export interface components {
         };
     };
     parameters: {
-        /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+        /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
         ReportFrom: string;
-        /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+        /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
         ReportTo: string;
+        /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+        ReportEventId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2753,6 +3778,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getPublicSchool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public school summary metadata and public school years. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSchool"];
+                };
+            };
+            /** @description Unknown, unassigned or invalid school slug (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolEvents: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                category?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public calendar events for the selected school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventsResponse"];
+                };
+            };
+            /** @description School slug or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Invalid category filter (`invalid_category`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicSchoolEventSchedule: {
+        parameters: {
+            query?: {
+                day?: string;
+                shift?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public schedule blocks ordered chronologically by day and start time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventScheduleResponse"];
+                };
+            };
+            /** @description School slug or enabled public event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Validation error (`invalid_date`, `invalid_shift`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicSchoolRanking: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public inter-course leaderboard for the selected school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRankingResponse"];
+                };
+            };
+            /** @description School slug or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolCourseBreakdown: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public course point breakdown grouped by stage and discipline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCourseBreakdownResponse"];
+                };
+            };
+            /** @description School slug, school year, or course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };
@@ -3511,7 +4721,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EventBudgetInput"];
+                "application/json": components["schemas"]["CreateEventBudgetInput"];
             };
         };
         responses: {
@@ -3527,6 +4737,24 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
+            /** @description Referenced event not found in active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event already has a budget (`event_already_has_budget`) or belongs to a closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description name_required or invalid_range. */
             422: {
                 headers: {
@@ -4121,7 +5349,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed: `name_required`, `invalid_email`, or `invalid_heading` (missing or archived heading). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4199,7 +5436,16 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Validation failed (`name_required`, `invalid_email`, or `invalid_heading`). */
+            /** @description Request body too large (`body_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation failed (`name_required`, `invalid_email`, `invalid_heading`, `name_too_long`, `zone_too_long`, `phone_too_long`, `notes_too_long`, or `invalid_phone`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4329,6 +5575,18 @@ export interface operations {
                     "application/json": {
                         /** @enum {string} */
                         error: "already_pending";
+                    };
+                };
+            };
+            /** @description Contact shareable fields exceed limits or contain an invalid phone (`name_too_long`, `zone_too_long`, `phone_too_long`, `invalid_phone`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "name_too_long" | "zone_too_long" | "phone_too_long" | "invalid_phone";
                     };
                 };
             };
@@ -5751,7 +7009,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            /** @description Category, event budget or heading not found in the active school (`not_found`). */
+            /** @description Category, event, event budget or heading not found in the active school (`not_found`). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5777,10 +7035,12 @@ export interface operations {
     getFinanceReport: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -5799,16 +7059,27 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
         };
     };
     getFinanceReportPdf: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -5827,6 +7098,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
             /** @description The PDF converter is unavailable or timed out. */
             503: {
@@ -5845,10 +7125,12 @@ export interface operations {
     getFinanceReportCsv: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
+                /** @description Optional Calendar Event id to filter the report. Unknown or cross-tenant Event answers `not_found`. */
+                eventId?: components["parameters"]["ReportEventId"];
             };
             header?: never;
             path?: never;
@@ -5867,15 +7149,46 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
+            /** @description Event not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             422: components["responses"]["InvalidRange"];
+        };
+    };
+    getFinanceEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar Events available to filter Fund reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceEventOption"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
         };
     };
     getFinanceEntriesCsv: {
         parameters: {
             query?: {
-                /** @description First day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description First day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 from?: components["parameters"]["ReportFrom"];
-                /** @description Last day of the range (YYYY-MM-DD, inclusive). Missing or invalid answers `invalid_range`. */
+                /** @description Last day of the range (YYYY-MM-DD, inclusive). Required unless eventId is given; invalid range answers `invalid_range`. */
                 to?: components["parameters"]["ReportTo"];
             };
             header?: never;
@@ -6664,6 +7977,1650 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getSchoolYears: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description School years ordered active first, then most recently created. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYearsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Not a member of the active school (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    postSchoolYear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSchoolYearRequest"];
+            };
+        };
+        responses: {
+            /** @description Active school year created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYear"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Active school year already exists (`school_year_active_exists`) or duplicate name (`school_year_exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_active_exists" | "school_year_exists";
+                    };
+                };
+            };
+            /** @description Missing, blank or too long school year name (`invalid_name`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "invalid_name";
+                    };
+                };
+            };
+        };
+    };
+    postSchoolYearClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed school year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolYear"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found in the active school (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is already closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    getEvents: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                category?: string;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar events ordered by date ascending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Requested school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Invalid `category` (`invalid_category`) or `status` (`invalid_status`) filter. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft calendar event created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Requested school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description No active school year (`no_active_school_year`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event cancelled (`event_cancelled`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_cancelled" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postEventPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event not draft (`event_not_draft`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_not_draft" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postEventCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Cancelled calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Event not published (`event_not_published`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "event_not_published" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Invalid cancellation reason (`invalid_cancellation_reason`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getEventSchedule: {
+        parameters: {
+            query?: {
+                day?: string;
+                shift?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event schedule and ordered blocks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventScheduleResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Validation error (`invalid_date`, `invalid_shift`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchEventSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEventScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated calendar event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Created schedule block. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "schedule_disabled" | "course_archived" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`, `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`, `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`, `invalid_status_note`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted schedule block. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event or block not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year is closed (`school_year_closed`) or schedule disabled (`schedule_disabled`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed" | "schedule_disabled";
+                    };
+                };
+            };
+        };
+    };
+    patchScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated schedule block. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Event or block not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Schedule disabled (`schedule_disabled`), archived course (`course_archived`), or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "schedule_disabled" | "course_archived" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_title`, `invalid_date`, `day_out_of_event_range`, `invalid_time`, `invalid_shift`, `invalid_participant_mode`, `invalid_participants`, `invalid_space`, `invalid_schedule_status`, `invalid_points_at_stake`, `invalid_status_note`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getScheduleSpaces: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distinct non-empty space names scoped strictly to the caller's school. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSpacesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    getCourses: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Courses for the school year with management flag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoursesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created course. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate name (`course_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_exists" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_color`, `invalid_badge`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate name (`course_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_color`, `invalid_badge`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postCourseArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Already archived (`course_already_archived`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_already_archived" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    postCourseUnarchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored course. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Course not archived (`course_not_archived`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_not_archived" | "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
+    getRankingStages: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ordered ranking stages with nested disciplines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStagesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postRankingStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRankingStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Created ranking stage. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year or linked event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate stage (`stage_exists`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "stage_exists" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingStagesReorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRankingStagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Reordered ranking stages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStagesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description No active school year (`no_active_school_year`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Invalid stage order (`invalid_stage_order`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchRankingStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRankingStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ranking stage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingStage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Stage or linked event not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate stage (`stage_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "stage_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_sort_order`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingDiscipline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRankingDisciplineRequest"];
+            };
+        };
+        responses: {
+            /** @description Created ranking discipline. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingDiscipline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Stage not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "discipline_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchRankingDiscipline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRankingDisciplineRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ranking discipline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingDiscipline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Discipline not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Duplicate discipline (`discipline_exists`) or closed school year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "discipline_exists" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_name`, `invalid_description`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRankingLeaderboard: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authenticated standings, stages, and management flags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingLeaderboardResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getRankingPointEntries: {
+        parameters: {
+            query?: {
+                schoolYearId?: string;
+                courseId?: string;
+                stageId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable point audit entries including recordedBy and recordedByName. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntriesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description School year, course, or stage not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    postRankingPointEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePointEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded immutable point entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Course, stage, discipline, or school year not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Course archived (`course_archived`), no active school year (`no_active_school_year`), or closed year (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "course_archived" | "no_active_school_year" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`invalid_points`, `invalid_date`, `future_date`, `reason_required`, `reason_too_long`, `invalid_detail`, `invalid_ranking_link`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postRankingPointEntryReversal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversePointEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded point reversal entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden (`forbidden`) or two-factor authentication required (`mfa_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Point entry not found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Entry already reversed (`already_reversed`) or school year closed (`school_year_closed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "already_reversed" | "school_year_closed";
+                    };
+                };
+            };
+            /** @description Validation error (`cannot_reverse_reversal`, `reason_required`, `reason_too_long`, `invalid_detail`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
