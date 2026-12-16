@@ -272,3 +272,25 @@ test("switching reports clears the previous PDF error", async () => {
   const second = await screen.findByRole("region", { name: "Gesti\u00f3n 2026" });
   expect(within(second).queryByText("No pudimos generar el PDF. Prob\u00e1 de nuevo en unos minutos.")).toBeNull();
 });
+
+test("R5 renders frozen per-Event breakdown when eventTotals is present", async () => {
+  const withEvents = {
+    ...copy,
+    eventTotals: [
+      { eventId: "ev1", eventTitle: "Peña de Primavera", incomeCents: 50000, expenseCents: -10000, netCents: 40000 },
+    ],
+  };
+  mockApi({
+    "GET /auth/me": ok(me()),
+    "GET /finance/accountability-reports": ok([published]),
+    "GET /finance/accountability-reports/r1": ok({ ...withEvents, ...published }),
+  });
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: "Ver" }));
+  const view = await screen.findByRole("region", { name: "Gesti\u00f3n 2025" });
+  const eventsList = within(view).getByRole("list", { name: "Totales por evento" });
+  expect(eventsList.textContent).toContain("Peña de Primavera");
+  expect(eventsList.textContent).toContain("$ 500,00");
+  expect(eventsList.textContent).toContain("-$ 100,00");
+  expect(eventsList.textContent).toContain("$ 400,00");
+});

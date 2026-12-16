@@ -1,6 +1,6 @@
 # Student centers (Centros de estudiantes)
 
-A multi-tenant platform where secondary schools in Tucumán run their student center: its roster, its officers, its elections and its finances. Each term lists the Spanish word the UI shows beside it.
+A multi-tenant platform where secondary schools in Tucumán run their student center: its roster, its officers, its elections, its finances and its formal notes. Each term lists the Spanish word the UI shows beside it.
 
 ## Language
 
@@ -169,7 +169,7 @@ The Entries and balance of the Fund for a period, usually a Term, that the Board
 _Avoid_: Report, Fund report, audit
 
 **Event** (UI: "Evento"):
-A happening the Student center organizes, of one or more days, such as the Semana del Estudiante or "La semana de" the School.
+The canonical activity entity of a School year in the Annual calendar (`draft`, `published`, `cancelled`), with a fixed category (`Deportiva`, `Cultural`, `Solidaria`, `Institucional`, `Recreativa`); it can optionally carry an Event budget, a Ranking stage, a Schedule and tagged Fund Entries (ADR 0009).
 _Avoid_: Activity, party, festival
 
 **Event budget** (UI: "Presupuesto de evento"):
@@ -199,3 +199,55 @@ _Avoid_: Quote, list price, cost
 **Shared directory** (UI: "Directorio compartido"):
 The Contacts that Student centers chose to share with the other Schools of the same installation, each one visible only after the Platform admin approves it; it never shows which School shared a Contact.
 _Avoid_: Marketplace, public directory, Contact directory
+
+### Notes
+
+**Note** (UI: "Nota"):
+A formal letter the Board issues on behalf of the Student center, such as a request or an invitation to School authorities, filled from a Template and numbered in the Note register; once issued it never changes.
+_Avoid_: Letter, memo, document
+
+**Template** (UI: "Plantilla"):
+A Word document with fields from which Notes are filled; the platform provides generic ones and each Student center can upload its own, with its letterhead.
+_Avoid_: Model, form, format
+
+**Note register** (UI: "Registro de notas"):
+The record of every Note a Student center has issued, numbered per calendar year; it outlives every Term.
+_Avoid_: Archive, history, outbox
+
+### Student life
+
+**School portal** (UI: "Portal de la escuela"):
+The unauthenticated, read-only public web namespace (`/escuela/<slug>`) where students, families and teachers view Rankings, published/cancelled Events, Schedules and optionally Financial accountability reports without exposing personal names of minors (ADR 0008).
+_Avoid_: Public site, community page, blog
+
+**School year** (UI: "Ciclo lectivo"):
+The annual academic cycle (for example `2026`), distinct from a Board's Term (`Gestión`), under which Courses, Ranking stages, Calendar Events and Schedules are organized; once closed it becomes a read-only archive with frozen champion Course(s).
+_Avoid_: Term, Gestión, Mandate, Semester
+
+**Course** (UI: "Curso"):
+A participating school division (such as `1° A` or `6° B`) in a School year, independent of the Roster; it earns points in the Inter-course ranking and can be archived without losing historical Point entries.
+_Avoid_: Class, Grade, Cohort, Roster
+
+**Ranking stage** (UI: "Etapa del ranking"):
+An ordered competition stage within a School year (such as `Cumpleaños del Colegio` or `Semana del Estudiante`), optionally linked to a Calendar Event.
+_Avoid_: Phase, Round, Tournament, Category
+
+**Discipline** (UI: "Disciplina"):
+A specific game or activity inside a Ranking stage used to break down points per competition.
+_Avoid_: Sport, Game, Subject, Heading
+
+**Point entry** (UI: "Carga de puntos"):
+An immutable, append-only positive award or negative penalty recorded for a Course in a Ranking stage (optionally under a Discipline) with date, reason and detail.
+_Avoid_: Score edit, Point update, Transaction
+
+**Point reversal** (UI: "Reversión de puntos"):
+An immutable Point entry that cancels one earlier Point entry in the opposite direction with a reason; a Point entry can be reversed at most once.
+_Avoid_: Score deletion, Point adjustment, Refund
+
+**Schedule** (UI: "Cronograma"):
+The day-by-day timeline of Schedule blocks enabled on any Calendar Event, refreshed on the public School portal via lightweight HTTP (`"Actualizar"`).
+_Avoid_: Timetable, Agenda, Calendar, Live feed
+
+**Schedule block** (UI: "Bloque del cronograma"):
+One scheduled competition or activity slot on an Event's Schedule with day, time, optional shift (`Mañana` / `Tarde`), participating Courses, physical space, status (`Programado`, `En curso`, `Finalizado`, `Reprogramado`) and optional rescheduling note.
+_Avoid_: Match, Fixture, Session, Slot

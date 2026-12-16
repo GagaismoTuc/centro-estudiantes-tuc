@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   invalid_kind: "Eleg\u00ed un tipo de l\u00ednea v\u00e1lido.",
   budget_archived: "El presupuesto est\u00e1 archivado y no se puede editar.",
   budget_has_entries: "El presupuesto tiene movimientos ligados. Archivalo en lugar de borrarlo.",
-  invalid_event_link: "Eleg\u00ed un evento activo y uno de sus rubros, o dej\u00e1 ambos sin elegir.",
+  invalid_event_link: "Para elegir un rubro, seleccion\u00e1 primero un evento con presupuesto activo.",
   heading_not_in_budget: "Ese rubro no tiene l\u00edneas en el presupuesto del evento elegido.",
   invalid_amount: "Ingres\u00e1 un monto mayor a cero.",
   invalid_date: "Ingres\u00e1 una fecha v\u00e1lida.",
@@ -48,6 +48,11 @@ const messages: Record<string, string> = {
   unsupported_media_type: "El archivo tiene que ser CSV.",
   invalid_rows: "El archivo tiene filas con errores. No se cargó nada.",
   too_many_rows: "El archivo tiene más de 5000 filas. Dividilo en partes.",
+  name_too_long: "El nombre puede tener hasta 120 caracteres.",
+  phone_too_long: "El tel\u00e9fono puede tener hasta 30 caracteres.",
+  zone_too_long: "La zona puede tener hasta 120 caracteres.",
+  notes_too_long: "Las observaciones pueden tener hasta 2000 caracteres.",
+  invalid_phone: "Revis\u00e1 el tel\u00e9fono: ingres\u00e1 entre 6 y 15 d\u00edgitos.",
   name_required: "Escribí un nombre.",
   category_exists: "Ya existe una categor\u00eda con ese nombre y sentido.",
   category_in_use: "La categor\u00eda tiene movimientos. Archivala en lugar de borrarla.",
@@ -94,11 +99,60 @@ const messages: Record<string, string> = {
   invalid_choice: "Elegí una lista aprobada o votá en blanco.",
   already_voted: "Ya votaste.",
   results_not_available: "Los resultados se ven cuando cierra la elección.",
+  school_year_active_exists: "Ya hay un ciclo lectivo activo en la escuela. Cerralo antes de crear uno nuevo.",
+  school_year_exists: "Ya existe un ciclo lectivo con ese nombre en la escuela.",
+  school_year_closed: "Este ciclo lectivo ya está cerrado y no se puede modificar.",
+  no_active_school_year: "No hay un ciclo lectivo activo en la escuela. Creá uno antes de cargar eventos.",
+  event_already_has_budget: "Este evento ya tiene un presupuesto asociado.",
+  event_cancelled: "Este evento está cancelado y no se puede editar.",
+  event_not_draft: "Solo podés publicar eventos que estén en borrador.",
+  event_not_published: "Solo podés cancelar eventos que estén publicados.",
+  invalid_title: "Escribí un título para el evento de hasta 200 caracteres.",
+  invalid_time: "Revisá el horario: usá formato HH:MM y asegurate de que el fin no sea anterior al inicio.",
+  invalid_location: "El lugar puede tener hasta 200 caracteres.",
+  invalid_description: "La descripción puede tener hasta 2000 caracteres.",
+  invalid_status: "Elegí un estado de evento válido.",
+  invalid_cancellation_reason: "El motivo de cancelación puede tener hasta 500 caracteres.",
+  course_exists: "Ya existe un curso con ese nombre en el ciclo lectivo.",
+  course_archived: "Este curso está archivado y no puede recibir puntos.",
+  course_already_archived: "Este curso ya está archivado.",
+  course_not_archived: "Este curso ya está activo.",
+  invalid_color: "Elegí un color válido para el curso (hasta 32 caracteres).",
+  invalid_badge: "La etiqueta del curso puede tener hasta 32 caracteres.",
+  stage_exists: "Ya existe una etapa con ese nombre en el ciclo lectivo.",
+  invalid_stage_order: "Revisá el orden de etapas: incluí todas las etapas del ciclo sin repetir.",
+  invalid_sort_order: "El orden de la etapa tiene que ser un número mayor o igual a cero.",
+  discipline_exists: "Ya existe una disciplina con ese nombre en esa etapa.",
+  invalid_points: "Ingresá una cantidad de puntos distinta de cero.",
+  invalid_detail: "El detalle puede tener hasta 1000 caracteres.",
+  invalid_ranking_link: "La etapa, disciplina o evento elegido no corresponde al ciclo lectivo.",
+  schedule_disabled: "Activá el cronograma del evento antes de agregar o editar bloques.",
+  day_out_of_event_range: "El día del bloque tiene que estar dentro de las fechas del evento.",
+  invalid_shift: "Elegí un turno válido (Mañana o Tarde).",
+  invalid_participant_mode: "Elegí si participan todos los cursos o una selección.",
+  invalid_participants: "Elegí al menos un curso activo del mismo ciclo lectivo.",
+  invalid_space: "El espacio puede tener hasta 200 caracteres.",
+  invalid_schedule_status: "Elegí un estado de bloque válido.",
+  invalid_points_at_stake: "Los puntos en juego tienen que ser mayores a cero.",
+  invalid_status_note: "La nota de estado puede tener hasta 500 caracteres.",
   network: "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
 };
 
 /** Where the error happened, when the same code needs different advice. */
-export type ErrorContext = "finance" | "due-exemption" | "access-code" | "change-password" | "election" | "election-list" | "mfa" | "mfa-recovery" | "reset" | "verify";
+export type ErrorContext =
+  | "finance"
+  | "due-exemption"
+  | "access-code"
+  | "change-password"
+  | "election"
+  | "election-list"
+  | "event"
+  | "mfa"
+  | "mfa-recovery"
+  | "ranking"
+  | "reset"
+  | "school-year"
+  | "verify";
 
 const contextual: Record<ErrorContext, Record<string, string>> = {
   finance: {
@@ -125,6 +179,10 @@ const contextual: Record<ErrorContext, Record<string, string>> = {
     reason_required: "Escribí el motivo del rechazo (hasta 500 caracteres).",
     election_frozen: "La votación ya empezó: las listas no se pueden cambiar.",
   },
+  event: {
+    invalid_category: "Elegí una categoría válida para el evento.",
+    invalid_range: "Revisá las fechas: la fecha de fin no puede ser anterior a la de inicio.",
+  },
   mfa: {
     invalid_code: "El código no es correcto o ya se usó. Probá con el próximo que muestre tu app.",
   },
@@ -134,9 +192,26 @@ const contextual: Record<ErrorContext, Record<string, string>> = {
   reset: {
     invalid_token: "El enlace para restablecer no es válido o ya venció. Pedí uno nuevo.",
   },
+  "school-year": {
+    invalid_name: "Escribí un nombre para el ciclo lectivo de hasta 80 caracteres.",
+  },
   // The API answers used, expired and unknown links alike, so one sentence covers them.
   verify: {
     invalid_token: "El enlace ya se usó o venció.",
+  },
+  ranking: {
+    no_active_school_year: "Necesitás un ciclo lectivo activo para gestionar cursos, etapas o puntos.",
+    school_year_closed: "El ciclo lectivo está cerrado y no acepta modificaciones en el ranking.",
+    forbidden: "No tenés permiso para realizar esta acción sobre el ranking.",
+    not_found: "No encontramos el curso, etapa, disciplina o movimiento indicado.",
+    invalid_name: "El nombre no es válido o excede el largo permitido.",
+    invalid_description: "La descripción no puede superar los 500 caracteres.",
+    invalid_date: "Ingresá una fecha válida.",
+    future_date: "La fecha del movimiento no puede ser futura.",
+    reason_required: "Escribí un motivo.",
+    reason_too_long: "El motivo no puede superar los 200 caracteres.",
+    invalid_detail: "El detalle no puede superar los 1000 caracteres.",
+    already_reversed: "Este movimiento de puntos ya fue revertido.",
   },
 };
 
@@ -148,8 +223,8 @@ export function errorMessage(code: string, context?: ErrorContext): string {
 const fieldsByCode: Record<string, string[]> = {
   invalid_amount: ["amount"],
   overpayment: ["amount"],
-  invalid_date: ["date", "dueDate"],
-  future_date: ["date", "to"],
+  invalid_date: ["date", "dueDate", "occurredOn"],
+  future_date: ["date", "to", "occurredOn"],
   term_required: ["term"],
   invalid_range: ["from", "to"],
   description_required: ["description"],
@@ -163,6 +238,7 @@ const fieldsByCode: Record<string, string[]> = {
   name_required: ["name"],
   category_exists: ["name"],
   heading_exists: ["name"],
+  school_year_exists: ["name"],
   invalid_heading: ["headingId"],
   invalid_name: ["name"],
   invalid_window: ["startsAt", "endsAt"],
@@ -173,6 +249,20 @@ const fieldsByCode: Record<string, string[]> = {
   invalid_representative: ["representativeRosterMemberId"],
   reason_required: ["reason"],
   query_too_short: ["candidateQuery"],
+  invalid_title: ["title"],
+  invalid_time: ["startTime", "endTime"],
+  invalid_location: ["location"],
+  invalid_description: ["description"],
+  invalid_cancellation_reason: ["cancellationReason"],
+  invalid_color: ["color"],
+  invalid_badge: ["badge"],
+  invalid_points: ["points"],
+  points_cannot_be_zero: ["points"],
+  course_exists: ["name"],
+  stage_exists: ["name"],
+  discipline_exists: ["name"],
+  course_archived: ["courses"],
+  invalid_detail: ["detail"],
 };
 
 export function errorFields(code: string): string[] {

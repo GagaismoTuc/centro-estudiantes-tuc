@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { downloadFile } from "../api/download.ts";
 import { errorMessage } from "../api/errors.ts";
 import { moneyRequest } from "../api/money.ts";
 import type { components } from "../api/schema.gen.ts";
@@ -14,8 +15,10 @@ type Summary = components["schemas"]["AccountabilityReportSummary"];
 type Total = Omit<components["schemas"]["FinanceCategoryTotal"], "totalCents"> & { totalCents: string };
 type Entry = Omit<components["schemas"]["AccountabilityEntry"], "amountCents"> & { amountCents: string };
 type DueTotal = Omit<components["schemas"]["AccountabilityDueTotal"], "amountCents"> & { amountCents: string };
+type EventTotal = Omit<components["schemas"]["AccountabilityEventTotal"], "incomeCents" | "expenseCents" | "netCents">
+  & { incomeCents: string; expenseCents: string; netCents: string };
 // moneyRequest keeps every *Cents value as an exact decimal string (int64 beyond 2^53).
-type Report = Summary & { openingCents: string; closingCents: string; totals: Total[]; dues: DueTotal[]; entries: Entry[] };
+type Report = Summary & { openingCents: string; closingCents: string; totals: Total[]; dues: DueTotal[]; eventTotals?: EventTotal[]; entries: Entry[] };
 type Preview = { from: string; to: string; term: string; openingCents: string; closingCents: string; incomeCents: string; expenseCents: string; entries: unknown[] };
 
 const NOTICE = "Una vez publicada no se puede cambiar.";
@@ -196,22 +199,19 @@ function ReportView({ report }: { report: Report }) {
   async function downloadPdf() {
     setPdfBusy(true); setPdfStatus(null);
     try {
-      const response = await fetch(new Request(new URL(`/api/finance/accountability-reports/${encodeURIComponent(report.id)}.pdf`, window.location.origin)));
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({})) as { error?: string };
-        if (!mounted.current) return;
-        const code = body.error ?? "server_error";
+      const result = await downloadFile(`/finance/accountability-reports/${encodeURIComponent(report.id)}.pdf`);
+      if (!mounted.current) return;
+      if (!result.ok) {
+        const { code } = result;
         if (code === "mfa_required" || code === "unauthenticated") void refresh();
         setPdfStatus({ tone: "error", text: errorMessage(code, "finance") });
         pdfForm.failed(code);
         return;
       }
-      const blob = await response.blob();
-      if (!mounted.current) return;
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = /filename="([^";]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "rendicion-de-cuentas.pdf";
+      link.download = /filename="([^";]+)"/.exec(result.headers.get("Content-Disposition") ?? "")?.[1] ?? "rendicion-de-cuentas.pdf";
       link.click(); URL.revokeObjectURL(url);
     } catch {
       if (!mounted.current) return;
@@ -242,6 +242,17 @@ function ReportView({ report }: { report: Report }) {
       <h3 id={`${ids}-dues`}>Cuotas</h3>
       <ul className="report-list" aria-labelledby={`${ids}-dues`}>
         {report.dues.map((d) => <li key={d.dueId}><span>{d.name}</span><span>{d.paidCount} de {d.totalCount} pagaron al {formatDate(report.to)}</span></li>)}
+      </ul>
+    </>}
+    {(report.eventTotals?.length ?? 0) > 0 && <>
+      <h3 id={`${ids}-events`}>Totales por evento</h3>
+      <ul className="report-list" aria-labelledby={`${ids}-events`}>
+        {report.eventTotals!.map((et) => (
+          <li key={et.eventId}>
+            <span>{et.eventTitle}</span>
+            <span>Ingresos {formatPesos(et.incomeCents)} {"—"} Gastos {formatPesos(et.expenseCents)} {"—"} Neto {formatPesos(et.netCents)}</span>
+          </li>
+        ))}
       </ul>
     </>}
     <h3 id={`${ids}-entries`}>Movimientos</h3>
