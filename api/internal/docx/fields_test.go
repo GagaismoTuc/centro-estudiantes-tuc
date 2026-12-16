@@ -28,7 +28,7 @@ func TestFieldNamesAcrossWordRunsAndStories(t *testing.T) {
 	}
 	const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 	for name, xml := range map[string]string{
-		"word/header1.xml": `<w:hdr xmlns:w="` + ns + `"><w:p><w:r><w:t>{{esc</w:t></w:r><w:r><w:t>uela}}</w:t></w:r></w:p></w:hdr>`,
+		"word/header1.xml": `<w:hdr xmlns:w="` + ns + `"><w:p><w:r><w:t>{{cent</w:t></w:r><w:r><w:t>ro}} {{escuela}}</w:t></w:r></w:p></w:hdr>`,
 		"word/footer1.xml": `<w:ftr xmlns:w="` + ns + `"><w:p><w:r><w:t>{{escuela}} {{fecha}} {{sin</w:t></w:r></w:p><w:p><w:r><w:t>fin}}</w:t></w:r></w:p></w:ftr>`,
 	} {
 		part, err := dst.Create(name)
@@ -46,7 +46,7 @@ func TestFieldNamesAcrossWordRunsAndStories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"amount", "description", "escuela", "fecha", "missing.field", "saldo_final"}
+	want := []string{"amount", "centro", "description", "escuela", "fecha", "missing.field", "saldo_final"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("fields = %q, want %q", got, want)
 	}
