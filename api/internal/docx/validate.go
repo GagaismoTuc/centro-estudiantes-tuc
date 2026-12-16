@@ -15,7 +15,7 @@ const maxEntries = 1024
 
 var ErrArchiveLimit = errors.New("docx_archive_limit")
 var ErrUnsafeTemplate = errors.New("docx_unsafe_template")
-var includeField = regexp.MustCompile(`(?i)(?:^|\s)(?:INCLUDEPICTURE|INCLUDETEXT|INCLUDE)(?:\s|$)`)
+var includeField = regexp.MustCompile(`(?i)(?:^|\s)(?:INCLUDEPICTURE|INCLUDETEXT|INCLUDE)(?:\s|"|$)`)
 
 func openArchive(template []byte) (*zip.Reader, error) {
 	archive, err := zip.NewReader(bytes.NewReader(template), int64(len(template)))

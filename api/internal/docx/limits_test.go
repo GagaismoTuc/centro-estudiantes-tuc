@@ -108,6 +108,7 @@ func TestValidateRejectsIncludePicture(t *testing.T) {
 	for _, field := range []string{"INCLUDEPICTURE", "INCLUDETEXT", "INCLUDE"} {
 		t.Run(field, func(t *testing.T) {
 			testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText> `+field+` "http://example.test/image" </w:instrText></w:document>`, "word/document.xml")
+			testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText> `+field+`"http://example.test/image" </w:instrText></w:document>`, "word/document.xml")
 		})
 	}
 	testUnsafe(t, `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:instrText>INCLUDE</w:instrText><w:instrText>PICTURE "http://example.test/image"</w:instrText></w:document>`, "word/document.xml")
