@@ -73,11 +73,11 @@ func Validate(template []byte) error {
 		defaults[strings.ToLower(d.Extension)] = strings.ToLower(d.Type)
 	}
 	for _, o := range types.Overrides {
-		overrides[strings.TrimPrefix(o.Part, "/")] = strings.ToLower(o.Type)
+		overrides[strings.ToLower(strings.TrimPrefix(o.Part, "/"))] = strings.ToLower(o.Type)
 	}
 	for _, file := range archive.File {
 		name := strings.ToLower(file.Name)
-		contentType := overrides[file.Name]
+		contentType := overrides[name]
 		if contentType == "" {
 			if i := strings.LastIndexByte(name, '.'); i >= 0 {
 				contentType = defaults[name[i+1:]]

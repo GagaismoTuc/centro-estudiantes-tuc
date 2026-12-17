@@ -120,6 +120,18 @@ func TestValidateRejectsIncludePicture(t *testing.T) {
 	if err := docx.Validate(archive(t, parts)); !errors.Is(err, docx.ErrUnsafeTemplate) {
 		t.Fatalf("renamed XML part: %v", err)
 	}
+	parts = map[string]string{
+		"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/Document.dat" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"word/document.dat":   `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:fldSimple w:instr="INCLUDETEXT&quot;https://example.invalid/a&quot;"/></w:document>`,
+	}
+	if err := docx.Validate(archive(t, parts)); !errors.Is(err, docx.ErrUnsafeTemplate) {
+		t.Fatalf("mixed case XML part: expected unsafe template error, got %v", err)
+	}
+	parts["word/Document.dat"] = parts["word/document.dat"]
+	delete(parts, "word/document.dat")
+	if err := docx.Validate(archive(t, parts)); !errors.Is(err, docx.ErrUnsafeTemplate) {
+		t.Fatalf("uppercase XML part: expected unsafe template error, got %v", err)
+	}
 }
 func testUnsafe(t *testing.T, xml, name string) {
 	t.Helper()
