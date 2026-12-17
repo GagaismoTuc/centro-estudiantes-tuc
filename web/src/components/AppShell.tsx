@@ -2,14 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canReadContacts, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { LeaveConfirmHost, Link } from "../lib/router.tsx";
 import { loadCommissionStatus, resetCommissionStatus, useCommissionStatus } from "../screens/electionShared.ts";
-import { Icon, type IconName } from "./Icon.tsx";
+import { Icon } from "./Icon.tsx";
 import { BrandMark } from "./Page.tsx";
 import { SignOutButton } from "./SignOut.tsx";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
-
-const upcoming: { label: string; icon: IconName }[] = [
-  { label: "Notas", icon: "note" },
-];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const me = useMe();
@@ -121,15 +117,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               </Link>
             </li>
           )}
-          {upcoming.map((item) => (
-            <li key={item.label}>
-              <span className="nav__item nav__item--disabled">
-                <Icon name={item.icon} />
-                <span>{item.label}</span>
-                <span className="badge">Próximamente</span>
-              </span>
+          {hasRole(me, "officer") && (
+            <li>
+              <Link to="/notas" className="nav__item" onClick={onNavigate}>
+                <Icon name="note" />
+                Notas
+              </Link>
             </li>
-          ))}
+          )}
         </ul>
       </nav>
 

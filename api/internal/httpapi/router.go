@@ -13,6 +13,7 @@ import (
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/budgets"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/contacts"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx/notes"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/elections"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/finance"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/gotenberg"
@@ -63,6 +64,7 @@ type server struct {
 	pdf          *gotenberg.Client
 	contacts     *contacts.Store
 	budgets      *budgets.Store
+	notes        *notes.Store
 	elections    *elections.Store
 	portal       *portal.Store
 	schoolYears  *schoolyears.Store
@@ -150,6 +152,7 @@ func NewRouter(d Deps) http.Handler {
 	s.events.SetPublisher(s.elections.PublishClosed)
 	s.ranking.SetPublisher(s.elections.PublishClosed)
 	s.schedules.SetPublisher(s.elections.PublishClosed)
+	s.notes = notes.NewStore(d.Pool, d.Now, s.elections.PublishClosed)
 	// Go 1.22 ServeMux rejects registering both DELETE /api/contacts/headings/{id} and
 	// DELETE /api/contacts/{id}/share on the same mux because both match /api/contacts/headings/share.
 	mux := &conflictBypassMux{primary: http.NewServeMux(), secondary: http.NewServeMux()}

@@ -3,6 +3,10 @@
 const GENERIC = "Algo salió mal de nuestro lado. Probá de nuevo en un rato.";
 
 const messages: Record<string, string> = {
+  recipient_required: "Escribí el destinatario.",
+  recipient_too_long: "El destinatario no puede superar los 200 caracteres.",
+  subject_required: "Escribí el asunto.",
+  subject_too_long: "El asunto no puede superar los 200 caracteres.",
   pdf_unavailable: "No pudimos generar el PDF. Prob\u00e1 de nuevo en unos minutos.",
   invalid_credentials: "El mail o la contraseña no coinciden.",
   too_many_attempts: "Hiciste demasiados intentos. Esperá unos 15 minutos y probá de nuevo.",
@@ -241,6 +245,10 @@ export function errorMessage(code: string, context?: ErrorContext): string {
 
 /** Form fields an error code is about, so the form can mark them invalid and focus the first. */
 const fieldsByCode: Record<string, string[]> = {
+  recipient_required: ["recipient"],
+  recipient_too_long: ["recipient"],
+  subject_required: ["subject"],
+  subject_too_long: ["subject"],
   invalid_amount: ["amount"],
   overpayment: ["amount"],
   invalid_date: ["date", "dueDate", "occurredOn"],

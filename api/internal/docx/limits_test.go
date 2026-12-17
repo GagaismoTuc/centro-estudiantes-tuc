@@ -54,6 +54,9 @@ func TestFillRejectsOversizedArchive(t *testing.T) {
 			if err := docx.Validate(input); !errors.Is(err, docx.ErrArchiveLimit) {
 				t.Fatalf("validate: %v", err)
 			}
+			if names, err := docx.FieldNames(input); !errors.Is(err, docx.ErrArchiveLimit) || len(names) != 0 {
+				t.Fatalf("FieldNames: got %d names, error %v", len(names), err)
+			}
 		})
 	}
 	input := archive(t, map[string]string{"exact.bin": strings.Repeat("x", 16*1024*1024)})
@@ -62,6 +65,9 @@ func TestFillRejectsOversizedArchive(t *testing.T) {
 	}
 	if err := docx.Validate(input); err != nil {
 		t.Fatalf("validate exact size limit: %v", err)
+	}
+	if names, err := docx.FieldNames(input); err != nil || len(names) != 0 {
+		t.Fatalf("FieldNames: got %d names, error %v", len(names), err)
 	}
 }
 
@@ -77,6 +83,9 @@ func TestFillRejectsTooManyEntries(t *testing.T) {
 	}
 	if err := docx.Validate(input); err != nil {
 		t.Fatalf("validate exact count limit: %v", err)
+	}
+	if names, err := docx.FieldNames(input); err != nil || len(names) != 0 {
+		t.Fatalf("FieldNames: got %d names, error %v", len(names), err)
 	}
 	entries["1024"] = ""
 	input = archive(t, entries)
@@ -95,6 +104,9 @@ func TestFillRejectsTooManyEntries(t *testing.T) {
 	}
 	if err := docx.Validate(input); !errors.Is(err, docx.ErrArchiveLimit) {
 		t.Fatalf("validate: %v", err)
+	}
+	if names, err := docx.FieldNames(input); !errors.Is(err, docx.ErrArchiveLimit) || len(names) != 0 {
+		t.Fatalf("FieldNames: got %d names, error %v", len(names), err)
 	}
 }
 

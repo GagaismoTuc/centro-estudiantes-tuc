@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AccountabilityEntryDirection.
@@ -2093,6 +2094,30 @@ func (e PostMemberOfficer422JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PostNote422JSONResponseBodyError.
+const (
+	RecipientRequired PostNote422JSONResponseBodyError = "recipient_required"
+	RecipientTooLong  PostNote422JSONResponseBodyError = "recipient_too_long"
+	SubjectRequired   PostNote422JSONResponseBodyError = "subject_required"
+	SubjectTooLong    PostNote422JSONResponseBodyError = "subject_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PostNote422JSONResponseBodyError enum.
+func (e PostNote422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case RecipientRequired:
+		return true
+	case RecipientTooLong:
+		return true
+	case SubjectRequired:
+		return true
+	case SubjectTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PatchRankingDiscipline409JSONResponseBodyError.
 const (
 	PatchRankingDiscipline409JSONResponseBodyErrorDisciplineExists PatchRankingDiscipline409JSONResponseBodyError = "discipline_exists"
@@ -3105,6 +3130,13 @@ type ImportResult struct {
 	Skipped  int `json:"skipped"`
 }
 
+// IssueNoteRequest defines model for IssueNoteRequest.
+type IssueNoteRequest struct {
+	Recipient  string `json:"recipient"`
+	Subject    string `json:"subject"`
+	TemplateId string `json:"templateId"`
+}
+
 // IssuedCode defines model for IssuedCode.
 type IssuedCode struct {
 	Code      string    `json:"code"`
@@ -3118,6 +3150,20 @@ type IssuedMemberCode struct {
 	ExpiresAt      time.Time `json:"expiresAt"`
 	FullName       string    `json:"fullName"`
 	MemberId       string    `json:"memberId"`
+}
+
+// IssuedNote defines model for IssuedNote.
+type IssuedNote struct {
+	Id string `json:"id"`
+
+	// IssuedBy User ID of the issuing Officer.
+	IssuedBy   string             `json:"issuedBy"`
+	IssuedOn   openapi_types.Date `json:"issuedOn"`
+	Number     int                `json:"number"`
+	Recipient  string             `json:"recipient"`
+	Subject    string             `json:"subject"`
+	TemplateId string             `json:"templateId"`
+	Year       int                `json:"year"`
 }
 
 // ListCandidate defines model for ListCandidate.
@@ -3265,6 +3311,14 @@ type NotFoundError struct {
 
 // NotFoundErrorError defines model for NotFoundError.Error.
 type NotFoundErrorError string
+
+// NoteTemplate defines model for NoteTemplate.
+type NoteTemplate struct {
+	FreeFields   []string `json:"freeFields"`
+	Id           string   `json:"id"`
+	Name         string   `json:"name"`
+	SystemFields []string `json:"systemFields"`
+}
 
 // PasswordChangeRequest defines model for PasswordChangeRequest.
 type PasswordChangeRequest struct {
@@ -4176,6 +4230,9 @@ type PostMemberOfficer409JSONResponseBodyError string
 // PostMemberOfficer422JSONResponseBodyError defines parameters for PostMemberOfficer.
 type PostMemberOfficer422JSONResponseBodyError string
 
+// PostNote422JSONResponseBodyError defines parameters for PostNote.
+type PostNote422JSONResponseBodyError string
+
 // GetPublicSchoolEventsParams defines parameters for GetPublicSchoolEvents.
 type GetPublicSchoolEventsParams struct {
 	SchoolYearId *string `form:"schoolYearId,omitempty" json:"schoolYearId,omitempty"`
@@ -4400,6 +4457,9 @@ type PostMemberInvitationJSONRequestBody PostMemberInvitationJSONBody
 
 // PostMemberOfficerJSONRequestBody defines body for PostMemberOfficer for application/json ContentType.
 type PostMemberOfficerJSONRequestBody PostMemberOfficerJSONBody
+
+// PostNoteJSONRequestBody defines body for PostNote for application/json ContentType.
+type PostNoteJSONRequestBody = IssueNoteRequest
 
 // PatchRankingDisciplineJSONRequestBody defines body for PatchRankingDiscipline for application/json ContentType.
 type PatchRankingDisciplineJSONRequestBody = UpdateRankingDisciplineRequest
@@ -4754,6 +4814,15 @@ type ServerInterface interface {
 	// PostMemberOfficer Assign an officer position to a roster member
 	// (POST /members/{memberId}/officer)
 	PostMemberOfficer(w http.ResponseWriter, r *http.Request, memberId string)
+	// PostNote Issue and store an immutable Note from a template
+	// (POST /notes)
+	PostNote(w http.ResponseWriter, r *http.Request)
+	// GetNoteTemplates List the generic Note templates and their distinct fields
+	// (GET /notes/templates)
+	GetNoteTemplates(w http.ResponseWriter, r *http.Request)
+	// GetNoteDocx Download the stored DOCX exactly as issued
+	// (GET /notes/{id}/docx)
+	GetNoteDocx(w http.ResponseWriter, r *http.Request, id string)
 	// GetPublicSchool Read a school's public portal metadata without authentication
 	// (GET /public/schools/{slug})
 	GetPublicSchool(w http.ResponseWriter, r *http.Request, slug string)
@@ -7473,6 +7542,60 @@ func (siw *ServerInterfaceWrapper) PostMemberOfficer(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// PostNote operation middleware
+func (siw *ServerInterfaceWrapper) PostNote(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostNote(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNoteTemplates operation middleware
+func (siw *ServerInterfaceWrapper) GetNoteTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNoteTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNoteDocx operation middleware
+func (siw *ServerInterfaceWrapper) GetNoteDocx(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNoteDocx(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPublicSchool operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicSchool(w http.ResponseWriter, r *http.Request) {
 
@@ -8380,6 +8503,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/event-budgets/{id}/lines", wrapper.PostEventBudgetLine)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.DeleteEventBudgetLine)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.PutEventBudgetLine)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/contacts/headings", wrapper.GetContactHeadings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/contacts/headings", wrapper.PostContactHeading)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/contacts/headings/{id}", wrapper.DeleteContactHeading)

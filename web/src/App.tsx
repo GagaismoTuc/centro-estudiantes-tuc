@@ -24,6 +24,7 @@ import { Dues } from "./screens/Dues.tsx";
 import { MfaEnroll } from "./screens/MfaEnroll.tsx";
 import { MfaVerify } from "./screens/MfaVerify.tsx";
 import { Members } from "./screens/Members.tsx";
+import { Notes } from "./screens/Notes.tsx";
 import { ResetPassword } from "./screens/ResetPassword.tsx";
 import { PublicSchoolPortal } from "./screens/PublicSchoolPortal.tsx";
 import { Calendar } from "./screens/Calendar.tsx";
@@ -88,6 +89,7 @@ const shellRoutes: Record<string, { page: string; Screen: () => JSX.Element }> =
   "/contactos": { page: "Contactos", Screen: Contacts },
   "/contactos/compartido": { page: "Directorio compartido", Screen: SharedDirectory },
   "/contactos/rubros": { page: "Rubros", Screen: ContactHeadings },
+  "/notas": { page: "Notas", Screen: Notes },
   "/seguridad": { page: "Seguridad", Screen: Security },
 };
 
@@ -117,6 +119,7 @@ function Routes() {
     if (path !== home) return <Redirect to={destinationFor(home, nextFromHere)} />;
     return home === "/seguridad/activar" ? <MfaEnroll /> : <MfaVerify />;
   }
+  if (path === "/notas" && !hasRole(me, "officer")) return <Redirect to="/" />;
   if (path === "/centro-de-estudiantes" && hasRole(me, "veedor")) return <Redirect to="/eleccion" />;
   if ((path === "/padron" || path === "/miembros") && !hasRole(me, "school_admin")) return <Redirect to="/" />;
   if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos" || path === "/calendario" || path === "/ranking") && me.role === null) return <Redirect to="/" />;

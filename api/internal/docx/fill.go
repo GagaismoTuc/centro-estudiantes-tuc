@@ -22,6 +22,59 @@ type span struct {
 	text       string
 }
 
+// FieldNames lists distinct field names in lexical order, excluding row delimiters.
+func FieldNames(template []byte) ([]string, error) {
+	archive, err := openArchive(template)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var names []string
+	for _, file := range archive.File {
+		if !isStory(file.Name) {
+			continue
+		}
+		data, err := readPart(file)
+		if err != nil {
+			return nil, err
+		}
+		paragraphs, err := elements(data, "p")
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range paragraphs {
+			spans, err := textSpans(wrap(data[p.start:p.end]))
+			if err != nil {
+				return nil, err
+			}
+			text, matches := paragraphFields(spans)
+			for _, m := range matches {
+				name := text[m[2]:m[3]]
+				if seen[name] || strings.HasPrefix(name, "#") || strings.HasPrefix(name, "/") {
+					continue
+				}
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func readPart(file *zip.File) ([]byte, error) {
+	reader, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(reader)
+	closeErr := reader.Close()
+	if err != nil {
+		return nil, err
+	}
+	return data, closeErr
+}
+
 // Fill replaces {{name}} fields and repeats a table row or paragraph delimited by
 // {{#name}} and {{/name}} for each value in rows[name]. Missing values are empty.
 func Fill(template []byte, fields map[string]string, rows map[string][]map[string]string) ([]byte, error) {
@@ -32,17 +85,9 @@ func Fill(template []byte, fields map[string]string, rows map[string][]map[strin
 	var out bytes.Buffer
 	writer := zip.NewWriter(&out)
 	for _, file := range archive.File {
-		reader, err := file.Open()
+		data, err := readPart(file)
 		if err != nil {
 			return nil, err
-		}
-		data, err := io.ReadAll(reader)
-		closeErr := reader.Close()
-		if err != nil {
-			return nil, err
-		}
-		if closeErr != nil {
-			return nil, closeErr
 		}
 		if isStory(file.Name) {
 			data, err = fillStory(data, fields, rows)
@@ -291,6 +336,15 @@ const wrapper = `<root xmlns:w="` + wordNamespace + `">`
 func wrap(data []byte) []byte   { return append(append([]byte(wrapper), data...), []byte("</root>")...) }
 func unwrap(data []byte) []byte { return data[len(wrapper) : len(data)-len("</root>")] }
 
+func paragraphFields(spans []span) (string, [][]int) {
+	var full strings.Builder
+	for _, s := range spans {
+		full.WriteString(s.text)
+	}
+	text := full.String()
+	return text, fieldPattern.FindAllStringSubmatchIndex(text, -1)
+}
+
 func fillParagraphs(data []byte, fields map[string]string, excluded []span) ([]byte, error) {
 	paragraphs, err := elements(data, "p")
 	if err != nil {
@@ -313,12 +367,7 @@ func fillParagraphs(data []byte, fields map[string]string, excluded []span) ([]b
 		if err != nil {
 			return nil, err
 		}
-		var full strings.Builder
-		for _, s := range spans {
-			full.WriteString(s.text)
-		}
-		text := full.String()
-		matches := fieldPattern.FindAllStringSubmatchIndex(text, -1)
+		text, matches := paragraphFields(spans)
 		pieces := make([]strings.Builder, len(spans))
 		starts := make([]int, len(spans)+1)
 		for n, s := range spans {
