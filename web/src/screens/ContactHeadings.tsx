@@ -73,15 +73,16 @@ export function ContactHeadings() {
   }, [load]);
 
   async function handleCreate() {
-    if (!newName.trim()) {
-      setCreateError("Escribí el nombre del rubro.");
+    setStatus(null);
+    const name = newName.trim();
+    if (!name || Array.from(name).length > 60) {
+      setCreateError(name ? errorMessage("name_too_long", "heading") : "Escribí el nombre del rubro.");
       focusNext.current = createRef.current;
       return;
     }
     setBusy(true);
     setCreateError(null);
-    setStatus(null);
-    const res = await call(apiClient.POST("/contacts/headings", { body: { name: newName.trim() } }));
+    const res = await call(apiClient.POST("/contacts/headings", { body: { name } }));
     setBusy(false);
     if (res.ok) {
       setNewName("");
@@ -90,8 +91,8 @@ export function ContactHeadings() {
       return;
     }
     handleAuthError(res.code);
-    const msg = errorMessage(res.code);
-    if (res.code === "name_required" || res.code === "heading_exists") {
+    const msg = errorMessage(res.code, "heading");
+    if (res.code === "name_required" || res.code === "name_too_long" || res.code === "heading_exists") {
       setCreateError(msg);
       focusNext.current = createRef.current;
     } else {
@@ -101,16 +102,17 @@ export function ContactHeadings() {
   }
 
   async function handleRename(id: string) {
-    if (!editName.trim()) {
-      setEditError("Escribí el nuevo nombre del rubro.");
+    setStatus(null);
+    const name = editName.trim();
+    if (!name || Array.from(name).length > 60) {
+      setEditError(name ? errorMessage("name_too_long", "heading") : "Escribí el nuevo nombre del rubro.");
       focusNext.current = editRef.current;
       return;
     }
     setBusy(true);
     setEditError(null);
-    setStatus(null);
     const res = await call(
-      apiClient.PATCH("/contacts/headings/{id}", { params: { path: { id } }, body: { name: editName.trim() } }),
+      apiClient.PATCH("/contacts/headings/{id}", { params: { path: { id } }, body: { name } }),
     );
     setBusy(false);
     if (res.ok) {
@@ -121,8 +123,8 @@ export function ContactHeadings() {
       return;
     }
     handleAuthError(res.code);
-    const msg = errorMessage(res.code);
-    if (res.code === "name_required" || res.code === "heading_exists") {
+    const msg = errorMessage(res.code, "heading");
+    if (res.code === "name_required" || res.code === "name_too_long" || res.code === "heading_exists") {
       setEditError(msg);
       focusNext.current = editRef.current;
     } else {
@@ -213,14 +215,16 @@ export function ContactHeadings() {
         >
           <div className="field">
             <label htmlFor="new-heading-name">Nombre del rubro</label>
+            <p className="field__hint" id="new-heading-hint">Máximo: 60 caracteres.</p>
             <input
+              maxLength={4 * 1024}
               id="new-heading-name"
               ref={createRef}
               name="name"
               type="text"
               value={newName}
               aria-invalid={createError ? true : undefined}
-              aria-describedby={createError ? "new-heading-error" : undefined}
+              aria-describedby={createError ? "new-heading-hint new-heading-error" : "new-heading-hint"}
               onChange={(e) => {
                 setNewName(e.target.value);
                 setCreateError(null);
@@ -262,13 +266,15 @@ export function ContactHeadings() {
                   >
                     <div className="field">
                       <label htmlFor={`edit-heading-${h.id}`}>Nuevo nombre</label>
+                      <p className="field__hint" id="edit-heading-hint">Máximo: 60 caracteres.</p>
                       <input
+                        maxLength={4 * 1024}
                         id={`edit-heading-${h.id}`}
                         ref={editRef}
                         type="text"
                         value={editName}
                         aria-invalid={editError ? true : undefined}
-                        aria-describedby={editError ? `edit-heading-err-${h.id}` : undefined}
+                        aria-describedby={editError ? `edit-heading-hint edit-heading-err-${h.id}` : "edit-heading-hint"}
                         onChange={(e) => {
                           setEditName(e.target.value);
                           setEditError(null);

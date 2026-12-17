@@ -241,13 +241,23 @@ func (s *Store) ListHeadings(ctx context.Context, sess auth.Session) ([]Heading,
 	return out, err
 }
 
+func validateHeadingName(name string) error {
+	if name == "" {
+		return ErrNameRequired
+	}
+	if utf8.RuneCountInString(name) > 60 {
+		return ErrNameTooLong
+	}
+	return nil
+}
+
 // CreateHeading adds a new heading to the school's directory.
 func (s *Store) CreateHeading(ctx context.Context, sess auth.Session, name string) (Heading, error) {
 	var out Heading
 	err := s.asOfficer(ctx, sess, func(tx pgx.Tx) error {
 		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			return ErrNameRequired
+		if err := validateHeadingName(trimmed); err != nil {
+			return err
 		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO contact_headings (tenant_id, name)
@@ -274,8 +284,8 @@ func (s *Store) RenameHeading(ctx context.Context, sess auth.Session, id, name s
 			return ErrNotFound
 		}
 		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			return ErrNameRequired
+		if err := validateHeadingName(trimmed); err != nil {
+			return err
 		}
 		var current string
 		err := tx.QueryRow(ctx, `

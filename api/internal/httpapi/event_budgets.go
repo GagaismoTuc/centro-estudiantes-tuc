@@ -35,6 +35,10 @@ func writeBudgetError(w http.ResponseWriter, err error) {
 		writeError(w, 422, "invalid_kind")
 	case errors.Is(err, budgets.ErrNameRequired):
 		writeError(w, 422, "name_required")
+	case errors.Is(err, budgets.ErrNameTooLong):
+		writeError(w, 422, "name_too_long")
+	case errors.Is(err, budgets.ErrDescriptionLong):
+		writeError(w, 422, "description_too_long")
 	case errors.Is(err, budgets.ErrInvalidRange):
 		writeError(w, 422, "invalid_range")
 	default:
@@ -58,7 +62,7 @@ func (s *server) PostEventBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.PostEventBudgetJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	b, err := s.budgets.Create(r.Context(), sess, req.Name, req.StartsOn, req.EndsOn, req.EventId)
@@ -79,7 +83,7 @@ func (s *server) PostEventBudgetLine(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	var req oapi.PostEventBudgetLineJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	line, err := s.budgets.AddLine(r.Context(), sess, id, budgets.LineInput{Kind: req.Kind, Description: req.Description, HeadingID: req.HeadingId, ContactID: req.ContactId, ReferencePriceID: req.ReferencePriceId, Quantity: req.Quantity, UnitAmountCents: req.UnitAmountCents, Day: req.Day})
@@ -168,7 +172,7 @@ func (s *server) PutEventBudgetLine(w http.ResponseWriter, r *http.Request, id, 
 		return
 	}
 	var req oapi.PutEventBudgetLineJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	line, err := s.budgets.UpdateLine(r.Context(), sess, id, lineID, budgets.LineInput{Kind: req.Kind, Description: req.Description, HeadingID: req.HeadingId, ContactID: req.ContactId, ReferencePriceID: req.ReferencePriceId, Quantity: req.Quantity, UnitAmountCents: req.UnitAmountCents, Day: req.Day})
@@ -206,7 +210,7 @@ func (s *server) PutEventBudget(w http.ResponseWriter, r *http.Request, id strin
 		return
 	}
 	var req oapi.PutEventBudgetJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	b, err := s.budgets.Update(r.Context(), sess, id, req.Name, req.StartsOn, req.EndsOn)

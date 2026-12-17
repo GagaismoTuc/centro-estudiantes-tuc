@@ -23,6 +23,7 @@ import (
 var (
 	ErrForbidden    = errors.New("budgets: forbidden")
 	ErrNameRequired = errors.New("budgets: name required")
+	ErrNameTooLong  = errors.New("budgets: name too long")
 	ErrInvalidRange = errors.New("budgets: invalid range")
 )
 
@@ -189,6 +190,7 @@ var (
 	ErrQuantity          = errors.New("budgets: invalid quantity")
 	ErrAmount            = errors.New("budgets: invalid amount")
 	ErrDay               = errors.New("budgets: invalid day")
+	ErrDescriptionLong   = errors.New("budgets: description too long")
 	ErrKind              = errors.New("budgets: invalid kind")
 )
 
@@ -225,6 +227,9 @@ func (s *Store) saveLine(ctx context.Context, sess auth.Session, budgetID, lineI
 		}
 		if archived {
 			return ErrArchived
+		}
+		if utf8.RuneCountInString(strings.TrimSpace(in.Description)) > 200 {
+			return ErrDescriptionLong
 		}
 		switch in.Kind {
 		case "cost", "ticket", "foodtruck", "sponsor", "due":
@@ -653,8 +658,11 @@ func (s *Store) List(ctx context.Context, sess auth.Session) ([]Budget, error) {
 }
 
 func validateBudget(name, start, end string) error {
-	if strings.TrimSpace(name) == "" {
+	if name == "" {
 		return ErrNameRequired
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		return ErrNameTooLong
 	}
 	a, e1 := time.Parse("2006-01-02", start)
 	b, e2 := time.Parse("2006-01-02", end)

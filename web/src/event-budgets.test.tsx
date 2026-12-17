@@ -168,3 +168,59 @@ test("R10 (#134) a server error without its own message shows the generic one, n
   expect(await screen.findByText("Algo salió mal de nuestro lado. Probá de nuevo en un rato.")).toBeTruthy();
   expect(document.body.textContent).not.toContain("internal");
 });
+
+test.each(["budget", "line", "edit budget", "edit line"])("#165 R9 event budget limit and focused errors: %s", async (action) => {
+  const line = action.endsWith("line");
+  const edit = action.startsWith("edit");
+  const route = line ? (edit ? "PUT /event-budgets/b1/lines/l1" : "POST /event-budgets/b1/lines")
+    : (edit ? "PUT /event-budgets/b1" : "POST /event-budgets");
+  const budget = { id: "b1", name: "Week", startsOn: "2026-09-21", endsOn: "2026-09-25", archived: false };
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    "GET /event-budgets": ok([budget]),
+    "GET /event-budgets/b1": ok({ ...budget, totals: { costCents: 0, incomeCents: 0, resultCents: 0, breakEvenCents: null }, days: [],
+      lines: [{ id: "l1", kind: "sponsor", description: "Feria", quantity: 1, unitAmountCents: 100 }] }),
+    "GET /contacts/headings": ok([]),
+    "GET /contacts": ok([]),
+    [route]: [fail(422, line ? "description_too_long" : "name_too_long"), fail(413, "body_too_large")],
+  });
+  window.history.replaceState(null, "", "/presupuestos");
+  render(<App />);
+  if (line || edit) fireEvent.click(await screen.findByRole("button", { name: "Week" }));
+  if (edit) {
+    fireEvent.click(await screen.findByRole("button", { name: line ? "Editar" : "Editar presupuesto" }));
+  } else if (line) {
+    fireEvent.change(await screen.findByLabelText("Tipo"), { target: { value: "sponsor" } });
+    fireEvent.change(screen.getByLabelText("Precio unitario ($)"), { target: { value: "1" } });
+  } else {
+    fireEvent.change(await screen.findByLabelText("Inicio"), { target: { value: budget.startsOn } });
+    fireEvent.change(screen.getByLabelText("Fin"), { target: { value: budget.endsOn } });
+  }
+  const input = screen.getByLabelText(line ? "Descripción" : "Nombre");
+  const limit = line ? 200 : 120;
+  const error = line ? "Acortá la descripción de la línea a 200 caracteres como máximo." : "Acortá el nombre del presupuesto a 120 caracteres como máximo.";
+  const hint = `Máximo: ${limit} caracteres.`;
+  expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe(hint);
+  const full = "🎨".repeat(limit);
+  expect((input as HTMLInputElement).maxLength).toBe(4096);
+  fireEvent.change(input, { target: { value: " " + full + " " } });
+  const button = line ? (edit ? "Guardar línea" : "Agregar línea") : (edit ? "Guardar cambios" : "Crear presupuesto");
+  const submit = screen.getByRole("button", { name: button });
+  fireEvent.click(submit);
+  const message = await screen.findByText(error);
+  expect(sentTo(sent, route)[0]?.body).toMatchObject({ [line ? "description" : "name"]: full });
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(input);
+  const ids = input.getAttribute("aria-describedby")!.split(" ");
+  expect(ids.some((id) => document.getElementById(id)?.contains(message))).toBe(true);
+  fireEvent.click(submit);
+  const bodyError = await screen.findByText("El pedido es demasiado grande.");
+  expect(document.activeElement?.contains(bodyError)).toBe(true);
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  fireEvent.change(input, { target: { value: "ñ".repeat(limit + 1) } });
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(sentTo(sent, route)).toHaveLength(2);
+});

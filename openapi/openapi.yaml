@@ -1026,7 +1026,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EventBudget"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/InvalidJsonBody"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1043,8 +1043,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: name_required or invalid_range.
+          description: Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`).
           content:
             application/json:
               schema:
@@ -1090,7 +1091,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/EventBudget"}
-        "400": {$ref: "#/components/responses/BadRequest"}
+        "400": {$ref: "#/components/responses/InvalidJsonBody"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/DirectoryForbidden"}
         "404":
@@ -1103,8 +1104,9 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Invalid name or range.
+          description: Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1180,7 +1182,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventBudgetLine"
-        "400": {$ref: "#/components/responses/BadRequest"}
+        "400": {$ref: "#/components/responses/InvalidJsonBody"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/DirectoryForbidden"}
         "404":
@@ -1193,8 +1195,9 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Invalid line.
+          description: Invalid line, including a description over 200 characters (`description_too_long`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1222,7 +1225,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/EventBudgetLine"}
-        "400": {$ref: "#/components/responses/BadRequest"}
+        "400": {$ref: "#/components/responses/InvalidJsonBody"}
         "401": {$ref: "#/components/responses/Unauthenticated"}
         "403": {$ref: "#/components/responses/DirectoryForbidden"}
         "404":
@@ -1235,8 +1238,9 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Invalid line.
+          description: Invalid line, including a description over 200 characters (`description_too_long`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1304,7 +1308,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ContactHeading"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/InvalidJsonBody"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1315,8 +1319,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Empty heading name (`name_required`).
+          description: Empty (`name_required`) or overlong (`name_too_long`) heading name.
           content:
             application/json:
               schema:
@@ -1346,7 +1351,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ContactHeading"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/InvalidJsonBody"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1363,8 +1368,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Empty heading name (`name_required`).
+          description: Empty (`name_required`) or overlong (`name_too_long`) heading name.
           content:
             application/json:
               schema:
@@ -2783,6 +2789,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FinanceCategory" }
+        "400": { $ref: "#/components/responses/InvalidJsonBody" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409":
@@ -2796,6 +2803,7 @@ paths:
                   error:
                     type: string
                     enum: [category_exists]
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
           description: Invalid category input.
           content:
@@ -2806,7 +2814,7 @@ paths:
                 properties:
                   error:
                     type: string
-                    enum: [name_required, invalid_category]
+                    enum: [name_required, name_too_long, invalid_category]
   /finance/categories/{id}:
     parameters:
       - in: path
@@ -2827,6 +2835,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FinanceCategory" }
+        "400": { $ref: "#/components/responses/InvalidJsonBody" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
@@ -2845,8 +2854,9 @@ paths:
                   error:
                     type: string
                     enum: [category_exists, reserved_category]
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
-          description: Category name is required.
+          description: Category name is required and must not exceed 60 characters.
           content:
             application/json:
               schema:
@@ -2855,7 +2865,7 @@ paths:
                 properties:
                   error:
                     type: string
-                    enum: [name_required]
+                    enum: [name_required, name_too_long]
     delete:
       operationId: deleteFinanceCategory
       summary: Delete an unused category
@@ -2978,7 +2988,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinanceEntry"
-        "400": { $ref: "#/components/responses/BadRequest" }
+        "400": { $ref: "#/components/responses/InvalidJsonBody" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
@@ -2986,6 +2996,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/JsonBodyTooLarge" }
         "422":
           description: >
             Invalid input: `invalid_amount`, `invalid_date`, `future_date`, `description_required`,
@@ -5211,6 +5222,18 @@ components:
               error:
                 type: string
                 enum: [invalid_name, invalid_window, invalid_submission_period, invalid_positions, mode_not_supported]
+    InvalidJsonBody:
+      description: Malformed JSON, unknown fields or trailing data (`bad_request`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    JsonBodyTooLarge:
+      description: Request body exceeds the endpoint limit (`body_too_large`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     BadRequest:
       description: Body is not JSON, has unknown fields or trailing data, or exceeds 4 KiB (`bad_request`).
       content:
@@ -5338,7 +5361,7 @@ components:
       required: [kind, description]
       properties:
         kind: {type: string, description: "cost, ticket, foodtruck, sponsor or due"}
-        description: {type: string}
+        description: {type: string, maxLength: 200}
         headingId: {type: string}
         contactId: {type: string}
         referencePriceId: {type: string}
@@ -5362,7 +5385,7 @@ components:
       additionalProperties: false
       required: [name, startsOn, endsOn]
       properties:
-        name: {type: string}
+        name: {type: string, maxLength: 120}
         startsOn: {type: string}
         endsOn: {type: string}
     CreateEventBudgetInput:
@@ -5370,7 +5393,7 @@ components:
       additionalProperties: false
       required: [name, startsOn, endsOn]
       properties:
-        name: {type: string}
+        name: {type: string, maxLength: 120}
         startsOn: {type: string}
         endsOn: {type: string}
         eventId: {type: string}
@@ -5389,14 +5412,14 @@ components:
       additionalProperties: false
       required: [name, direction]
       properties:
-        name: { type: string }
+        name: { type: string, maxLength: 60 }
         direction: { type: string, enum: [income, expense] }
     RenameFinanceCategory:
       type: object
       additionalProperties: false
       required: [name]
       properties:
-        name: { type: string }
+        name: { type: string, maxLength: 60 }
     FinanceCategory:
       type: object
       required: [id, name, direction, active, reserved]
@@ -5415,7 +5438,7 @@ components:
         direction: { type: string }
         date: { type: string }
         amountCents: { type: integer, format: int64 }
-        description: { type: string }
+        description: { type: string, maxLength: 500 }
         eventId:
           type: string
           description: Optional Calendar Event id (with or without an Event budget).
@@ -7089,6 +7112,7 @@ components:
       properties:
         name:
           type: string
+          maxLength: 60
     ReferencePrice:
       type: object
       required: [id, description, amountCents, date, createdAt]

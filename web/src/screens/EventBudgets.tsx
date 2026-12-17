@@ -26,7 +26,7 @@ function formatIncomeDiff(cents: number): string {
 
 // The line form already checks the amount is a positive number, so the API's invalid_amount
 // for a line means the budget totals would no longer fit.
-const lineErrorMessage = (code: string) => code === "invalid_amount" ? "El total del presupuesto sería demasiado grande." : errorMessage(code);
+const lineErrorMessage = (code: string) => code === "invalid_amount" ? "El total del presupuesto sería demasiado grande." : errorMessage(code, "budget");
 
 function BudgetForm({ initial, save }: { initial?: Budget; save: (name: string, start: string, end: string) => Promise<string | null> }) {
   const form = useFormErrors();
@@ -34,18 +34,19 @@ function BudgetForm({ initial, save }: { initial?: Budget; save: (name: string, 
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.validate({ name: (v) => v.trim() ? null : "Escrib\u00ed un nombre.", startsOn: (v) => v ? null : "Eleg\u00ed la fecha de inicio.", endsOn: (v) => v ? null : "Eleg\u00ed la fecha de fin." })) return;
+    setStatus(null);
+    if (!form.validate({ name: (v) => !v.trim() ? "Escribí un nombre." : Array.from(v.trim()).length > 120 ? errorMessage("name_too_long", "budget") : null, startsOn: (v) => v ? null : "Eleg\u00ed la fecha de inicio.", endsOn: (v) => v ? null : "Eleg\u00ed la fecha de fin." })) return;
     const startsOn = form.value("startsOn"), endsOn = form.value("endsOn");
-    setBusy(true); const code = await save(form.value("name"), startsOn, endsOn); setBusy(false);
+    setBusy(true); const code = await save(form.value("name").trim(), startsOn, endsOn); setBusy(false);
     if (code) {
       // The API answers invalid_range for both causes; ISO dates compare as text.
-      const text = code !== "invalid_range" ? errorMessage(code) : endsOn < startsOn ? "La fecha de fin no puede ser anterior al inicio." : "El evento puede durar hasta 31 días.";
+      const text = code !== "invalid_range" ? errorMessage(code, "budget") : endsOn < startsOn ? "La fecha de fin no puede ser anterior al inicio." : "El evento puede durar hasta 31 días.";
       setStatus({ tone: "error", text }); form.failed(code);
     }
     else setStatus({ tone: "ok", text: "Presupuesto guardado." });
   }
   return <form {...form.formProps} onSubmit={(e) => void submit(e)}>
-    <Field label="Nombre" {...form.field("name")} defaultValue={initial?.name} />
+    <Field hint="Máximo: 120 caracteres." maxLength={4 * 1024} label="Nombre" {...form.field("name")} defaultValue={initial?.name} />
     <Field label="Inicio" type="date" {...form.field("startsOn")} defaultValue={initial?.startsOn} />
     <Field label="Fin" type="date" {...form.field("endsOn")} defaultValue={initial?.endsOn} />
     <FormStatus {...form.statusProps} status={status} />
@@ -65,10 +66,11 @@ function LineForm({ headings, contacts, initial, save, cancel }: { headings: Hea
   const selectedContact = contacts.find((c) => c.id === contact);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.validate({ description: (v) => v.trim() ? null : "Escrib\u00ed una descripci\u00f3n.", quantity: (v) => kind === "ticket" && !v ? null : /^\d+$/.test(v) && (kind === "ticket" || Number(v) > 0) && Number.isSafeInteger(Number(v)) ? null : "Ingres\u00e1 una cantidad v\u00e1lida.", amount: (v) => kind === "ticket" && !v ? null : parsePesosNumber(v) ? null : "Ingres\u00e1 un monto positivo con hasta dos decimales." })) return;
+    setStatus(null);
+    if (!form.validate({ description: (v) => !v.trim() ? "Escribí una descripción." : Array.from(v.trim()).length > 200 ? errorMessage("description_too_long", "budget") : null, quantity: (v) => kind === "ticket" && !v ? null : /^\d+$/.test(v) && (kind === "ticket" || Number(v) > 0) && Number.isSafeInteger(Number(v)) ? null : "Ingres\u00e1 una cantidad v\u00e1lida.", amount: (v) => kind === "ticket" && !v ? null : parsePesosNumber(v) ? null : "Ingres\u00e1 un monto positivo con hasta dos decimales." })) return;
     if (kind === "cost" && !heading) { setStatus({ tone: "error", text: "Eleg\u00ed un rubro." }); form.failed("invalid_heading"); return; }
     const amountCents = amount ? parsePesosNumber(amount) : null;
-    const input: LineInput = { kind, description: form.value("description"), ...(kind === "cost" ? { headingId: heading, ...(contact ? { contactId: contact } : {}) } : {}), ...(form.value("quantity") ? { quantity: Number(form.value("quantity")) } : {}), ...(amountCents ? { unitAmountCents: amountCents } : {}), ...(form.value("day") ? { day: form.value("day") } : {}) };
+    const input: LineInput = { kind, description: form.value("description").trim(), ...(kind === "cost" ? { headingId: heading, ...(contact ? { contactId: contact } : {}) } : {}), ...(form.value("quantity") ? { quantity: Number(form.value("quantity")) } : {}), ...(amountCents ? { unitAmountCents: amountCents } : {}), ...(form.value("day") ? { day: form.value("day") } : {}) };
     setBusy(true); const code = await save(input); setBusy(false);
     if (code) { setStatus({ tone: "error", text: lineErrorMessage(code) }); form.failed(code); } else { setStatus({ tone: "ok", text: "L\u00ednea guardada." }); if (cancel) cancel(); }
   }
@@ -77,7 +79,7 @@ function LineForm({ headings, contacts, initial, save, cancel }: { headings: Hea
     {kind === "cost" && <><div className="field"><label htmlFor="budget-heading">Rubro</label><select id="budget-heading" value={heading} onChange={(e) => setHeading(e.target.value)}><option value="">{"Eleg\u00ed un rubro"}</option>{headings.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></div>
     <div className="field"><label htmlFor="budget-contact">Contacto</label><select id="budget-contact" value={contact} onChange={(e) => { setContact(e.target.value); setPrice(""); }}><option value="">Sin contacto</option>{contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
     {selectedContact && <div className="field"><label htmlFor="budget-price">Precio de referencia</label><select id="budget-price" value={price} onChange={(e) => { setPrice(e.target.value); const p = selectedContact.referencePrices.find((v) => v.id === e.target.value); if (p) setAmount(pesosInput(p.amountCents)); }}><option value="">Sin precio de referencia</option>{selectedContact.referencePrices.map((p) => <option key={p.id} value={p.id}>{p.description} - {formatPesos(p.amountCents)}</option>)}</select></div>}</>}
-    <Field label={"Descripci\u00f3n"} {...form.field("description")} defaultValue={initial?.description} />
+    <Field hint="Máximo: 200 caracteres." maxLength={4 * 1024} label={"Descripci\u00f3n"} {...form.field("description")} defaultValue={initial?.description} />
     <Field key={kind} label={kind === "ticket" ? "Asistencia esperada" : "Cantidad"} inputMode="numeric" {...form.field("quantity")} readOnly={kind === "due"} defaultValue={kind === "due" ? "1" : initial?.quantity ?? (kind === "cost" || kind === "ticket" ? "" : "1")} />
     <Field label="Precio unitario ($)" inputMode="decimal" {...form.field("amount")} value={amount} onChange={(e) => setAmount(e.target.value)} />
     <Field label={"D\u00eda (opcional)"} type="date" {...form.field("day")} defaultValue={initial?.day} />

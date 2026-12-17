@@ -1510,6 +1510,12 @@ select[aria-invalid="true"] {
 }
 
 /* ---------- Fund report ---------- */
+.fund-category {
+  overflow-wrap: anywhere;
+}
+.fund-category-picker {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* Label and amount on one line; a long Category name wraps instead of overflowing at 360 px. */
 .report-summary,
 .report-list {

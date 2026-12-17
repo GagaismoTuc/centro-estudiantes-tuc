@@ -40,7 +40,7 @@ func (s *server) PostContactHeading(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.PostContactHeadingJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	h, err := s.contacts.CreateHeading(r.Context(), sess, req.Name)
@@ -61,7 +61,7 @@ func (s *server) PatchContactHeading(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	var req oapi.PatchContactHeadingJSONRequestBody
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 		return
 	}
 	h, err := s.contacts.RenameHeading(r.Context(), sess, id, req.Name)
@@ -124,7 +124,7 @@ func (s *server) PostContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.PostContactJSONRequestBody
-	if !decodeContactStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 64<<10) {
 		return
 	}
 	c, err := s.contacts.CreateContact(r.Context(), sess, contacts.CreateContactInput{
@@ -152,7 +152,7 @@ func (s *server) PatchContact(w http.ResponseWriter, r *http.Request, id string)
 		return
 	}
 	var req oapi.PatchContactJSONRequestBody
-	if !decodeContactStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 64<<10) {
 		return
 	}
 	c, err := s.contacts.UpdateContact(r.Context(), sess, id, contacts.UpdateContactInput{
@@ -306,8 +306,8 @@ func (s *server) GetSharedContacts(w http.ResponseWriter, r *http.Request, param
 	})
 }
 
-func decodeContactStrict(w http.ResponseWriter, r *http.Request, v any) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+func decodeStrictWithLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {

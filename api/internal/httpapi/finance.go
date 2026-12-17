@@ -33,6 +33,8 @@ func writeFinanceError(w http.ResponseWriter, err error) {
 		writeError(w, 422, "invalid_category")
 	case errors.Is(err, finance.ErrCategoryName):
 		writeError(w, 422, "name_required")
+	case errors.Is(err, finance.ErrCategoryNameLong):
+		writeError(w, 422, "name_too_long")
 	case errors.Is(err, finance.ErrCategoryExists):
 		writeError(w, 409, "category_exists")
 	case errors.Is(err, finance.ErrCategoryInUse):
@@ -176,7 +178,7 @@ func (s *server) PostFinanceEntries(w http.ResponseWriter, r *http.Request) {
 		EventBudgetID string          `json:"eventBudgetId"`
 		HeadingID     string          `json:"headingId"`
 	}
-	if !decodeStrict(w, r, &req) {
+	if !decodeStrictWithLimit(w, r, &req, 8<<10) {
 		return
 	}
 	var amount int64
@@ -217,14 +219,14 @@ func (s *server) categoryWrite(w http.ResponseWriter, r *http.Request, id, opera
 		Direction string `json:"direction"`
 	}
 	if operation == "add" {
-		if !decodeStrict(w, r, &req) {
+		if !decodeStrictWithLimit(w, r, &req, 4<<10) {
 			return
 		}
 	} else if operation == "rename" {
 		var rename struct {
 			Name string `json:"name"`
 		}
-		if !decodeStrict(w, r, &rename) {
+		if !decodeStrictWithLimit(w, r, &rename, 4<<10) {
 			return
 		}
 		req.Name = rename.Name
