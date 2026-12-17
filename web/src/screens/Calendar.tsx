@@ -831,6 +831,13 @@ export function Calendar() {
                       <strong>Motivo de cancelación:</strong> <bdi>{ev.cancellationReason}</bdi>
                     </p>
                   )}
+                  {(ev.scheduleEnabled || canMutateSelectedYear) && (
+                    <div className="calendar-card__actions">
+                      <Link className="button button--secondary" to={`/eventos/${encodeURIComponent(ev.id)}/cronograma`}>
+                        {canMutateSelectedYear ? "Gestionar cronograma" : "Ver cronograma"}
+                      </Link>
+                    </div>
+                  )}
                   {canMutateSelectedYear && ev.status !== "cancelled" && (
                     <div className="calendar-card__actions">
                       <button

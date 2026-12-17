@@ -19,7 +19,7 @@ type FeedState =
 function PublicEventCard({ ev, slug, yearId }: { ev: PublicEvent; slug: string; yearId: string }) {
   const timeRange = formatEventTimeRange(ev.startTime, ev.endTime);
   const yearParam = `ciclo=${encodeURIComponent(yearId)}`;
-  const scheduleHref = `/escuela/${encodeURIComponent(slug)}/cronogramas?${yearParam}&evento=${encodeURIComponent(ev.id)}`;
+  const scheduleHref = `/escuela/${encodeURIComponent(slug)}/eventos/${encodeURIComponent(ev.id)}/cronograma?${yearParam}`;
   const rankingHref = ev.stageId
     ? `/escuela/${encodeURIComponent(slug)}/ranking?${yearParam}&etapa=${encodeURIComponent(ev.stageId)}`
     : null;
