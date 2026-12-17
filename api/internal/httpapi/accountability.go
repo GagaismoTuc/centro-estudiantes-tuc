@@ -24,7 +24,7 @@ func writeAccountabilityError(w http.ResponseWriter, err error) {
 }
 
 func accountabilitySummary(r finance.AccountabilityReport) oapi.AccountabilityReportSummary {
-	return oapi.AccountabilityReportSummary{Id: r.ID, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt}
+	return oapi.AccountabilityReportSummary{Id: r.ID, PublicVisible: r.PublicVisible, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt}
 }
 
 func accountabilityReport(r finance.AccountabilityReport) oapi.AccountabilityReport {
@@ -35,7 +35,7 @@ func accountabilityReport(r finance.AccountabilityReport) oapi.AccountabilityRep
 			EventId: et.EventID, EventTitle: et.EventTitle, IncomeCents: et.IncomeCents, ExpenseCents: et.ExpenseCents, NetCents: et.NetCents,
 		})
 	}
-	out := oapi.AccountabilityReport{Id: r.ID, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt,
+	out := oapi.AccountabilityReport{Id: r.ID, PublicVisible: r.PublicVisible, From: r.From, To: r.To, Term: r.Term, PublishedBy: r.PublishedBy, PublishedAt: r.PublishedAt,
 		OpeningCents: c.OpeningCents, ClosingCents: c.ClosingCents, Totals: make([]oapi.FinanceCategoryTotal, 0, len(c.Totals)),
 		Dues: make([]oapi.AccountabilityDueTotal, 0, len(c.Dues)), Entries: make([]oapi.AccountabilityEntry, 0, len(c.Entries))}
 	if len(eventTotals) > 0 {

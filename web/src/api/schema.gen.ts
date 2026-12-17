@@ -81,6 +81,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}/accountability-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List publicly visible frozen summaries across all school years
+         * @description Unauthenticated, read-only RLS query (ADR 0008). Returns an empty list unless the school enables public accountability and at least one report is explicitly visible. Newest first. Excludes draft Events and never exposes individual Entries, Dues, Roster members or publisher information.
+         */
+        get: operations["getPublicSchoolAccountabilityReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/schools/{slug}/events": {
         parameters: {
             query?: never;
@@ -1546,6 +1566,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/school-portal-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the school's configured switch, independent of report visibility */
+        get: operations["getSchoolPortalSettings"];
+        /**
+         * Enable or disable public accountability without changing individual report choices
+         * @description Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009.
+         */
+        put: operations["putSchoolPortalSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/accountability-reports/{id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change only the visibility of a frozen report
+         * @description Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009. A visible report remains private while the school switch is off.
+         */
+        put: operations["putFinanceAccountabilityReportVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/finance/accountability-reports": {
         parameters: {
             query?: never;
@@ -1561,7 +1622,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a frozen Financial accountability report as an Officer with MFA
-         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
+         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. Only visibility may change after publication. Reports start private even when the school enables public accountability.
          */
         post: operations["postFinanceAccountabilityReports"];
         delete?: never;
@@ -2589,6 +2650,42 @@ export interface components {
             /** @description The Term (Gestión) the report belongs to, such as "Gestión 2026". */
             term: string;
         };
+        SchoolPortalSettings: {
+            publicAccountabilityEnabled: boolean;
+        };
+        AccountabilityReportVisibility: {
+            publicVisible: boolean;
+        };
+        PublicAccountabilityReport: {
+            from: string;
+            to: string;
+            term: string;
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: int64 */
+            openingCents: number;
+            /** Format: int64 */
+            closingCents: number;
+            totals: components["schemas"]["PublicCategoryTotal"][];
+            /** @description Frozen totals for non-draft Events. Empty for older snapshots without these totals. */
+            eventTotals: components["schemas"]["PublicEventTotal"][];
+        };
+        PublicCategoryTotal: {
+            name: string;
+            /** @enum {string} */
+            direction: "income" | "expense";
+            /** Format: int64 */
+            totalCents: number;
+        };
+        PublicEventTotal: {
+            eventTitle: string;
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            expenseCents: number;
+            /** Format: int64 */
+            netCents: number;
+        };
         AccountabilityReportSummary: {
             id: string;
             from: string;
@@ -2596,6 +2693,8 @@ export interface components {
             term: string;
             /** @description The publishing Officer's Roster name. */
             publishedBy: string;
+            /** @description Individual opt-in independent of the school switch. */
+            publicVisible: boolean;
             /** Format: date-time */
             publishedAt: string;
         };
@@ -2955,6 +3054,7 @@ export interface components {
         PublicSchool: {
             slug: string;
             schoolName: string;
+            /** @description True only when public accountability is enabled and at least one report is visible. */
             publicAccountabilityEnabled: boolean;
             schoolYears: components["schemas"]["PublicSchoolYear"][];
         };
@@ -3922,6 +4022,37 @@ export interface operations {
                 };
             };
             /** @description Unknown, unassigned or invalid school slug (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolAccountabilityReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public aggregate summaries for the school. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAccountabilityReport"][];
+                };
+            };
+            /** @description Unknown, unassigned or invalid school slug. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7470,6 +7601,93 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
             422: components["responses"]["InvalidRange"];
+        };
+    };
+    getSchoolPortalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current setting, disabled by default. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolPortalSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+        };
+    };
+    putSchoolPortalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolPortalSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved school setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolPortalSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+        };
+    };
+    putFinanceAccountabilityReportVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountabilityReportVisibility"];
+            };
+        };
+        responses: {
+            /** @description Saved visibility, not the school-wide setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountabilityReportVisibility"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            /** @description No such report in the active school. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
         };
     };
     getFinanceAccountabilityReports: {
