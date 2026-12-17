@@ -695,7 +695,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List issued Notes across all Boards, newest year and number first
+         * @description Officers, School admins and Veedors with a verified second factor may read the active school's register, including Notes issued by previous Boards. This response contains metadata only. Download the stored DOCX separately.
+         */
+        get: operations["getNotes"];
         put?: never;
         /**
          * Issue and store an immutable Note from a template
@@ -5230,6 +5234,38 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             /** @description Not an Officer or second factor not verified. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    getNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The school's register, or an empty list before the first Note. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notes: components["schemas"]["IssuedNote"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No current reading role or second factor not verified. */
             403: {
                 headers: {
                     [name: string]: unknown;

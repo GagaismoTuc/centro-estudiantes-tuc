@@ -154,6 +154,40 @@ func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipi
 	return note, nil
 }
 
+func (s *Store) withReader(ctx context.Context, sess auth.Session, read func(pgx.Tx) error) error {
+	if sess.TenantID == "" || sess.UserID == "" {
+		return auth.ErrForbidden
+	}
+	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
+		allowed, err := s.checker.CanReadBoardRecords(ctx, tx, sess.TenantID, sess.UserID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return auth.ErrForbidden
+		}
+		if err := auth.RequireMFA(sess); err != nil {
+			return err
+		}
+		return read(tx)
+	})
+}
+
+func (s *Store) List(ctx context.Context, sess auth.Session) ([]IssuedNote, error) {
+	var out []IssuedNote
+	err := s.withReader(ctx, sess, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, template_id, issued_by::text, recipient, subject, number, issued_on
+			FROM issued_notes WHERE tenant_id = $1 ORDER BY year DESC, number DESC`, sess.TenantID)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[IssuedNote])
+		return err
+	})
+	return out, err
+}
+
 type Document struct {
 	Number, Year int
 	Data         []byte
@@ -161,29 +195,12 @@ type Document struct {
 
 func (s *Store) Download(ctx context.Context, sess auth.Session, id string) (Document, error) {
 	var out Document
-	err := db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		allowed, err := s.checker.IsOfficer(ctx, tx, sess.TenantID, sess.UserID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			if err := tx.QueryRow(ctx, `
-				SELECT EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role IN ('school_admin','veedor'))`,
-				sess.TenantID, sess.UserID).Scan(&allowed); err != nil {
-				return err
-			}
-			if !allowed {
-				return auth.ErrForbidden
-			}
-		}
-		if err := auth.RequireMFA(sess); err != nil {
-			return err
-		}
+	err := s.withReader(ctx, sess, func(tx pgx.Tx) error {
 		var noteID pgtype.UUID
 		if err := noteID.Scan(id); err != nil || !strings.EqualFold(id, noteID.String()) {
 			return ErrNotFound
 		}
-		err = tx.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			SELECT number, year, docx FROM issued_notes WHERE tenant_id = $1 AND id = $2`,
 			sess.TenantID, noteID).Scan(&out.Number, &out.Year, &out.Data)
 		if errors.Is(err, pgx.ErrNoRows) {

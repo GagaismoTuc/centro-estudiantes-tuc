@@ -4814,6 +4814,9 @@ type ServerInterface interface {
 	// PostMemberOfficer Assign an officer position to a roster member
 	// (POST /members/{memberId}/officer)
 	PostMemberOfficer(w http.ResponseWriter, r *http.Request, memberId string)
+	// GetNotes List issued Notes across all Boards, newest year and number first
+	// (GET /notes)
+	GetNotes(w http.ResponseWriter, r *http.Request)
 	// PostNote Issue and store an immutable Note from a template
 	// (POST /notes)
 	PostNote(w http.ResponseWriter, r *http.Request)
@@ -7542,6 +7545,20 @@ func (siw *ServerInterfaceWrapper) PostMemberOfficer(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetNotes operation middleware
+func (siw *ServerInterfaceWrapper) GetNotes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostNote operation middleware
 func (siw *ServerInterfaceWrapper) PostNote(w http.ResponseWriter, r *http.Request) {
 
@@ -8504,6 +8521,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.DeleteEventBudgetLine)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.PutEventBudgetLine)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/contacts/headings", wrapper.GetContactHeadings)

@@ -1300,6 +1300,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ForbiddenError" }
   /notes:
+    get:
+      operationId: getNotes
+      summary: List issued Notes across all Boards, newest year and number first
+      description: >
+        Officers, School admins and Veedors with a verified second factor may read the
+        active school's register, including Notes issued by previous Boards.
+        This response contains metadata only. Download the stored DOCX separately.
+      responses:
+        "200":
+          description: The school's register, or an empty list before the first Note.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items: { $ref: "#/components/schemas/IssuedNote" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: No current reading role or second factor not verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
     post:
       operationId: postNote
       summary: Issue and store an immutable Note from a template
