@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -76,13 +77,13 @@ func TestOutgoingOfficerCannotRecordEntryAfterElectionCloses(t *testing.T) {
 			wantResponse(t, rec, http.StatusForbidden, forbiddenBody)
 		})
 	}
-	wantResponse(t, v.do(http.MethodGet, "/api/finance/entries", "", reportIP, v.reader, nil), http.StatusOK, "[]")
 	if n := entryCount(t, ctx, v.tenant); n != 0 {
 		t.Fatalf("stored entries = %d; want 0", n)
 	}
 	if published, _, _ := publication(t, ctx, v.electionID); published {
 		t.Fatal("refused writes left election published")
 	}
+	wantResponse(t, v.do(http.MethodGet, "/api/finance/entries", "", reportIP, v.reader, nil), http.StatusOK, "[]")
 }
 
 func TestIncomingOfficerCanRecordEntryBeforeAnyTick(t *testing.T) {
@@ -309,6 +310,8 @@ func TestNoWinnerAndAnnulledElectionsKeepOutgoingBoardAuthority(t *testing.T) {
 			tc.setup(v)
 			v.clk.t = vEnd
 			boardBefore := v.board(t)
+			decodeJSON[headingDTO](t, v.do("POST", "/api/contacts/headings", `{"name":"Audio"}`, reportIP, v.presidente, nil), 201)
+			decodeJSON[struct{ ID string }](t, v.do("POST", "/api/event-budgets", `{"name":"Week","startsOn":"2025-09-21","endsOn":"2025-09-25"}`, reportIP, v.presidente, nil), 201)
 			rec := v.do(http.MethodPost, "/api/finance/entries", entryBody(incomeCat, "2025-03-10", "Continues"), reportIP, v.presidente, nil)
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("entry status=%d %s", rec.Code, rec.Body)
@@ -447,4 +450,171 @@ func TestElectoralCommissionCanDesignateAgreesWithPutAfterElectionCloses(t *test
 		}
 		wantResponse(t, v.designate(veedorTok, v.ana), http.StatusForbidden, forbiddenBody)
 	})
+}
+
+func TestDirectoryAndBudgetHandoverBeforeAnyResultRead(t *testing.T) {
+	ctx := integration(t)
+	const budgets = "/api/event-budgets"
+	const contacts = "/api/contacts"
+	const headings = contacts + "/headings"
+	const budget = `{"name":"Week","startsOn":"2025-09-21","endsOn":"2025-09-25"}`
+
+	for _, area := range []string{"directory", "budgets"} {
+		t.Run(area, func(t *testing.T) {
+			v, incoming, _ := setupHandoverFinance(t, ctx)
+			type action struct {
+				method, path, body string
+				status             int
+			}
+			var actions []action
+			var reads []string
+			if area == "directory" {
+				id := seedHeadingsForTenant(t, ctx, v.tenant)["gazebos"]
+				body := fmt.Sprintf(`{"name":"Example","headingId":%q,"phone":"381 555-0101","zone":"Yerba Buena"}`, id)
+				c := decodeJSON[contactDTO](t, v.do("POST", contacts, body, reportIP, v.presidente, nil), 201)
+				actions = []action{
+					{"POST", headings, `{"name":"Audio"}`, 201},
+					{"PATCH", contacts + "/" + c.ID, `{"name":"Updated"}`, 200},
+					{"POST", contacts + "/" + c.ID + "/share", "", 201},
+					{"POST", contacts, fmt.Sprintf(`{"name":"Second","headingId":%q,"phone":"381 555-0102"}`, id), 201},
+				}
+				reads = []string{contacts, headings}
+			} else {
+				b := decodeJSON[struct{ ID string }](t, v.do("POST", budgets, budget, reportIP, v.presidente, nil), 201)
+				actions = []action{
+					{"POST", budgets, `{"name":"Fair","startsOn":"2025-10-01","endsOn":"2025-10-02"}`, 201},
+					{"POST", budgets + "/" + b.ID + "/lines", `{"kind":"sponsor","description":"Sponsor","quantity":1,"unitAmountCents":1000}`, 201},
+				}
+				reads = []string{budgets, budgets + "/" + b.ID}
+			}
+			snapshot := func() []string {
+				t.Helper()
+				var data []string
+				for _, path := range reads {
+					r := v.do("GET", path, "", reportIP, v.admin, nil)
+					if r.Code != http.StatusOK {
+						t.Fatalf("read %s: %d", path, r.Code)
+					}
+					data = append(data, r.Body.String())
+				}
+				return data
+			}
+			before := snapshot()
+			v.clk.t = vEnd
+			token := v.rosterLogin(t, ctx, incoming.member)
+			for _, a := range actions {
+				wantResponse(t, v.do(a.method, a.path, a.body, reportIP, v.presidente, nil), 403, forbiddenBody)
+				wantResponse(t, v.do(a.method, a.path, a.body, reportIP, token, nil), 403, mfaBody)
+			}
+			if published, _, _ := publication(t, ctx, v.electionID); published {
+				t.Fatal("rejected calls committed the handover")
+			}
+			token, _ = v.confirm(t, token, v.enroll(t, token))
+			if !slices.Equal(before, snapshot()) {
+				t.Fatal("rejected writes changed stored data")
+			}
+			for _, a := range actions {
+				if r := v.do(a.method, a.path, a.body, reportIP, token, nil); r.Code != a.status {
+					t.Fatalf("incoming %s %s: status %d, want %d", a.method, a.path, r.Code, a.status)
+				}
+			}
+		})
+	}
+}
+
+func TestHandoverControlsPayerVisibilityWithoutPriorRead(t *testing.T) {
+	ctx := integration(t)
+	const report = "/api/finance/report?from=2025-03-01&to=2025-03-31"
+	for _, first := range []string{"due", "report", "receipts", "download", "ledger", "entries", "detail", "report CSV"} {
+		t.Run(first, func(t *testing.T) {
+			v, incoming, _ := setupHandoverFinance(t, ctx)
+			payer := v.voter(t, ctx, "Payer Student", "30333102")
+			token := v.rosterLogin(t, ctx, incoming.member)
+			token, _ = v.confirm(t, token, v.enroll(t, token))
+			due := decodeJSON[dueDetailJSON](t, v.do("POST", "/api/finance/dues",
+				`{"name":"Cuota marzo","amountCents":1000,"dueDate":"2025-04-01"}`, reportIP, v.presidente, nil), 201)
+			path := "/api/finance/dues/" + due.ID
+			body := fmt.Sprintf(`{"rosterMemberId":%q,"amountCents":500,"date":"2025-03-09"}`, payer.member)
+			payment := decodeJSON[paymentJSON](t, v.do("POST", path+"/payments", body, reportIP, v.presidente, nil), 201)
+			entry := "/api/finance/entries/" + payment.EntryID
+			var receiptID string
+			if first == "receipts" || first == "download" {
+				r := v.do("POST", entry+"/receipts", string(tinyPNG), reportIP, v.presidente, map[string]string{"Content-Type": "application/octet-stream"})
+				receiptID = decodeJSON[struct{ ID string }](t, r, 201).ID
+			}
+			get := func(path, token string) *httptest.ResponseRecorder {
+				return v.do("GET", path, "", reportIP, token, nil)
+			}
+			check := func(token string, visible bool) {
+				t.Helper()
+				switch first {
+				case "report", "entries", "detail":
+					url := report
+					if first == "entries" {
+						url = "/api/finance/entries"
+					} else if first == "detail" {
+						url = entry
+					}
+					r := get(url, token)
+					data := r.Body.String()
+					if r.Code != 200 || !strings.Contains(data, payment.EntryID) || strings.Contains(data, "Payer Student") != visible ||
+						strings.Contains(data, payer.member) != visible || strings.Contains(data, `"rosterMember"`) != visible {
+						t.Fatalf("%s status=%d, expected payer visibility=%v", first, r.Code, visible)
+					}
+				case "ledger", "report CSV":
+					url := "/api/finance/entries.csv"
+					if first == "report CSV" {
+						url = strings.Replace(report, "report?", "report.csv?", 1)
+					}
+					r := get(url, token)
+					data := r.Body.String()
+					if r.Code != 200 || !strings.Contains(data, "Cuota marzo") || strings.Contains(data, ";alumno\r\n") != visible ||
+						strings.Contains(data, ";Payer Student\r\n") != visible || strings.Contains(data, payer.member) {
+						t.Fatalf("%s status=%d, expected payer column=%v", first, r.Code, visible)
+					}
+				case "due", "receipts", "download":
+					url, want := path, payer.member
+					if first == "receipts" {
+						url, want = entry+"/receipts", receiptID
+					} else if first == "download" {
+						url, want = entry+"/receipts/"+receiptID, string(tinyPNG)
+					}
+					r := get(url, token)
+					if !visible {
+						wantResponse(t, r, 403, forbiddenBody)
+					} else if r.Code != 200 || want == "" || !strings.Contains(r.Body.String(), want) {
+						t.Fatalf("%s: missing authorized view, status=%d", first, r.Code)
+					}
+				}
+			}
+			check(v.presidente, true)
+			check(token, false)
+			v.clk.t = vEnd
+			check(v.presidente, false)
+			check(token, true)
+		})
+	}
+}
+
+func TestBoardRecordReadersPreservedWithoutElection(t *testing.T) {
+	ctx := integration(t)
+	f := newFixture(t, ctx)
+	for _, role := range []string{"school_admin", "veedor"} {
+		t.Run(role, func(t *testing.T) {
+			_, token, _, _ := f.signInMFA(t, ctx, role)
+			_, pending := f.signIn(t, ctx, role)
+			for _, path := range []string{"/api/contacts", "/api/contacts/headings", "/api/event-budgets"} {
+				r := f.do("GET", path, "", reportIP, token, nil)
+				if r.Code != http.StatusOK {
+					t.Fatalf("%s: status=%d, want 200", path, r.Code)
+				}
+				wantResponse(t, f.do("GET", path, "", reportIP, pending, nil), 403, mfaBody)
+			}
+			wantResponse(t, f.do("POST", "/api/contacts/headings",
+				`{"name":"Audio"}`, reportIP, token, nil), 403, forbiddenBody)
+			wantResponse(t, f.do("POST", "/api/event-budgets",
+				`{"name":"Week","startsOn":"2025-09-21","endsOn":"2025-09-25"}`,
+				reportIP, token, nil), 403, forbiddenBody)
+		})
+	}
 }

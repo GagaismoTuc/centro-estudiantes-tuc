@@ -491,6 +491,10 @@ func checkBudgetTotals(ctx context.Context, tx pgx.Tx, tenantID, budgetID, start
 func (s *Store) List(ctx context.Context, sess auth.Session) (out []Entry, err error) {
 	out = []Entry{}
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
+		access, e := s.reportAccess(ctx, tx, sess)
+		if e != nil {
+			return e
+		}
 		rows, e := tx.Query(ctx, `SELECT `+entryColumns+` WHERE e.tenant_id=$1 ORDER BY e.recorded_at DESC,e.id DESC`, sess.TenantID)
 		if e != nil {
 			return e
@@ -499,40 +503,42 @@ func (s *Store) List(ctx context.Context, sess auth.Session) (out []Entry, err e
 		if out, e = pgx.CollectRows(rows, pgx.RowToStructByPos[Entry]); e != nil {
 			return e
 		}
-		return hidePayers(ctx, tx, sess, out)
+		if !access.boardRecords {
+			clearPayers(out)
+		}
+		return nil
 	})
 	return
 }
 
-// hidePayers clears who paid from Due payment Entries unless the session may see it: Officers,
-// School admins and Veedores with a verified second factor, as for the per-student list (ADR 0004,
-// ADR 0001 2FA rule 5); Students never do.
-func hidePayers(ctx context.Context, tx pgx.Tx, sess auth.Session, entries []Entry) error {
-	sees, err := hasDueRole(ctx, tx, sess, dueReaderRoles)
-	if err != nil || (sees && auth.RequireMFA(sess) == nil) {
-		return err
-	}
+func clearPayers(entries []Entry) {
 	for i := range entries {
 		entries[i].RosterMemberID, entries[i].RosterMemberName = "", ""
 	}
-	return nil
 }
+
 func (s *Store) Get(ctx context.Context, sess auth.Session, id string) (out Entry, err error) {
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
 		if !uuidPattern.MatchString(id) {
 			return ErrNotFound
 		}
-		e := scanEntry(tx.QueryRow(ctx, `SELECT `+entryColumns+` WHERE e.tenant_id=$1 AND e.id=$2`, sess.TenantID, id), &out)
+		access, e := s.reportAccess(ctx, tx, sess)
+		if e != nil {
+			return e
+		}
+		e = scanEntry(tx.QueryRow(ctx, `SELECT `+entryColumns+` WHERE e.tenant_id=$1 AND e.id=$2`, sess.TenantID, id), &out)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if e != nil {
 			return e
 		}
-		one := []Entry{out}
-		e = hidePayers(ctx, tx, sess, one)
-		out = one[0]
-		return e
+		if !access.boardRecords {
+			one := []Entry{out}
+			clearPayers(one)
+			out = one[0]
+		}
+		return nil
 	})
 	return
 }

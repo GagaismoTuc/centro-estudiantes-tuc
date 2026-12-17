@@ -1011,7 +1011,7 @@ paths:
     post:
       operationId: postEventBudget
       summary: Create an event budget
-      description: Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
       requestBody:
         required: true
         content:
@@ -1074,6 +1074,7 @@ paths:
     put:
       operationId: putEventBudget
       summary: Update an event budget
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1111,6 +1112,7 @@ paths:
     delete:
       operationId: deleteEventBudget
       summary: Delete an event budget without linked entries
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1140,6 +1142,7 @@ paths:
     post:
       operationId: postEventBudgetArchive
       summary: Archive an event budget
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1162,6 +1165,7 @@ paths:
     post:
       operationId: postEventBudgetLine
       summary: Add a budget line
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1202,6 +1206,7 @@ paths:
     put:
       operationId: putEventBudgetLine
       summary: Replace a budget line
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1243,6 +1248,7 @@ paths:
     delete:
       operationId: deleteEventBudgetLine
       summary: Delete a budget line
+      description: Officers with a verified second factor only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1289,7 +1295,7 @@ paths:
     post:
       operationId: postContactHeading
       summary: Create a contact heading
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       requestBody:
         required: true
         content:
@@ -1325,7 +1331,7 @@ paths:
     patch:
       operationId: patchContactHeading
       summary: Rename a contact heading
-      description: Officers with a two-factor session only. "otros" cannot be renamed.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be renamed.
       parameters:
         - name: id
           in: path
@@ -1372,7 +1378,7 @@ paths:
     delete:
       operationId: deleteContactHeading
       summary: Delete an unused contact heading
-      description: Officers with a two-factor session only. "otros" and headings with contacts cannot be deleted.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" and headings with contacts cannot be deleted.
       parameters:
         - name: id
           in: path
@@ -1402,7 +1408,7 @@ paths:
     post:
       operationId: postContactHeadingArchive
       summary: Archive a contact heading
-      description: Officers with a two-factor session only. "otros" cannot be archived.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be archived.
       parameters:
         - name: id
           in: path
@@ -1464,7 +1470,7 @@ paths:
     post:
       operationId: postContact
       summary: Create a contact
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       requestBody:
         required: true
         content:
@@ -1508,7 +1514,7 @@ paths:
     patch:
       operationId: patchContact
       summary: Update a contact
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1557,7 +1563,7 @@ paths:
     delete:
       operationId: deleteContact
       summary: Delete a contact
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1581,7 +1587,7 @@ paths:
     post:
       operationId: postContactReferencePrice
       summary: Add a dated reference price to a contact
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1625,7 +1631,7 @@ paths:
     delete:
       operationId: deleteContactReferencePrice
       summary: Delete a reference price from a contact
-      description: Officers with a two-factor session only.
+      description: Officers with a two-factor session only. Any due election is published before checking Officer authority.
       parameters:
         - name: id
           in: path
@@ -1655,7 +1661,7 @@ paths:
       operationId: postContactShare
       summary: Share a contact with the platform-wide shared directory
       description: >
-        Officers with a two-factor session only. Copies the shareable fields (excluding notes and
+        Officers with a two-factor session only. Any due election is published before checking Officer authority. Copies the shareable fields (excluding notes and
         source school) into a pending shared-directory entry for Platform admin approval. Sharing a
         contact that already has an approved entry creates a new pending version while keeping the
         approved entry visible until the new version is approved.
@@ -1708,7 +1714,7 @@ paths:
       operationId: deleteContactShare
       summary: Withdraw a shared contact from the shared directory
       description: >
-        Officers with a two-factor session only. Withdraws any pending or approved share requests
+        Officers with a two-factor session only. Any due election is published before checking Officer authority. Withdraws any pending or approved share requests
         for the contact so it is no longer listed in the shared directory.
       parameters:
         - name: id
@@ -1776,7 +1782,7 @@ paths:
       operationId: postSharedContactCopy
       summary: Copy an approved shared contact into the active school's directory
       description: >
-        Officers with a two-factor session only. Creates an independent copy (without notes or
+        Officers with a two-factor session only. Any due election is published before checking Officer authority. Creates an independent copy (without notes or
         source school) under the active heading of matching name (case-insensitive) or "otros".
       parameters:
         - name: id

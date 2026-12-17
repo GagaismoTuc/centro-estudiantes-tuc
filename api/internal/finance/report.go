@@ -47,7 +47,7 @@ type Report struct {
 	Totals []CategoryTotal
 	// EventTotals breaks down Entries tagged with a Calendar Event within the report.
 	EventTotals []EventTotal
-	// SeesPayers reports whether the reader may see who paid a Due (see seesPayers).
+	// SeesPayers controls the payer column in CSV exports.
 	SeesPayers bool
 }
 
@@ -62,40 +62,33 @@ type Ledger struct {
 // ledgerQuery selects a tenant's Entries oldest first; NULL bounds select the whole ledger or all dates.
 const ledgerQuery = `SELECT ` + entryColumns + ` WHERE e.tenant_id=$1 AND ($2::date IS NULL OR e.entry_date BETWEEN $2::date AND $3::date) AND ($4::uuid IS NULL OR e.event_id=$4::uuid) ORDER BY e.entry_date,e.recorded_at,e.id`
 
-// seesPayers reports whether sess may see who paid a Due (ADR 0004): the Board or a School admin,
-// with the two-factor session the Due list already requires of them. Everyone else, Students
-// included, reads the ledger without payer names.
-// shortcut: the Veedor role does not exist yet; add it here when #28 creates it.
-func seesPayers(ctx context.Context, tx pgx.Tx, sess auth.Session) (bool, error) {
-	if auth.RequireMFA(sess) != nil {
-		return false, nil
-	}
-	var ok bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memberships m WHERE m.tenant_id=$1 AND m.user_id=$2 AND (m.role IN ('officer','school_admin')
-  OR EXISTS (SELECT 1 FROM officer_positions p WHERE p.tenant_id=m.tenant_id AND p.roster_member_id=m.roster_member_id)))`, sess.TenantID, sess.UserID).Scan(&ok)
-	return ok, err
+type reportAccess struct {
+	boardRecords, payerColumn bool
 }
 
-func seesAllEvents(ctx context.Context, tx pgx.Tx, sess auth.Session) (bool, error) {
-	if auth.RequireMFA(sess) != nil {
-		return false, nil
+// Veedores can read all Events and JSON payer details, but only the Board and School admins export payer names.
+func (s *Store) reportAccess(ctx context.Context, tx pgx.Tx, sess auth.Session) (reportAccess, error) {
+	officer, err := s.officers.IsOfficer(ctx, tx, sess.TenantID, sess.UserID)
+	if err != nil || auth.RequireMFA(sess) != nil {
+		return reportAccess{}, err
 	}
-	var ok bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM memberships m
-		WHERE m.tenant_id = $1 AND m.user_id = $2 AND (
-			m.role IN ('officer', 'school_admin', 'veedor')
-			OR EXISTS (SELECT 1 FROM officer_positions p WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id)
-		)
-	)`, sess.TenantID, sess.UserID).Scan(&ok)
-	return ok, err
+	if officer {
+		return reportAccess{boardRecords: true, payerColumn: true}, nil
+	}
+	var admin, veedor bool
+	err = tx.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE role = 'school_admin') > 0,
+		       count(*) FILTER (WHERE role = 'veedor') > 0
+		FROM memberships WHERE tenant_id = $1 AND user_id = $2
+	`, sess.TenantID, sess.UserID).Scan(&admin, &veedor)
+	return reportAccess{boardRecords: admin || veedor, payerColumn: admin}, err
 }
 
 // ReportEvents lists the Calendar Events a member may select when filtering Fund reports.
 func (s *Store) ReportEvents(ctx context.Context, sess auth.Session) (out []ReportEvent, err error) {
 	out = []ReportEvent{}
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
-		includeAll, e := seesAllEvents(ctx, tx, sess)
+		includeAll, e := s.officers.CanReadBoardRecords(ctx, tx, sess.TenantID, sess.UserID)
 		if e != nil {
 			return e
 		}
@@ -108,7 +101,7 @@ func (s *Store) ReportEvents(ctx context.Context, sess auth.Session) (out []Repo
 			      OR ev.status IN ('published', 'cancelled')
 			      OR EXISTS (SELECT 1 FROM finance_entries fe WHERE fe.tenant_id = ev.tenant_id AND fe.event_id = ev.id)
 			  )
-			ORDER BY ev.starts_on DESC, lower(ev.title), ev.id`, sess.TenantID, includeAll)
+			ORDER BY ev.starts_on DESC, lower(ev.title), ev.id`, sess.TenantID, includeAll && auth.RequireMFA(sess) == nil)
 		if e != nil {
 			return e
 		}
@@ -122,7 +115,7 @@ func (s *Store) ReportEvents(ctx context.Context, sess auth.Session) (out []Repo
 	return out, nil
 }
 
-// Ledger reads the ledger for export by any member of the school; it writes nothing. With from and
+// Ledger reads the ledger for export by any member of the school. With from and
 // to empty it returns every Entry; otherwise both are validated like the report's range.
 func (s *Store) Ledger(ctx context.Context, sess auth.Session, from, to string) (out Ledger, err error) {
 	var lo, hi any
@@ -133,6 +126,10 @@ func (s *Store) Ledger(ctx context.Context, sess auth.Session, from, to string) 
 		lo, hi = from, to
 	}
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
+		access, e := s.reportAccess(ctx, tx, sess)
+		if e != nil {
+			return e
+		}
 		rows, e := tx.Query(ctx, ledgerQuery, sess.TenantID, lo, hi, nil)
 		if e != nil {
 			return e
@@ -140,8 +137,8 @@ func (s *Store) Ledger(ctx context.Context, sess auth.Session, from, to string) 
 		if out.Entries, e = pgx.CollectRows(rows, pgx.RowToStructByPos[Entry]); e != nil {
 			return e
 		}
-		if e = hidePayers(ctx, tx, sess, out.Entries); e != nil {
-			return e
+		if !access.boardRecords {
+			clearPayers(out.Entries)
 		}
 		cats, e := tx.Query(ctx, `SELECT id::text,name FROM finance_categories WHERE tenant_id=$1`, sess.TenantID)
 		if e != nil {
@@ -152,8 +149,8 @@ func (s *Store) Ledger(ctx context.Context, sess auth.Session, from, to string) 
 		if _, e = pgx.ForEachRow(cats, []any{&id, &name}, func() error { out.Categories[id] = name; return nil }); e != nil {
 			return e
 		}
-		out.SeesPayers, e = seesPayers(ctx, tx, sess)
-		return e
+		out.SeesPayers = access.payerColumn
+		return nil
 	})
 	if err != nil {
 		return Ledger{}, err
@@ -195,7 +192,7 @@ SELECT id, direction, name, cents FROM (
     WHERE ($2::date IS NULL OR s.entry_date >= $2::date) GROUP BY c.id, c.direction, c.name) t
 ORDER BY id <> '', direction = 'expense', name, id`
 
-// Report computes the Fund report on demand for any member of the school; it writes nothing.
+// Report computes the Fund report on demand for any member of the school.
 func (s *Store) Report(ctx context.Context, sess auth.Session, from, to string) (out Report, err error) {
 	return s.ReportFiltered(ctx, sess, from, to, "")
 }
@@ -211,12 +208,12 @@ func (s *Store) ReportFiltered(ctx context.Context, sess auth.Session, from, to,
 		return Report{}, ErrNotFound
 	}
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
+		access, e := s.reportAccess(ctx, tx, sess)
+		if e != nil {
+			return e
+		}
 		var eventTitle string
 		if eventID != "" {
-			includeAll, e := seesAllEvents(ctx, tx, sess)
-			if e != nil {
-				return e
-			}
 			e = tx.QueryRow(ctx, `
 				SELECT ev.title
 				FROM events ev
@@ -225,7 +222,7 @@ func (s *Store) ReportFiltered(ctx context.Context, sess auth.Session, from, to,
 				      $3::boolean
 				      OR ev.status IN ('published', 'cancelled')
 				      OR EXISTS (SELECT 1 FROM finance_entries fe WHERE fe.tenant_id = ev.tenant_id AND fe.event_id = ev.id)
-				  )`, sess.TenantID, eventID, includeAll).Scan(&eventTitle)
+				  )`, sess.TenantID, eventID, access.boardRecords).Scan(&eventTitle)
 			if errors.Is(e, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -233,15 +230,14 @@ func (s *Store) ReportFiltered(ctx context.Context, sess auth.Session, from, to,
 				return e
 			}
 		}
-		var e error
 		if out, e = buildReport(ctx, tx, sess.TenantID, from, to, eventID, eventTitle); e != nil {
 			return e
 		}
-		if e = hidePayers(ctx, tx, sess, out.Entries); e != nil {
-			return e
+		if !access.boardRecords {
+			clearPayers(out.Entries)
 		}
-		out.SeesPayers, e = seesPayers(ctx, tx, sess)
-		return e
+		out.SeesPayers = access.payerColumn
+		return nil
 	})
 	if err != nil {
 		return Report{}, err

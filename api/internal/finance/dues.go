@@ -87,7 +87,7 @@ func (s *Store) withDueRole(ctx context.Context, sess auth.Session, allowReaders
 			}
 			return fn(tx)
 		}
-		allowed, err := hasDueRole(ctx, tx, sess, dueReaderRoles)
+		allowed, err := s.officers.CanReadBoardRecords(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}
@@ -99,27 +99,6 @@ func (s *Store) withDueRole(ctx context.Context, sess auth.Session, allowReaders
 		}
 		return fn(tx)
 	})
-}
-
-// dueReaderRoles see the full per-student list of a Due and who paid (ADR 0004).
-var dueReaderRoles = []string{"school_admin", "officer", "veedor"}
-
-// hasDueRole reports whether the session holds one of roles, or an officer position, in its tenant.
-func hasDueRole(ctx context.Context, tx pgx.Tx, sess auth.Session, roles []string) (bool, error) {
-	var allowed bool
-	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM memberships m
-			WHERE m.tenant_id = $1 AND m.user_id = $2
-			  AND (
-				  m.role = ANY($3::text[])
-				  OR EXISTS (
-					  SELECT 1 FROM officer_positions p
-					  WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-				  )
-			  )
-		)`, sess.TenantID, sess.UserID, roles).Scan(&allowed)
-	return allowed, err
 }
 
 // AuthorizeDueWrite checks that sess is an officer with verified MFA before parsing request payloads.
