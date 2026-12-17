@@ -26,6 +26,10 @@ function RankingLink({ block, courses }: { block: Block; courses: Options["cours
   return <Link className="button button--secondary" to={"/ranking?" + query}>Cargar puntos</Link>;
 }
 
+function focusAlert(node: HTMLParagraphElement | null) {
+  node?.focus();
+}
+
 export function EventSchedule({ id }: { id: string }) {
   useDocumentTitle("Cronograma");
   const [schedule, setSchedule] = useState<Schedule>();
@@ -109,7 +113,7 @@ export function EventSchedule({ id }: { id: string }) {
         <PageTitle eyebrow="Calendario">Cronograma</PageTitle>
         <Link to="/calendario">Volver al calendario</Link>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" tabIndex={-1} ref={focusAlert}>{error}</p>}
       {!schedule && !error && <p role="status">Cargando cronograma…</p>}
       {schedule && <section className="panel">
         <h2 className="calendar-card__title">{schedule.event.title}</h2>
@@ -156,7 +160,8 @@ function BlockForm({ event, editor: { block, quick }, options, onSave, onCancel 
   onCancel: () => void;
 }) {
   const form = useFormErrors();
-  const [status, setStatus] = useState<Status>(null);
+  const [status, setStatus] = useState<(Status & { code?: string }) | null>(null);
+  const errorId = (code: string) => status?.code === code ? form.statusProps.id : undefined;
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState((block ? block.stageId : event.stageId) ?? "");
   const [all, setAll] = useState(block?.participantMode !== "courses");
@@ -213,14 +218,14 @@ function BlockForm({ event, editor: { block, quick }, options, onSave, onCancel 
       : await call(apiClient.POST("/events/{id}/schedule/blocks", { params: { path: { id } }, body: full }));
     setBusy(false);
     if (result.ok) return onSave(result.data);
-    setStatus({ tone: "error", text: errorMessage(result.code) });
+    setStatus({ tone: "error", code: result.code, text: errorMessage(result.code) });
     form.failed(result.code);
   }
 
   return (
     <form className="schedule-form" {...form.formProps} onSubmit={submit} aria-label={quick ? "Cambio rápido" : "Bloque"}>
       {!quick && <Field {...form.field("title")} label="Título" defaultValue={block?.title} />}
-      <Field {...form.field("day")} label="Día" type="date" min={event.startsOn} max={event.endsOn} defaultValue={block?.day ?? event.startsOn} />
+      <Field {...form.field("day")} invalidBy={errorId("day_out_of_event_range")} label="Día" type="date" min={event.startsOn} max={event.endsOn} defaultValue={block?.day ?? event.startsOn} />
       <Field {...form.field("startTime")} label="Inicio" type="time" defaultValue={block?.startTime} />
       <Field {...form.field("endTime")} label="Fin (opcional)" type="time" defaultValue={block?.endTime ?? ""} />
       <label className="field">Turno
@@ -237,7 +242,7 @@ function BlockForm({ event, editor: { block, quick }, options, onSave, onCancel 
       </label>
       <Field {...form.field("statusNote")} label="Nota de estado" defaultValue={block?.statusNote ?? ""} />
       {!quick && <>
-        <fieldset>
+        <fieldset aria-invalid={errorId("invalid_participants") ? true : undefined} aria-describedby={errorId("invalid_participants")}>
           <legend>Participantes</legend>
           {block?.courses.some((course) => course.archived) && (
             <p className="field__hint">Si cambiás los participantes, se quitarán los cursos archivados de este bloque.</p>
@@ -247,7 +252,8 @@ function BlockForm({ event, editor: { block, quick }, options, onSave, onCancel 
           {!all && options.courses.map((course) => (
             <label key={course.id}>
               <input type="checkbox" name="course" value={course.id} defaultChecked={block?.courses.some((c) => c.id === course.id)}
-                aria-invalid={selectionError || undefined} aria-describedby={selectionError ? "course-error" : undefined}
+                aria-invalid={selectionError || status?.code === "invalid_participants" || undefined}
+                aria-describedby={selectionError ? "course-error" : errorId("invalid_participants")}
                 onChange={() => setSelectionError(false)} />
               {course.name}
             </label>
@@ -255,13 +261,15 @@ function BlockForm({ event, editor: { block, quick }, options, onSave, onCancel 
           {selectionError && <p role="alert" id="course-error">{errorMessage("invalid_participants")}</p>}
         </fieldset>
         <label className="field">Etapa
-          <select value={stage} onChange={(e) => setStage(e.target.value)}>
+          <select aria-invalid={errorId("invalid_ranking_link") ? true : undefined} aria-describedby={errorId("invalid_ranking_link")}
+            value={stage} onChange={(e) => setStage(e.target.value)}>
             <option value="">Sin etapa</option>
             {options.stages.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
         <label className="field">Disciplina
-          <select key={stage} name="discipline" disabled={!stage} defaultValue={stage === block?.stageId ? block?.disciplineId ?? "" : ""}>
+          <select aria-invalid={errorId("invalid_ranking_link") ? true : undefined} aria-describedby={errorId("invalid_ranking_link")}
+            key={stage} name="discipline" disabled={!stage} defaultValue={stage === block?.stageId ? block?.disciplineId ?? "" : ""}>
             <option value="">Sin disciplina</option>
             {disciplines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>

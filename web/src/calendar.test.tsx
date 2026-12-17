@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, onTestFinished, describe, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import type { components } from "./api/schema.gen.ts";
 import { emulateDialog, fail, me, mockApi, ok, sentTo } from "./test/api.ts";
@@ -214,6 +214,52 @@ describe("Authenticated Calendar management (/calendario)", () => {
     expect(body).not.toHaveProperty("courseIds");
     expect(await screen.findByText("Final")).toBeTruthy();
     expect(screen.getByText("4° A vs. 5° B")).toBeTruthy();
+  });
+
+  test.each([
+    ["invalid_participants", [courses[0]!.name], "Elegí al menos un curso activo"],
+    ["day_out_of_event_range", ["Día"], "El día del bloque"],
+    ["invalid_ranking_link", ["Etapa", "Disciplina"], "La etapa, disciplina o evento"],
+  ] as const)("links %s to the schedule controls and focuses the error", async (code, labels, message) => {
+    const patch = "PATCH " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes, ["GET " + schedule]: ok({ event: makeEvent(), blocks: [match], canManage: true }),
+      [patch]: fail(422, code),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar bloque" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    const error = await screen.findByText(new RegExp(message));
+    expect(error.closest('[role="alert"]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(error)).toBe(true);
+    for (const label of labels) {
+      const field = screen.getByLabelText(label);
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(document.getElementById(field.getAttribute("aria-describedby")!)?.contains(error)).toBe(true);
+    }
+    expect(sentTo(sent, patch)).toHaveLength(1);
+    expect(screen.getByLabelText("Título")).toBeTruthy();
+  });
+
+  test.each(["enable", "delete"])("focuses the alert after a failed %s action", async (action) => {
+    onTestFinished(emulateDialog());
+    const enable = action === "enable";
+    const route = enable ? "PATCH " + schedule : "DELETE " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes,
+      ["GET " + schedule]: ok({ event: makeEvent({ scheduleEnabled: !enable }), blocks: enable ? [] : [match], canManage: true }),
+      [route]: fail(403, "forbidden"),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: enable ? "Activar cronograma" : "Eliminar bloque" }));
+    if (!enable) fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Eliminar" }));
+    const alert = await screen.findByRole("alert");
+    expect(document.activeElement).toBe(alert);
+    expect(sentTo(sent, route)).toHaveLength(1);
+    expect(screen.getByText(enable ? "Activar cronograma" : "Semifinal")).toBeTruthy();
   });
 
   test("focuses invalid fields and confirms schedule block deletion", async ({ onTestFinished }) => {
