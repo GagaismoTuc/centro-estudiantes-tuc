@@ -333,6 +333,9 @@ export function Finance() {
     setBusy(false);
   }
 
+  const availableCategories = categories.filter((c) => c.active && !c.reserved && c.direction === direction);
+  const selectedCategory = availableCategories.find((c) => c.id === category);
+
   return <>
     <header className="page-header"><PageTitle>Caja</PageTitle></header>
     <div className="page-actions">
@@ -349,7 +352,24 @@ export function Finance() {
         <h2>Nuevo movimiento</h2>
         <form {...form.formProps} onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <div className="field"><label htmlFor="finance-direction">Tipo</label><select id="finance-direction" value={direction} onChange={(event) => { setDirection(event.target.value); setCategory(""); }}><option value="income">Ingreso</option><option value="expense">Gasto</option></select></div>
-          <div className="field fund-category-picker"><label htmlFor="finance-category">{"Categor\u00eda"}</label><select id="finance-category" ref={categoryRef} value={category} aria-invalid={!!categoryError || undefined} aria-describedby={categoryError ? "finance-category-error" : undefined} onChange={(event) => { setCategory(event.target.value); setCategoryError(""); }}><option value="">{"Eleg\u00ed una categor\u00eda"}</option>{categories.filter((c) => c.active && !c.reserved && c.direction === direction).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{categoryError && <p id="finance-category-error" role="alert">{categoryError}</p>}</div>
+          <div className="field fund-category-picker">
+            <label htmlFor="finance-category">Categoría</label>
+            <select
+              id="finance-category"
+              ref={categoryRef}
+              value={category}
+              aria-invalid={!!categoryError || undefined}
+              aria-describedby={categoryError ? "finance-category-error" : undefined}
+              onChange={(event) => { setCategory(event.target.value); setCategoryError(""); }}
+            >
+              <option value="">Elegí una categoría</option>
+              {availableCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {selectedCategory && (
+              <span className="field__hint fund-category" aria-hidden="true">{selectedCategory.name}</span>
+            )}
+            {categoryError && <p id="finance-category-error" role="alert">{categoryError}</p>}
+          </div>
           <Field label="Fecha" type="date" {...form.field("date")} value={date} onChange={(event) => setDate(event.target.value)} />
           <Field label="Monto en pesos" inputMode="decimal" {...form.field("amount")} value={amount} onChange={(event) => setAmount(event.target.value)} />
           <OfficerField kind="entry" label={"Descripci\u00f3n"} {...form.field("description")} value={description} onChange={(event) => setDescription(event.target.value)} />

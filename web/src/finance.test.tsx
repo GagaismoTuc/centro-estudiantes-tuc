@@ -68,6 +68,29 @@ test("R15 school admins read the ledger without an entry form", async () => {
   expect(screen.queryByRole("button", { name: "Nuevo movimiento" })).toBeNull();
 });
 
+test("#165 R10 shows the full selected Category and clears it on direction change", async () => {
+  const name = "QA165" + "W".repeat(55);
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })), ...reads,
+    "GET /finance/categories": ok(categories.map((c) => c.id === "c1" ? { ...c, name } : c)),
+    "GET /finance/entries": ok([]),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nuevo movimiento" }));
+  await screen.findByRole("option", { name });
+  const picker = screen.getByRole("combobox", { name: "Categoría" });
+  const preview = (text: string) => screen.queryByText(text, { selector: ".fund-category" });
+  expect(preview(name)).toBeNull();
+  fireEvent.change(picker, { target: { value: "c1" } });
+  expect(preview(name)?.getAttribute("aria-hidden")).toBe("true");
+  fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "expense" } });
+  expect(preview(name)).toBeNull();
+  fireEvent.change(picker, { target: { value: "c3" } });
+  expect(preview("Viajes")).toBeTruthy();
+  expect(sentTo(sent, "POST /finance/entries")).toHaveLength(0);
+});
+
 test("R15 officers record movements and R13 blocks double submission", async () => {
   const sent = mockApi({ "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })), ...reads, "POST /finance/entries": ok(entry, 201) });
   const handler = vi.mocked(fetch).getMockImplementation()!;
