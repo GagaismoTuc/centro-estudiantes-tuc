@@ -9,6 +9,7 @@ import { ThemeSwitch } from "../components/ThemeSwitch.tsx";
 import { formatDate } from "../lib/datetime.ts";
 import { Link, usePathname } from "../lib/router.tsx";
 import { PublicCalendar } from "./PublicCalendar.tsx";
+import { PublicSchedule } from "./PublicSchedule.tsx";
 import { PublicRanking } from "./PublicRanking.tsx";
 
 type PublicSchool = components["schemas"]["PublicSchool"];
@@ -87,7 +88,8 @@ function MissingSchool() {
 
 function LoadedSchoolPortal({ slug }: { slug: string }) {
   const pathname = usePathname();
-  const view = portalView(pathname);
+  const eventId = /^\/escuela\/[^/]+\/eventos\/([^/]+)\/cronograma\/?$/.exec(pathname)?.[1];
+  const view = eventId ? "cronogramas" : portalView(pathname);
   const [state, setState] = useState<PortalState>({ status: "loading" });
   const [selectedYearId, setSelectedYearId] = useState("");
   const selectId = useId();
@@ -199,8 +201,9 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
     },
     {
       title: "Cronogramas",
-      text: "Horarios, espacios y cruces por jornada con actualización liviana.",
-      icon: "home",
+      text: "Elegí un evento del calendario para ver los horarios, espacios y cruces.",
+      icon: "calendar",
+      to: calendarHref,
     },
   ];
   if (school.publicAccountabilityEnabled) {
@@ -238,7 +241,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
           </Link>
         </nav>
 
-        <section className="panel" aria-labelledby={yearHeadingId}>
+        {!eventId && <section className="panel" aria-labelledby={yearHeadingId}>
           <h2 id={yearHeadingId}>Estado del ciclo</h2>
           {school.schoolYears.length === 0 ? (
             <p className="muted">Todavía no hay ciclos lectivos publicados para esta escuela.</p>
@@ -272,7 +275,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
               </>
             )
           )}
-        </section>
+        </section>}
 
         {view === "home" && (
           <>
@@ -317,20 +320,11 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
 
         {view === "calendario" && <PublicCalendar slug={slug} schoolYear={selectedYear} />}
 
-        {view === "cronogramas" && (
-          <section className="panel">
-            <h2>Cronogramas</h2>
-            <p className="muted">Esta sección estará disponible próximamente en el portal público.</p>
-            <div className="panel__actions">
-              <Link className="button button--secondary button--small" to={calendarHref}>
-                Volver al calendario
-              </Link>
-              <Link className="button button--secondary button--small" to={homeHref}>
-                Ir al inicio
-              </Link>
-            </div>
-          </section>
-        )}
+        {view === "cronogramas" && (eventId ? (
+          <PublicSchedule key={pathname} slug={slug} eventId={eventId} />
+        ) : (
+          <PublicCalendar slug={slug} schoolYear={selectedYear} />
+        ))}
 
         {view === "unknown" && (
           <section className="panel">

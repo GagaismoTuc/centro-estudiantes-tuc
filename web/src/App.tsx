@@ -27,6 +27,7 @@ import { Members } from "./screens/Members.tsx";
 import { ResetPassword } from "./screens/ResetPassword.tsx";
 import { PublicSchoolPortal } from "./screens/PublicSchoolPortal.tsx";
 import { Calendar } from "./screens/Calendar.tsx";
+import { EventSchedule } from "./screens/EventSchedule.tsx";
 import { Ranking } from "./screens/Ranking.tsx";
 import { SchoolYears } from "./screens/SchoolYears.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -119,6 +120,12 @@ function Routes() {
   if (path === "/centro-de-estudiantes" && hasRole(me, "veedor")) return <Redirect to="/eleccion" />;
   if ((path === "/padron" || path === "/miembros") && !hasRole(me, "school_admin")) return <Redirect to="/" />;
   if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos" || path === "/calendario" || path === "/ranking") && me.role === null) return <Redirect to="/" />;
+
+  const eventId = /^\/eventos\/([^/]+)\/cronograma\/?$/.exec(path)?.[1];
+  if (eventId) {
+    if (me.role === null) return <Redirect to="/" />;
+    return <AppShell page="Cronograma"><EventSchedule key={eventId} id={eventId} /></AppShell>;
+  }
 
   const route = shellRoutes[path];
   return (

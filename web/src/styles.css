@@ -1926,6 +1926,7 @@ select[aria-invalid="true"] {
   font-weight: 500;
   cursor: pointer;
 }
+
 .calendar-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

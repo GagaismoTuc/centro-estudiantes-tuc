@@ -180,6 +180,63 @@ describe("Public School portal Calendar (/escuela/:slug/calendario)", () => {
     expect(screen.getByText(/No hay actividades publicadas en la categoría «Institucional»/i)).toBeTruthy();
   });
 
+  test("opens the public schedule, filters by day and shift and refreshes only the schedule over HTTP", async () => {
+    const ws = vi.fn();
+    const stream = vi.fn();
+    vi.stubGlobal("WebSocket", ws);
+    vi.stubGlobal("EventSource", stream);
+    const event = makePublicEvent();
+    const opening: components["schemas"]["PublicScheduleBlock"] = {
+      id: "opening", day: event.startsOn, startTime: "08:00", endTime: "09:00", shift: "morning",
+      title: "Apertura", stageId: null, stageName: null, disciplineId: null, disciplineName: null,
+      participantMode: "all", courses: [], space: "Patio", status: "scheduled", pointsAtStake: null, statusNote: null,
+    };
+    const final: typeof opening = {
+      ...opening, id: "final", day: event.endsOn, title: "Final de vóley", shift: "afternoon",
+      startTime: "15:00", endTime: "16:00", participantMode: "courses", pointsAtStake: 25,
+      courses: ["4° A", "5° B"].map((name) => ({ id: name, name, badge: null, color: null, archived: false })),
+    };
+    const route = "GET /public/schools/normal-1/events/pev-1/schedule";
+    const blocks = [opening, { ...opening, id: "assembly", title: "Asamblea", day: final.day }, final];
+    const moved = { ...final, status: "rescheduled", space: "Salón", statusNote: "Movido al salón por lluvia" };
+    const sent = mockApi({
+      "GET /public/schools/normal-1": ok({
+        slug: "normal-1", schoolName: "Escuela Normal 1", schoolYears: [year2026], publicAccountabilityEnabled: false,
+      }),
+      "GET /public/schools/normal-1/events": ok({ schoolYearId: year2026.id, events: [event] }),
+      [route]: [ok({ event, blocks }), ok({ event, blocks: [opening, blocks[1], moved] })],
+    });
+
+    renderAt("/escuela/normal-1/calendario");
+    fireEvent.click(await screen.findByRole("link", { name: /Ver cronograma/ }));
+    expect(window.location.pathname).toBe("/escuela/normal-1/eventos/pev-1/cronograma");
+    expect(window.location.search).toBe("?ciclo=y-2026");
+    expect(await screen.findByText("Apertura")).toBeTruthy();
+    expect(screen.getByText("Todos los cursos")).toBeTruthy();
+    expect(screen.queryByText(final.title)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Día" }), { target: { value: final.day } });
+    expect(screen.getByText("Asamblea")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Turno" }), { target: { value: "afternoon" } });
+    expect(screen.queryByText("Asamblea")).toBeNull();
+    expect(screen.getByText(final.title)).toBeTruthy();
+    expect(screen.getByText(/4° A vs. 5° B/)).toBeTruthy();
+    expect(screen.getByText(/25 puntos/)).toBeTruthy();
+    expect(screen.getByText(/15:00/)).toBeTruthy();
+    expect(screen.getByText("Programado")).toBeTruthy();
+    expect(sentTo(sent, route)).toHaveLength(1);
+
+    const count = sent.length;
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+    expect(await screen.findByText(moved.statusNote)).toBeTruthy();
+    expect(screen.getByText("Reprogramado")).toBeTruthy();
+    expect(screen.getByText("Salón")).toBeTruthy();
+    expect(screen.queryByText("Asamblea")).toBeNull();
+    expect(sent.slice(count).map(({ method, path }) => method + " " + path)).toEqual([route]);
+    expect(sentTo(sent, "GET /auth/me")).toHaveLength(0);
+    expect(ws).not.toHaveBeenCalled();
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   test("switches School year archive via ?ciclo= and handles unknown slug cleanly", async () => {
     mockApi({
       "GET /public/schools/tecnica-2": ok({
