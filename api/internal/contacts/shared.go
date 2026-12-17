@@ -406,7 +406,7 @@ func resolveCopyHeadingID(ctx context.Context, tx pgx.Tx, tenantID, headingName 
 	err = tx.QueryRow(ctx, `
 		SELECT id::text
 		FROM contact_headings
-		WHERE tenant_id = $1 AND archived_at IS NULL AND lower(name) = 'otros'
+		WHERE tenant_id = $1 AND archived_at IS NULL AND normalize_name_key(name) = 'otros'
 		LIMIT 1`,
 		tenantID,
 	).Scan(&headingID)
@@ -428,7 +428,7 @@ func resolveCopyHeadingID(ctx context.Context, tx pgx.Tx, tenantID, headingName 
 	if err := tx.QueryRow(ctx, `
 		SELECT id::text
 		FROM contact_headings
-		WHERE tenant_id = $1 AND archived_at IS NULL AND lower(name) = 'otros'
+		WHERE tenant_id = $1 AND archived_at IS NULL AND normalize_name_key(name) = 'otros'
 		LIMIT 1`,
 		tenantID,
 	).Scan(&headingID); err != nil {

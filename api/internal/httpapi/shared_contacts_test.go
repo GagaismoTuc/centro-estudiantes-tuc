@@ -1059,4 +1059,19 @@ func TestCopySharedContactReusesAccentEquivalentHeading(t *testing.T) {
 	if copiedC.HeadingName != "otros" {
 		t.Fatalf("copiedC fallback heading = %q, want otros", copiedC.HeadingName)
 	}
+
+	fD := newFixture(t, ctx)
+	_, officerD, _, _ := fD.signInMFA(t, ctx, "officer")
+	var fallbackID string
+	if err := tdb.Super.QueryRow(ctx, `INSERT INTO contact_headings (tenant_id, name) VALUES ($1, 'Ótros') RETURNING id::text`, fD.tenant).Scan(&fallbackID); err != nil {
+		t.Fatal(err)
+	}
+	rec = fD.do(http.MethodPost, "/api/shared-contacts/"+sh.ID+"/copy", "", ip, officerD, nil)
+	copiedD := decodeJSON[contactWithShareDTO](t, rec, http.StatusCreated)
+	if copiedD.HeadingID != fallbackID || copiedD.HeadingName != "Ótros" {
+		t.Fatal("copy did not reuse the existing accent-equivalent fallback heading")
+	}
+	if got := decodeJSON[[]headingDTO](t, fD.do(http.MethodGet, "/api/contacts/headings", "", ip, officerD, nil), http.StatusOK); len(got) != 1 {
+		t.Fatalf("got %d headings after copying, want 1", len(got))
+	}
 }
