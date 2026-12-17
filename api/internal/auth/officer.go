@@ -55,6 +55,20 @@ func (c *OfficerChecker) IsOfficer(ctx context.Context, tx pgx.Tx, tenant, userI
 	return ok, err
 }
 
+func (c *OfficerChecker) CanReadBoardRecords(ctx context.Context, tx pgx.Tx, tenant, userID string) (bool, error) {
+	officer, err := c.IsOfficer(ctx, tx, tenant, userID)
+	if err != nil || officer {
+		return officer, err
+	}
+	var allowed bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM memberships
+			WHERE tenant_id = $1 AND user_id = $2 AND role IN ('school_admin', 'veedor')
+		)`, tenant, userID).Scan(&allowed)
+	return allowed, err
+}
+
 // RequireOfficer publishes any due closed Election in tx, requires sess to hold the Officer role in
 // its active tenant (ErrForbidden), and then requires a verified second factor (ErrMFARequired).
 func (c *OfficerChecker) RequireOfficer(ctx context.Context, tx pgx.Tx, sess Session) error {

@@ -30,7 +30,14 @@ type Budget struct {
 	ID, EventID, Name, StartsOn, EndsOn string
 	Archived                            bool
 }
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool     *pgxpool.Pool
+	officers *auth.OfficerChecker
+}
+
+func (s *Store) SetPublisher(publish auth.ElectionPublisher) {
+	s.officers = auth.NewOfficerChecker(publish)
+}
 
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
@@ -45,12 +52,15 @@ func (s *Store) asReader(ctx context.Context, sess auth.Session, fn func(pgx.Tx)
 	return s.withRole(ctx, sess, true, fn)
 }
 func (s *Store) withRole(ctx context.Context, sess auth.Session, read bool, fn func(pgx.Tx) error) error {
-	if sess.TenantID == "" {
+	if sess.TenantID == "" || sess.UserID == "" {
 		return ErrForbidden
 	}
 	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		var allowed bool
-		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id=$1 AND m.user_id=$2 AND (m.role='officer' OR ($3 AND m.role IN ('school_admin','veedor')) OR EXISTS (SELECT 1 FROM officer_positions p WHERE p.tenant_id=m.tenant_id AND p.roster_member_id=m.roster_member_id)))`, sess.TenantID, sess.UserID, read).Scan(&allowed)
+		check := s.officers.IsOfficer
+		if read {
+			check = s.officers.CanReadBoardRecords
+		}
+		allowed, err := check(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}

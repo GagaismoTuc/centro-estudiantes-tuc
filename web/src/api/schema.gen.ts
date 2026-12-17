@@ -570,7 +570,7 @@ export interface paths {
         put?: never;
         /**
          * Create an event budget
-         * @description Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
          */
         post: operations["postEventBudget"];
         delete?: never;
@@ -588,10 +588,16 @@ export interface paths {
         };
         /** Get an event budget and calculated totals */
         get: operations["getEventBudget"];
-        /** Update an event budget */
+        /**
+         * Update an event budget
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         put: operations["putEventBudget"];
         post?: never;
-        /** Delete an event budget without linked entries */
+        /**
+         * Delete an event budget without linked entries
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         delete: operations["deleteEventBudget"];
         options?: never;
         head?: never;
@@ -607,7 +613,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Archive an event budget */
+        /**
+         * Archive an event budget
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         post: operations["postEventBudgetArchive"];
         delete?: never;
         options?: never;
@@ -624,7 +633,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a budget line */
+        /**
+         * Add a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         post: operations["postEventBudgetLine"];
         delete?: never;
         options?: never;
@@ -640,10 +652,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a budget line */
+        /**
+         * Replace a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         put: operations["putEventBudgetLine"];
         post?: never;
-        /** Delete a budget line */
+        /**
+         * Delete a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         delete: operations["deleteEventBudgetLine"];
         options?: never;
         head?: never;
@@ -665,7 +683,7 @@ export interface paths {
         put?: never;
         /**
          * Create a contact heading
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContactHeading"];
         delete?: never;
@@ -686,14 +704,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an unused contact heading
-         * @description Officers with a two-factor session only. "otros" and headings with contacts cannot be deleted.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" and headings with contacts cannot be deleted.
          */
         delete: operations["deleteContactHeading"];
         options?: never;
         head?: never;
         /**
          * Rename a contact heading
-         * @description Officers with a two-factor session only. "otros" cannot be renamed.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be renamed.
          */
         patch: operations["patchContactHeading"];
         trace?: never;
@@ -709,7 +727,7 @@ export interface paths {
         put?: never;
         /**
          * Archive a contact heading
-         * @description Officers with a two-factor session only. "otros" cannot be archived.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be archived.
          */
         post: operations["postContactHeadingArchive"];
         delete?: never;
@@ -733,7 +751,7 @@ export interface paths {
         put?: never;
         /**
          * Create a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContact"];
         delete?: never;
@@ -754,14 +772,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         delete: operations["deleteContact"];
         options?: never;
         head?: never;
         /**
          * Update a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         patch: operations["patchContact"];
         trace?: never;
@@ -777,7 +795,7 @@ export interface paths {
         put?: never;
         /**
          * Add a dated reference price to a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContactReferencePrice"];
         delete?: never;
@@ -798,7 +816,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a reference price from a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         delete: operations["deleteContactReferencePrice"];
         options?: never;
@@ -817,12 +835,12 @@ export interface paths {
         put?: never;
         /**
          * Share a contact with the platform-wide shared directory
-         * @description Officers with a two-factor session only. Copies the shareable fields (excluding notes and source school) into a pending shared-directory entry for Platform admin approval. Sharing a contact that already has an approved entry creates a new pending version while keeping the approved entry visible until the new version is approved.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Copies the shareable fields (excluding notes and source school) into a pending shared-directory entry for Platform admin approval. Sharing a contact that already has an approved entry creates a new pending version while keeping the approved entry visible until the new version is approved.
          */
         post: operations["postContactShare"];
         /**
          * Withdraw a shared contact from the shared directory
-         * @description Officers with a two-factor session only. Withdraws any pending or approved share requests for the contact so it is no longer listed in the shared directory.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Withdraws any pending or approved share requests for the contact so it is no longer listed in the shared directory.
          */
         delete: operations["deleteContactShare"];
         options?: never;
@@ -861,7 +879,7 @@ export interface paths {
         put?: never;
         /**
          * Copy an approved shared contact into the active school's directory
-         * @description Officers with a two-factor session only. Creates an independent copy (without notes or source school) under the active heading of matching name (case-insensitive) or "otros".
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Creates an independent copy (without notes or source school) under the active heading of matching name (case-insensitive) or "otros".
          */
         post: operations["postSharedContactCopy"];
         delete?: never;
