@@ -107,6 +107,11 @@ func TestAccentInsensitiveNamesMigrationRejectsDuplicatesWithoutMerging(t *testi
 		t.Fatal("UpTo(52) succeeded despite colliding heading and category rows")
 	}
 	msg := err.Error()
+	for _, name := range []string{"Fotografía", "fotografia", "Útiles", "utiles"} {
+		if strings.Contains(msg, name) {
+			t.Fatal("migration error exposes a user-provided name")
+		}
+	}
 	for _, want := range []string{"contact_headings", "finance_categories", "no rows were merged"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("migration error %q missing %q", msg, want)

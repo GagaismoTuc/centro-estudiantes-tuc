@@ -23,13 +23,13 @@ DECLARE
 BEGIN
     SELECT
         count(*),
-        string_agg(format('tenant %s: %s', tenant_id, names), '; ' ORDER BY tenant_id, norm_name)
+        string_agg(format('tenant %s: %s', tenant_id, ids), '; ' ORDER BY tenant_id, norm_name)
     INTO heading_dups, heading_info
     FROM (
         SELECT
             tenant_id,
             normalize_name_key(name) AS norm_name,
-            string_agg(quote_literal(name), ', ' ORDER BY name, id) AS names
+            string_agg(id::text, ', ' ORDER BY id) AS ids
         FROM contact_headings
         GROUP BY tenant_id, 2
         HAVING count(*) > 1
@@ -41,14 +41,14 @@ BEGIN
 
     SELECT
         count(*),
-        string_agg(format('tenant %s (%s): %s', tenant_id, direction, names), '; ' ORDER BY tenant_id, direction, norm_name)
+        string_agg(format('tenant %s (%s): %s', tenant_id, direction, ids), '; ' ORDER BY tenant_id, direction, norm_name)
     INTO category_dups, category_info
     FROM (
         SELECT
             tenant_id,
             direction,
             normalize_name_key(name) AS norm_name,
-            string_agg(quote_literal(name), ', ' ORDER BY name, id) AS names
+            string_agg(id::text, ', ' ORDER BY id) AS ids
         FROM finance_categories
         GROUP BY tenant_id, direction, 3
         HAVING count(*) > 1
