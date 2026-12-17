@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/notes"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx/notes"
 )
 
 func TestGenericTemplatesAreEmbeddedAndFillable(t *testing.T) {

@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx"
-	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/notes"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx/notes"
 )
 
 func TestClassifyTemplateFields(t *testing.T) {
-	template, err := os.ReadFile("../docx/testdata/word-template.docx")
+	template, err := os.ReadFile("../testdata/word-template.docx")
 	if err != nil {
 		t.Fatal(err)
 	}
