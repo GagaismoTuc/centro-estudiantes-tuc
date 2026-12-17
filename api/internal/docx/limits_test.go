@@ -133,6 +133,27 @@ func TestValidateRejectsIncludePicture(t *testing.T) {
 		t.Fatalf("uppercase XML part: expected unsafe template error, got %v", err)
 	}
 }
+
+func TestValidateConflictingPartTypes(t *testing.T) {
+	const xmlPart = `<Override PartName="/word/document.dat" ContentType="application/xml"/>`
+	const binaryPart = `<Override PartName="/word/Document.dat" ContentType="application/octet-stream"/>`
+	const sameType = `<Override PartName="/word/Document.dat" ContentType="APPLICATION/XML"/>`
+	validate := func(parts string) error {
+		return docx.Validate(archive(t, map[string]string{
+			"[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` + parts + `</Types>`,
+			"word/document.dat":   `<document/>`,
+		}))
+	}
+	for _, parts := range []string{xmlPart + binaryPart, binaryPart + xmlPart} {
+		if err := validate(parts); !errors.Is(err, docx.ErrUnsafeTemplate) {
+			t.Fatalf("conflicting part types: got %v, want unsafe template", err)
+		}
+	}
+	if err := validate(xmlPart + sameType); err != nil {
+		t.Fatalf("equivalent part types: %v", err)
+	}
+}
+
 func testUnsafe(t *testing.T, xml, name string) {
 	t.Helper()
 	if err := docx.Validate(archive(t, map[string]string{name: xml})); !errors.Is(err, docx.ErrUnsafeTemplate) {

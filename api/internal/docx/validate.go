@@ -73,7 +73,12 @@ func Validate(template []byte) error {
 		defaults[strings.ToLower(d.Extension)] = strings.ToLower(d.Type)
 	}
 	for _, o := range types.Overrides {
-		overrides[strings.ToLower(strings.TrimPrefix(o.Part, "/"))] = strings.ToLower(o.Type)
+		name := strings.ToLower(strings.TrimPrefix(o.Part, "/"))
+		contentType := strings.ToLower(o.Type)
+		if previous, ok := overrides[name]; ok && previous != contentType {
+			return ErrUnsafeTemplate
+		}
+		overrides[name] = contentType
 	}
 	for _, file := range archive.File {
 		name := strings.ToLower(file.Name)
