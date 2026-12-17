@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
@@ -13,6 +14,7 @@ import (
 
 var (
 	ErrCategoryName     = errors.New("finance: name required")
+	ErrCategoryNameLong = errors.New("finance: category name too long")
 	ErrCategoryExists   = errors.New("finance: category exists")
 	ErrCategoryInUse    = errors.New("finance: category in use")
 	ErrReservedCategory = errors.New("finance: category reserved")
@@ -39,11 +41,22 @@ func categoryConflict(err error) error {
 	}
 	return err
 }
+
+func validateCategoryName(name string) error {
+	if name == "" {
+		return ErrCategoryName
+	}
+	if utf8.RuneCountInString(name) > 60 {
+		return ErrCategoryNameLong
+	}
+	return nil
+}
+
 func (s *Store) AddCategory(ctx context.Context, sess auth.Session, name, direction string) (out Category, err error) {
 	err = s.withCategoryWriter(ctx, sess, func(tx pgx.Tx) error {
 		name = strings.TrimSpace(name)
-		if name == "" {
-			return ErrCategoryName
+		if err := validateCategoryName(name); err != nil {
+			return err
 		}
 		if direction != "income" && direction != "expense" {
 			return ErrCategory
@@ -70,8 +83,8 @@ func (s *Store) ChangeCategory(ctx context.Context, sess auth.Session, id, opera
 		switch operation {
 		case "rename":
 			name = strings.TrimSpace(name)
-			if name == "" {
-				return ErrCategoryName
+			if err := validateCategoryName(name); err != nil {
+				return err
 			}
 			e = categoryConflict(tx.QueryRow(ctx, `UPDATE finance_categories SET name=$3 WHERE tenant_id=$1 AND id=$2 RETURNING name`, sess.TenantID, id, name).Scan(&out.Name))
 		case "archive":

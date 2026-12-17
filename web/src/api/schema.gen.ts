@@ -3539,6 +3539,24 @@ export interface components {
                 };
             };
         };
+        /** @description Malformed JSON, unknown fields or trailing data (`bad_request`). */
+        InvalidJsonBody: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Request body exceeds the endpoint limit (`body_too_large`). */
+        JsonBodyTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Body is not JSON, has unknown fields or trailing data, or exceeds 4 KiB (`bad_request`). */
         BadRequest: {
             headers: {
@@ -4752,7 +4770,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudget"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Referenced event not found in active school (`not_found`). */
@@ -4773,7 +4791,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description name_required or invalid_range. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4841,7 +4860,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudget"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget not found. */
@@ -4862,7 +4881,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid name or range. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4973,7 +4993,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudgetLine"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget, heading or contact not found. */
@@ -4994,7 +5014,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid line. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid line, including a description over 200 characters (`description_too_long`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5030,7 +5051,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudgetLine"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget or line not found. */
@@ -5051,7 +5072,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid line. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid line, including a description over 200 characters (`description_too_long`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5147,7 +5169,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContactHeading"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Another heading already uses that name regardless of case (`heading_exists`). */
@@ -5159,7 +5181,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Empty heading name (`name_required`). */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Empty (`name_required`) or overlong (`name_too_long`) heading name. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5234,7 +5257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContactHeading"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Heading not found in the active school (`not_found`). */
@@ -5255,7 +5278,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Empty heading name (`name_required`). */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Empty (`name_required`) or overlong (`name_too_long`) heading name. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6759,6 +6783,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceCategory"];
                 };
             };
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category already exists. */
@@ -6773,6 +6798,7 @@ export interface operations {
                     };
                 };
             };
+            413: components["responses"]["JsonBodyTooLarge"];
             /** @description Invalid category input. */
             422: {
                 headers: {
@@ -6781,7 +6807,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        error: "name_required" | "invalid_category";
+                        error: "name_required" | "name_too_long" | "invalid_category";
                     };
                 };
             };
@@ -6854,6 +6880,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceCategory"];
                 };
             };
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category not found. */
@@ -6877,7 +6904,8 @@ export interface operations {
                     };
                 };
             };
-            /** @description Category name is required. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Category name is required and must not exceed 60 characters. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6885,7 +6913,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        error: "name_required";
+                        error: "name_required" | "name_too_long";
                     };
                 };
             };
@@ -7024,7 +7052,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceEntry"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category, event, event budget or heading not found in the active school (`not_found`). */
@@ -7036,6 +7064,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["JsonBodyTooLarge"];
             /** @description Invalid input: `invalid_amount`, `invalid_date`, `future_date`, `description_required`, `description_too_long`, `invalid_category`, `reserved_category`, `invalid_event_link`, `heading_not_in_budget`. */
             422: {
                 headers: {

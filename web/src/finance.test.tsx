@@ -68,6 +68,29 @@ test("R15 school admins read the ledger without an entry form", async () => {
   expect(screen.queryByRole("button", { name: "Nuevo movimiento" })).toBeNull();
 });
 
+test("#165 R10 shows the full selected Category and clears it on direction change", async () => {
+  const name = "QA165" + "W".repeat(55);
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })), ...reads,
+    "GET /finance/categories": ok(categories.map((c) => c.id === "c1" ? { ...c, name } : c)),
+    "GET /finance/entries": ok([]),
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nuevo movimiento" }));
+  await screen.findByRole("option", { name });
+  const picker = screen.getByRole("combobox", { name: "Categoría" });
+  const preview = (text: string) => screen.queryByText(text, { selector: ".fund-category" });
+  expect(preview(name)).toBeNull();
+  fireEvent.change(picker, { target: { value: "c1" } });
+  expect(preview(name)?.getAttribute("aria-hidden")).toBe("true");
+  fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "expense" } });
+  expect(preview(name)).toBeNull();
+  fireEvent.change(picker, { target: { value: "c3" } });
+  expect(preview("Viajes")).toBeTruthy();
+  expect(sentTo(sent, "POST /finance/entries")).toHaveLength(0);
+});
+
 test("R15 officers record movements and R13 blocks double submission", async () => {
   const sent = mockApi({ "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })), ...reads, "POST /finance/entries": ok(entry, 201) });
   const handler = vi.mocked(fetch).getMockImplementation()!;
@@ -639,4 +662,64 @@ test("#187 R2 and R6 officer tags a movement with an unbudgeted Event without re
   expect(body).not.toHaveProperty("eventBudgetId");
   expect(body).not.toHaveProperty("headingId");
   expect(await screen.findByText("Evento: Torneo Intercolegial")).toBeTruthy();
+});
+
+test.each(["add", "rename", "entry"])("#165 R9 Fund limit and focused errors: %s", async (action) => {
+  const movement = action === "entry";
+  const rename = action === "rename";
+  const route = movement ? "POST /finance/entries" : rename ? "PATCH /finance/categories/c1" : "POST /finance/categories";
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })), ...reads,
+    [route]: [fail(422, movement ? "description_too_long" : "name_too_long"), fail(413, "body_too_large")],
+  });
+  window.history.replaceState(null, "", "/caja");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: movement ? "Nuevo movimiento" : "Categorías" }));
+  if (movement) {
+    await screen.findByRole("option", { name: "Ventas" });
+    fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "c1" } });
+    fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "1" } });
+  } else if (rename) {
+    const row = (await screen.findByText("Ventas", { selector: "strong" })).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Renombrar" }));
+  }
+  const input = screen.getByLabelText(movement ? "Descripción" : rename ? "Nuevo nombre" : "Nombre de la categoría");
+  const limit = movement ? 500 : 60;
+  const error = movement ? "La descripción puede tener hasta 500 caracteres." : "Acortá el nombre de la categoría a 60 caracteres como máximo.";
+  const hint = `Máximo: ${limit} caracteres.`;
+  expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe(hint);
+  const full = "🎨".repeat(limit);
+  expect((input as HTMLInputElement).maxLength).toBe(movement ? 8192 : 4096);
+  const excess = "ñ".repeat(movement ? 501 : 318);
+  input.focus();
+  fireEvent.change(input, { target: { value: excess } });
+  expect((input as HTMLInputElement).value).toBe(excess);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  const warning = screen.getByText(error);
+  expect(input.getAttribute("aria-describedby")!.split(" ").some((id) => document.getElementById(id)?.contains(warning))).toBe(true);
+  expect(sentTo(sent, route)).toHaveLength(0);
+  fireEvent.change(input, { target: { value: " " + full + " " } });
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  fireEvent.change(input, { target: { value: "\u0085" + full + " " } });
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  expect(screen.queryByText(error)).toBeNull();
+  const submit = screen.getByRole("button", { name: movement ? "Guardar" : rename ? "Guardar nombre" : "Agregar categoría" });
+  fireEvent.click(submit);
+  const message = await screen.findByText(error);
+  expect(sentTo(sent, route)[0]?.body).toMatchObject({ [movement ? "description" : "name"]: full });
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(input);
+  const ids = input.getAttribute("aria-describedby")!.split(" ");
+  expect(ids.some((id) => document.getElementById(id)?.contains(message))).toBe(true);
+  fireEvent.click(submit);
+  const bodyError = await screen.findByText("El pedido es demasiado grande.");
+  expect(document.activeElement?.contains(bodyError)).toBe(true);
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  fireEvent.change(input, { target: { value: excess } });
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(sentTo(sent, route)).toHaveLength(2);
 });

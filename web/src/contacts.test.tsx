@@ -323,3 +323,57 @@ test("editing a contact keeps existing observaciones and limits", async () => {
   fireEvent.click(within(screen.getByTestId("contact-c-1")).getByRole("button",{name:"Editar"}));
   const field=screen.getByLabelText("Observaciones") as HTMLTextAreaElement; expect(field.value).toBe("Armado incluido"); expect(field.maxLength).toBe(2000);
 });
+
+test.each([false, true])("#165 R9 heading limit and focused errors (rename: %s)", async (rename) => {
+  const route = rename ? "PATCH /contacts/headings/h-art" : "POST /contacts/headings";
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+    "GET /contacts/headings": ok(sampleHeadings),
+    [route]: [fail(422, "name_too_long"), fail(413, "body_too_large")],
+  });
+  window.history.replaceState(null, "", "/contactos/rubros");
+  render(<App />);
+  const row = await screen.findByTestId("heading-h-art");
+  if (rename) fireEvent.click(within(row).getByRole("button", { name: "Renombrar" }));
+  const input = screen.getByLabelText(rename ? "Nuevo nombre" : "Nombre del rubro");
+  const hint = "Máximo: 60 caracteres.";
+  expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe(hint);
+  const full = "🎨".repeat(60);
+  expect((input as HTMLInputElement).maxLength).toBe(4096);
+  const excess = "ñ".repeat(61);
+  input.focus();
+  fireEvent.change(input, { target: { value: excess } });
+  expect((input as HTMLInputElement).value).toBe(excess);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  const warning = screen.getByText("Acortá el nombre del rubro a 60 caracteres como máximo.");
+  expect(input.getAttribute("aria-describedby")!.split(" ").some((id) => document.getElementById(id)?.contains(warning))).toBe(true);
+  expect(sentTo(sent, route)).toHaveLength(0);
+  fireEvent.change(input, { target: { value: " " + full + " " } });
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  fireEvent.change(input, { target: { value: "\u0085" + full + " " } });
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  expect(screen.queryByText("Acortá el nombre del rubro a 60 caracteres como máximo.")).toBeNull();
+  const submit = screen.getByRole("button", { name: rename ? "Guardar" : "Agregar rubro" });
+  fireEvent.click(submit);
+  const message = await screen.findByText("Acortá el nombre del rubro a 60 caracteres como máximo.");
+  expect(sentTo(sent, route)[0]?.body).toMatchObject({ name: full });
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(input);
+  const ids = input.getAttribute("aria-describedby")!.split(" ");
+  expect(ids.some((id) => document.getElementById(id)?.contains(message))).toBe(true);
+  fireEvent.click(submit);
+  const bodyError = await screen.findByText("El pedido es demasiado grande.");
+  expect(document.activeElement?.contains(bodyError)).toBe(true);
+  expect(input.hasAttribute("aria-invalid")).toBe(false);
+  fireEvent.change(input, { target: { value: excess } });
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByText("Acortá el nombre del rubro a 60 caracteres como máximo.")).toBeTruthy();
+  submit.focus();
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(sentTo(sent, route)).toHaveLength(2);
+});
