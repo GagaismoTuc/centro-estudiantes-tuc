@@ -77,7 +77,7 @@ export function ContactHeadings() {
     const name = newName.trim();
     if (!name || Array.from(name).length > 60) {
       setCreateError(name ? errorMessage("name_too_long", "heading") : "Escribí el nombre del rubro.");
-      focusNext.current = createRef.current;
+      createRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -106,7 +106,7 @@ export function ContactHeadings() {
     const name = editName.trim();
     if (!name || Array.from(name).length > 60) {
       setEditError(name ? errorMessage("name_too_long", "heading") : "Escribí el nuevo nombre del rubro.");
-      focusNext.current = editRef.current;
+      editRef.current?.focus();
       return;
     }
     setBusy(true);

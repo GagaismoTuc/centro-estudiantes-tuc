@@ -358,5 +358,9 @@ test.each([false, true])("#165 R9 heading limit and focused errors (rename: %s)"
   expect(document.activeElement).toBe(input);
   expect(input.getAttribute("aria-invalid")).toBe("true");
   expect(screen.getByText("Acortá el nombre del rubro a 60 caracteres como máximo.")).toBeTruthy();
+  submit.focus();
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
   expect(sentTo(sent, route)).toHaveLength(2);
 });
