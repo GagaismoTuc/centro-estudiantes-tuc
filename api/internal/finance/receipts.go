@@ -75,19 +75,7 @@ func (s *Store) withReceiptReader(ctx context.Context, sess auth.Session, fn fun
 		return ErrForbidden
 	}
 	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		var allowed bool
-		err := tx.QueryRow(ctx, `
-			SELECT EXISTS (
-				SELECT 1 FROM memberships m
-				WHERE m.tenant_id = $1 AND m.user_id = $2
-				  AND (
-					  m.role IN ('school_admin', 'officer', 'veedor')
-					  OR EXISTS (
-						  SELECT 1 FROM officer_positions p
-						  WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-					  )
-				  )
-			)`, sess.TenantID, sess.UserID).Scan(&allowed)
+		allowed, err := s.officers.CanReadBoardRecords(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}

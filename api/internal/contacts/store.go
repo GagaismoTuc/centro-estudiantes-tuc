@@ -141,8 +141,13 @@ type CreateReferencePriceInput struct {
 
 // Store runs contact directory operations through the application pool.
 type Store struct {
-	pool *pgxpool.Pool
-	now  func() time.Time
+	pool     *pgxpool.Pool
+	now      func() time.Time
+	officers *auth.OfficerChecker
+}
+
+func (s *Store) SetPublisher(publish auth.ElectionPublisher) {
+	s.officers = auth.NewOfficerChecker(publish)
 }
 
 // NewStore returns a Store using pool and clock now. It panics when now is nil.
@@ -166,45 +171,27 @@ func (s *Store) AuthorizeWrite(ctx context.Context, sess auth.Session) error {
 }
 
 func (s *Store) asReader(ctx context.Context, sess auth.Session, fn func(pgx.Tx) error) error {
-	return s.withRole(ctx, sess, `
-		SELECT EXISTS (
-			SELECT 1 FROM memberships m
-			WHERE m.tenant_id = $1 AND m.user_id = $2
-			  AND (
-				  m.role IN ('school_admin', 'officer', 'veedor')
-				  OR EXISTS (
-					  SELECT 1 FROM officer_positions p
-					  WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-				  )
-			  )
-		)`, fn)
+	return s.withRole(ctx, sess, true, fn)
 }
 
 func (s *Store) asOfficer(ctx context.Context, sess auth.Session, fn func(pgx.Tx) error) error {
-	return s.withRole(ctx, sess, `
-		SELECT EXISTS (
-			SELECT 1 FROM memberships m
-			WHERE m.tenant_id = $1 AND m.user_id = $2
-			  AND (
-				  m.role = 'officer'
-				  OR EXISTS (
-					  SELECT 1 FROM officer_positions p
-					  WHERE p.tenant_id = m.tenant_id AND p.roster_member_id = m.roster_member_id
-				  )
-			  )
-		)`, fn)
+	return s.withRole(ctx, sess, false, fn)
 }
 
-func (s *Store) withRole(ctx context.Context, sess auth.Session, roleQuery string, fn func(pgx.Tx) error) error {
-	if sess.TenantID == "" {
+func (s *Store) withRole(ctx context.Context, sess auth.Session, read bool, fn func(pgx.Tx) error) error {
+	if sess.TenantID == "" || sess.UserID == "" {
 		return ErrForbidden
 	}
 	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		var ok bool
-		if err := tx.QueryRow(ctx, roleQuery, sess.TenantID, sess.UserID).Scan(&ok); err != nil {
+		check := s.officers.IsOfficer
+		if read {
+			check = s.officers.CanReadBoardRecords
+		}
+		allowed, err := check(ctx, tx, sess.TenantID, sess.UserID)
+		if err != nil {
 			return err
 		}
-		if !ok {
+		if !allowed {
 			return ErrForbidden
 		}
 		if err := auth.RequireMFA(sess); err != nil {
@@ -241,13 +228,23 @@ func (s *Store) ListHeadings(ctx context.Context, sess auth.Session) ([]Heading,
 	return out, err
 }
 
+func validateHeadingName(name string) error {
+	if name == "" {
+		return ErrNameRequired
+	}
+	if utf8.RuneCountInString(name) > 60 {
+		return ErrNameTooLong
+	}
+	return nil
+}
+
 // CreateHeading adds a new heading to the school's directory.
 func (s *Store) CreateHeading(ctx context.Context, sess auth.Session, name string) (Heading, error) {
 	var out Heading
 	err := s.asOfficer(ctx, sess, func(tx pgx.Tx) error {
 		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			return ErrNameRequired
+		if err := validateHeadingName(trimmed); err != nil {
+			return err
 		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO contact_headings (tenant_id, name)
@@ -274,8 +271,8 @@ func (s *Store) RenameHeading(ctx context.Context, sess auth.Session, id, name s
 			return ErrNotFound
 		}
 		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			return ErrNameRequired
+		if err := validateHeadingName(trimmed); err != nil {
+			return err
 		}
 		var current string
 		err := tx.QueryRow(ctx, `

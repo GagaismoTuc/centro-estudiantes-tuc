@@ -23,6 +23,7 @@ import (
 var (
 	ErrForbidden    = errors.New("budgets: forbidden")
 	ErrNameRequired = errors.New("budgets: name required")
+	ErrNameTooLong  = errors.New("budgets: name too long")
 	ErrInvalidRange = errors.New("budgets: invalid range")
 )
 
@@ -30,7 +31,14 @@ type Budget struct {
 	ID, EventID, Name, StartsOn, EndsOn string
 	Archived                            bool
 }
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool     *pgxpool.Pool
+	officers *auth.OfficerChecker
+}
+
+func (s *Store) SetPublisher(publish auth.ElectionPublisher) {
+	s.officers = auth.NewOfficerChecker(publish)
+}
 
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
@@ -45,12 +53,15 @@ func (s *Store) asReader(ctx context.Context, sess auth.Session, fn func(pgx.Tx)
 	return s.withRole(ctx, sess, true, fn)
 }
 func (s *Store) withRole(ctx context.Context, sess auth.Session, read bool, fn func(pgx.Tx) error) error {
-	if sess.TenantID == "" {
+	if sess.TenantID == "" || sess.UserID == "" {
 		return ErrForbidden
 	}
 	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		var allowed bool
-		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id=$1 AND m.user_id=$2 AND (m.role='officer' OR ($3 AND m.role IN ('school_admin','veedor')) OR EXISTS (SELECT 1 FROM officer_positions p WHERE p.tenant_id=m.tenant_id AND p.roster_member_id=m.roster_member_id)))`, sess.TenantID, sess.UserID, read).Scan(&allowed)
+		check := s.officers.IsOfficer
+		if read {
+			check = s.officers.CanReadBoardRecords
+		}
+		allowed, err := check(ctx, tx, sess.TenantID, sess.UserID)
 		if err != nil {
 			return err
 		}
@@ -189,6 +200,7 @@ var (
 	ErrQuantity          = errors.New("budgets: invalid quantity")
 	ErrAmount            = errors.New("budgets: invalid amount")
 	ErrDay               = errors.New("budgets: invalid day")
+	ErrDescriptionLong   = errors.New("budgets: description too long")
 	ErrKind              = errors.New("budgets: invalid kind")
 )
 
@@ -225,6 +237,9 @@ func (s *Store) saveLine(ctx context.Context, sess auth.Session, budgetID, lineI
 		}
 		if archived {
 			return ErrArchived
+		}
+		if utf8.RuneCountInString(strings.TrimSpace(in.Description)) > 200 {
+			return ErrDescriptionLong
 		}
 		switch in.Kind {
 		case "cost", "ticket", "foodtruck", "sponsor", "due":
@@ -653,8 +668,11 @@ func (s *Store) List(ctx context.Context, sess auth.Session) ([]Budget, error) {
 }
 
 func validateBudget(name, start, end string) error {
-	if strings.TrimSpace(name) == "" {
+	if name == "" {
 		return ErrNameRequired
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		return ErrNameTooLong
 	}
 	a, e1 := time.Parse("2006-01-02", start)
 	b, e2 := time.Parse("2006-01-02", end)

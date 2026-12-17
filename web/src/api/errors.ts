@@ -144,6 +144,10 @@ const messages: Record<string, string> = {
 
 /** Where the error happened, when the same code needs different advice. */
 export type ErrorContext =
+  | "entry"
+  | "heading"
+  | "category"
+  | "budget"
   | "finance"
   | "due-exemption"
   | "access-code"
@@ -158,7 +162,23 @@ export type ErrorContext =
   | "school-year"
   | "verify";
 
+const jsonBodyError = { body_too_large: "El pedido es demasiado grande." };
+
 const contextual: Record<ErrorContext, Record<string, string>> = {
+  heading: {
+    ...jsonBodyError,
+    name_too_long: "Acortá el nombre del rubro a 60 caracteres como máximo.",
+  },
+  category: {
+    ...jsonBodyError,
+    name_too_long: "Acortá el nombre de la categoría a 60 caracteres como máximo.",
+  },
+  budget: {
+    ...jsonBodyError,
+    name_too_long: "Acortá el nombre del presupuesto a 120 caracteres como máximo.",
+    description_too_long: "Acortá la descripción de la línea a 200 caracteres como máximo.",
+  },
+  entry: jsonBodyError,
   finance: {
     invalid_amount: "Ingres\u00e1 un monto positivo con hasta dos decimales.",
     invalid_date: "Eleg\u00ed una fecha v\u00e1lida.",
@@ -244,6 +264,7 @@ const fieldsByCode: Record<string, string[]> = {
   same_password: ["newPassword"],
   invalid_code: ["code", "recoveryCode"],
   name_required: ["name"],
+  name_too_long: ["name"],
   category_exists: ["name"],
   heading_exists: ["name"],
   school_year_exists: ["name"],

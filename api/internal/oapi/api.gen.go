@@ -815,22 +815,22 @@ func (e PostContactShare409JSONResponseBodyError) Valid() bool {
 
 // Defines values for PostContactShare422JSONResponseBodyError.
 const (
-	InvalidPhone PostContactShare422JSONResponseBodyError = "invalid_phone"
-	NameTooLong  PostContactShare422JSONResponseBodyError = "name_too_long"
-	PhoneTooLong PostContactShare422JSONResponseBodyError = "phone_too_long"
-	ZoneTooLong  PostContactShare422JSONResponseBodyError = "zone_too_long"
+	PostContactShare422JSONResponseBodyErrorInvalidPhone PostContactShare422JSONResponseBodyError = "invalid_phone"
+	PostContactShare422JSONResponseBodyErrorNameTooLong  PostContactShare422JSONResponseBodyError = "name_too_long"
+	PostContactShare422JSONResponseBodyErrorPhoneTooLong PostContactShare422JSONResponseBodyError = "phone_too_long"
+	PostContactShare422JSONResponseBodyErrorZoneTooLong  PostContactShare422JSONResponseBodyError = "zone_too_long"
 )
 
 // Valid indicates whether the value is a known member of the PostContactShare422JSONResponseBodyError enum.
 func (e PostContactShare422JSONResponseBodyError) Valid() bool {
 	switch e {
-	case InvalidPhone:
+	case PostContactShare422JSONResponseBodyErrorInvalidPhone:
 		return true
-	case NameTooLong:
+	case PostContactShare422JSONResponseBodyErrorNameTooLong:
 		return true
-	case PhoneTooLong:
+	case PostContactShare422JSONResponseBodyErrorPhoneTooLong:
 		return true
-	case ZoneTooLong:
+	case PostContactShare422JSONResponseBodyErrorZoneTooLong:
 		return true
 	default:
 		return false
@@ -1588,6 +1588,7 @@ func (e PostFinanceCategories409JSONResponseBodyError) Valid() bool {
 const (
 	PostFinanceCategories422JSONResponseBodyErrorInvalidCategory PostFinanceCategories422JSONResponseBodyError = "invalid_category"
 	PostFinanceCategories422JSONResponseBodyErrorNameRequired    PostFinanceCategories422JSONResponseBodyError = "name_required"
+	PostFinanceCategories422JSONResponseBodyErrorNameTooLong     PostFinanceCategories422JSONResponseBodyError = "name_too_long"
 )
 
 // Valid indicates whether the value is a known member of the PostFinanceCategories422JSONResponseBodyError enum.
@@ -1596,6 +1597,8 @@ func (e PostFinanceCategories422JSONResponseBodyError) Valid() bool {
 	case PostFinanceCategories422JSONResponseBodyErrorInvalidCategory:
 		return true
 	case PostFinanceCategories422JSONResponseBodyErrorNameRequired:
+		return true
+	case PostFinanceCategories422JSONResponseBodyErrorNameTooLong:
 		return true
 	default:
 		return false
@@ -1641,12 +1644,15 @@ func (e PatchFinanceCategory409JSONResponseBodyError) Valid() bool {
 // Defines values for PatchFinanceCategory422JSONResponseBodyError.
 const (
 	PatchFinanceCategory422JSONResponseBodyErrorNameRequired PatchFinanceCategory422JSONResponseBodyError = "name_required"
+	PatchFinanceCategory422JSONResponseBodyErrorNameTooLong  PatchFinanceCategory422JSONResponseBodyError = "name_too_long"
 )
 
 // Valid indicates whether the value is a known member of the PatchFinanceCategory422JSONResponseBodyError enum.
 func (e PatchFinanceCategory422JSONResponseBodyError) Valid() bool {
 	switch e {
 	case PatchFinanceCategory422JSONResponseBodyErrorNameRequired:
+		return true
+	case PatchFinanceCategory422JSONResponseBodyErrorNameTooLong:
 		return true
 	default:
 		return false
@@ -3883,6 +3889,9 @@ type InvalidElectionList struct {
 // InvalidElectionListError defines model for InvalidElectionList.Error.
 type InvalidElectionListError string
 
+// InvalidJsonBody defines model for InvalidJsonBody.
+type InvalidJsonBody = Error
+
 // InvalidMfaCode defines model for InvalidMfaCode.
 type InvalidMfaCode = Error
 
@@ -3896,6 +3905,9 @@ type InvalidRangeError string
 
 // InvalidToken defines model for InvalidToken.
 type InvalidToken = Error
+
+// JsonBodyTooLarge defines model for JsonBodyTooLarge.
+type JsonBodyTooLarge = Error
 
 // MemberForbidden defines model for MemberForbidden.
 type MemberForbidden = Error

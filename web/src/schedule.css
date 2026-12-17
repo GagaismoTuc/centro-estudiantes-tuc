@@ -1,0 +1,25 @@
+.schedule-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.schedule-form fieldset {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.schedule-form fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.schedule-form :is(select, input[type="time"]) {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 2.875rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+}

@@ -570,7 +570,7 @@ export interface paths {
         put?: never;
         /**
          * Create an event budget
-         * @description Officers with a verified second factor only. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority. Optionally attaches to an existing active-year Calendar event via `eventId`, or creates a backing draft Calendar event when `eventId` is omitted.
          */
         post: operations["postEventBudget"];
         delete?: never;
@@ -588,10 +588,16 @@ export interface paths {
         };
         /** Get an event budget and calculated totals */
         get: operations["getEventBudget"];
-        /** Update an event budget */
+        /**
+         * Update an event budget
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         put: operations["putEventBudget"];
         post?: never;
-        /** Delete an event budget without linked entries */
+        /**
+         * Delete an event budget without linked entries
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         delete: operations["deleteEventBudget"];
         options?: never;
         head?: never;
@@ -607,7 +613,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Archive an event budget */
+        /**
+         * Archive an event budget
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         post: operations["postEventBudgetArchive"];
         delete?: never;
         options?: never;
@@ -624,7 +633,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a budget line */
+        /**
+         * Add a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         post: operations["postEventBudgetLine"];
         delete?: never;
         options?: never;
@@ -640,10 +652,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a budget line */
+        /**
+         * Replace a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         put: operations["putEventBudgetLine"];
         post?: never;
-        /** Delete a budget line */
+        /**
+         * Delete a budget line
+         * @description Officers with a verified second factor only. Any due election is published before checking Officer authority.
+         */
         delete: operations["deleteEventBudgetLine"];
         options?: never;
         head?: never;
@@ -725,7 +743,7 @@ export interface paths {
         put?: never;
         /**
          * Create a contact heading
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContactHeading"];
         delete?: never;
@@ -746,14 +764,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an unused contact heading
-         * @description Officers with a two-factor session only. "otros" and headings with contacts cannot be deleted.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" and headings with contacts cannot be deleted.
          */
         delete: operations["deleteContactHeading"];
         options?: never;
         head?: never;
         /**
          * Rename a contact heading
-         * @description Officers with a two-factor session only. "otros" cannot be renamed.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be renamed.
          */
         patch: operations["patchContactHeading"];
         trace?: never;
@@ -769,7 +787,7 @@ export interface paths {
         put?: never;
         /**
          * Archive a contact heading
-         * @description Officers with a two-factor session only. "otros" cannot be archived.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. "otros" cannot be archived.
          */
         post: operations["postContactHeadingArchive"];
         delete?: never;
@@ -793,7 +811,7 @@ export interface paths {
         put?: never;
         /**
          * Create a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContact"];
         delete?: never;
@@ -814,14 +832,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         delete: operations["deleteContact"];
         options?: never;
         head?: never;
         /**
          * Update a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         patch: operations["patchContact"];
         trace?: never;
@@ -837,7 +855,7 @@ export interface paths {
         put?: never;
         /**
          * Add a dated reference price to a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         post: operations["postContactReferencePrice"];
         delete?: never;
@@ -858,7 +876,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a reference price from a contact
-         * @description Officers with a two-factor session only.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority.
          */
         delete: operations["deleteContactReferencePrice"];
         options?: never;
@@ -877,12 +895,12 @@ export interface paths {
         put?: never;
         /**
          * Share a contact with the platform-wide shared directory
-         * @description Officers with a two-factor session only. Copies the shareable fields (excluding notes and source school) into a pending shared-directory entry for Platform admin approval. Sharing a contact that already has an approved entry creates a new pending version while keeping the approved entry visible until the new version is approved.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Copies the shareable fields (excluding notes and source school) into a pending shared-directory entry for Platform admin approval. Sharing a contact that already has an approved entry creates a new pending version while keeping the approved entry visible until the new version is approved.
          */
         post: operations["postContactShare"];
         /**
          * Withdraw a shared contact from the shared directory
-         * @description Officers with a two-factor session only. Withdraws any pending or approved share requests for the contact so it is no longer listed in the shared directory.
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Withdraws any pending or approved share requests for the contact so it is no longer listed in the shared directory.
          */
         delete: operations["deleteContactShare"];
         options?: never;
@@ -921,7 +939,7 @@ export interface paths {
         put?: never;
         /**
          * Copy an approved shared contact into the active school's directory
-         * @description Officers with a two-factor session only. Creates an independent copy (without notes or source school) under the active heading of matching name (case-insensitive) or "otros".
+         * @description Officers with a two-factor session only. Any due election is published before checking Officer authority. Creates an independent copy (without notes or source school) under the active heading of matching name (case-insensitive) or "otros".
          */
         post: operations["postSharedContactCopy"];
         delete?: never;
@@ -3604,6 +3622,24 @@ export interface components {
                 };
             };
         };
+        /** @description Malformed JSON, unknown fields or trailing data (`bad_request`). */
+        InvalidJsonBody: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Request body exceeds the endpoint limit (`body_too_large`). */
+        JsonBodyTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Body is not JSON, has unknown fields or trailing data, or exceeds 4 KiB (`bad_request`). */
         BadRequest: {
             headers: {
@@ -4817,7 +4853,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudget"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Referenced event not found in active school (`not_found`). */
@@ -4838,7 +4874,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description name_required or invalid_range. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4906,7 +4943,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudget"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget not found. */
@@ -4927,7 +4964,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid name or range. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid name (`name_required`, `name_too_long`) or range (`invalid_range`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5038,7 +5076,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudgetLine"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget, heading or contact not found. */
@@ -5059,7 +5097,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid line. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid line, including a description over 200 characters (`description_too_long`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5095,7 +5134,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventBudgetLine"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Budget or line not found. */
@@ -5116,7 +5155,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid line. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Invalid line, including a description over 200 characters (`description_too_long`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5343,7 +5383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContactHeading"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Another heading already uses that name regardless of case (`heading_exists`). */
@@ -5355,7 +5395,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Empty heading name (`name_required`). */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Empty (`name_required`) or overlong (`name_too_long`) heading name. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5430,7 +5471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ContactHeading"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["DirectoryForbidden"];
             /** @description Heading not found in the active school (`not_found`). */
@@ -5451,7 +5492,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Empty heading name (`name_required`). */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Empty (`name_required`) or overlong (`name_too_long`) heading name. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6955,6 +6997,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceCategory"];
                 };
             };
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category already exists. */
@@ -6969,6 +7012,7 @@ export interface operations {
                     };
                 };
             };
+            413: components["responses"]["JsonBodyTooLarge"];
             /** @description Invalid category input. */
             422: {
                 headers: {
@@ -6977,7 +7021,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        error: "name_required" | "invalid_category";
+                        error: "name_required" | "name_too_long" | "invalid_category";
                     };
                 };
             };
@@ -7050,6 +7094,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceCategory"];
                 };
             };
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category not found. */
@@ -7073,7 +7118,8 @@ export interface operations {
                     };
                 };
             };
-            /** @description Category name is required. */
+            413: components["responses"]["JsonBodyTooLarge"];
+            /** @description Category name is required and must not exceed 60 characters. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7081,7 +7127,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        error: "name_required";
+                        error: "name_required" | "name_too_long";
                     };
                 };
             };
@@ -7220,7 +7266,7 @@ export interface operations {
                     "application/json": components["schemas"]["FinanceEntry"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["InvalidJsonBody"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description Category, event, event budget or heading not found in the active school (`not_found`). */
@@ -7232,6 +7278,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["JsonBodyTooLarge"];
             /** @description Invalid input: `invalid_amount`, `invalid_date`, `future_date`, `description_required`, `description_too_long`, `invalid_category`, `reserved_category`, `invalid_event_link`, `heading_not_in_budget`. */
             422: {
                 headers: {

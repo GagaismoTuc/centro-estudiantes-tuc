@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, onTestFinished, describe, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import type { components } from "./api/schema.gen.ts";
 import { emulateDialog, fail, me, mockApi, ok, sentTo } from "./test/api.ts";
@@ -70,6 +70,224 @@ function apiUrls(): string[] {
 describe("Authenticated Calendar management (/calendario)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  const courses = ["4° A", "5° B", "6° C"].map((name, index) => ({
+    id: "c" + index, name, schoolYearId: activeYear.id, color: null, badge: null, archivedAt: null, createdAt: activeYear.createdAt,
+  }));
+  const stage = {
+    id: "stage-1", name: "Deportes", schoolYearId: activeYear.id, eventId: "ev-1", sortOrder: 0,
+    createdAt: activeYear.createdAt,
+    disciplines: [{ id: "disc-1", stageId: "stage-1", name: "Vóley", description: null, createdAt: activeYear.createdAt }],
+  };
+  const match: components["schemas"]["ScheduleBlock"] = {
+    id: "match", eventId: "ev-1", schoolYearId: activeYear.id, day: "2026-09-21", startTime: "10:00", endTime: null,
+    shift: "morning", title: "Semifinal", stageId: stage.id, stageName: stage.name, disciplineId: "disc-1",
+    disciplineName: "Vóley", participantMode: "courses", space: "Patio", status: "scheduled",
+    courses: courses.slice(0, 2).map((course) => ({ ...course, archived: false })),
+    pointsAtStake: null, statusNote: null, createdAt: activeYear.createdAt, updatedAt: activeYear.createdAt,
+  };
+  const schedule = "/events/ev-1/schedule";
+  const scheduleRoutes = {
+    "GET /auth/me": ok(officerMe),
+    "GET /school-years": ok({ schoolYears: [activeYear], canManage: true }),
+    "GET /courses": ok({ schoolYearId: activeYear.id, courses, canManage: true }),
+    "GET /ranking/stages": ok({ schoolYearId: activeYear.id, stages: [stage], canManage: true }),
+    "GET /schedule-spaces": ok({ spaces: ["Patio", "Salón"] }),
+  };
+  const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  test.each([0, 2, 3])("enables a schedule and creates a block with %i selected courses (zero means all)", async (count) => {
+    const event = makeEvent({ scheduleEnabled: false });
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /events": ok({ schoolYearId: activeYear.id, events: [event], canManage: true }),
+      ["GET " + schedule]: ok({ event, blocks: [], canManage: true }),
+      ["PATCH " + schedule]: ok(makeEvent()),
+      ["POST " + schedule + "/blocks"]: ok({ ...match, participantMode: count ? "courses" : "all",
+        courses: courses.slice(0, count).map((course) => ({ ...course, archived: false })) }, 201),
+    });
+    renderCalendario();
+    fireEvent.click(await screen.findByRole("link", { name: "Gestionar cronograma" }));
+    expect(window.location.pathname).toBe("/eventos/ev-1/cronograma");
+    fireEvent.click(await screen.findByRole("button", { name: "Activar cronograma" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar bloque" }));
+    expect(sentTo(sent, "PATCH " + schedule).map((r) => r.body)).toEqual([{ scheduleEnabled: true }]);
+    change("Título", "Semifinal");
+    change("Inicio", "10:00");
+    change("Turno", "morning");
+    change("Espacio", "Patio");
+    const list = (screen.getByLabelText("Espacio") as HTMLInputElement).list;
+    expect(Array.from(list!.options).map((o) => o.value)).toEqual(["Patio", "Salón"]);
+    if (count) {
+      fireEvent.click(screen.getByLabelText("Todos los cursos"));
+      for (const course of courses.slice(0, count)) fireEvent.click(screen.getByLabelText(course.name));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    expect(await screen.findByText("Semifinal")).toBeTruthy();
+    expect(sentTo(sent, "POST " + schedule + "/blocks").map((r) => r.body)).toEqual([expect.objectContaining({
+      title: "Semifinal", day: event.startsOn, startTime: "10:00", shift: "morning", space: "Patio",
+      participantMode: count ? "courses" : "all", courseIds: courses.slice(0, count).map((c) => c.id),
+    })]);
+  });
+
+  test("finishing an all-courses block without a stage offers every course to Ranking", async () => {
+    const block = {
+      ...match, participantMode: "all", courses: [],
+      stageId: null, stageName: null, disciplineId: null, disciplineName: null,
+    };
+    const patch = "PATCH " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes,
+      ["GET " + schedule]: ok({ event: makeEvent(), blocks: [block], canManage: true }),
+      [patch]: ok({ ...block, status: "finished" }),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cambio rápido" }));
+    change("Estado", "finished");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    const link = await screen.findByRole("link", { name: "Cargar puntos" });
+    const url = new URL((link as HTMLAnchorElement).href);
+    expect(url.pathname).toBe("/ranking");
+    expect([...url.searchParams]).toEqual([
+      ["schoolYearId", activeYear.id], ...courses.map((course) => ["courseIds", course.id]),
+    ]);
+    expect(sentTo(sent, patch).map((r) => r.body)).toEqual([expect.objectContaining({ status: "finished" })]);
+    expect(sentTo(sent, "POST /ranking/point-entries")).toHaveLength(0);
+  });
+
+  test("quickly reschedules, finishes and prefills Ranking without posting points", async () => {
+    const moved = { ...match, startTime: "11:30", space: "Salón", status: "rescheduled", statusNote: "Movido al salón por lluvia" };
+    const patch = "PATCH " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes,
+      ["GET " + schedule]: ok({ event: makeEvent(), blocks: [match], canManage: true }),
+      [patch]: [ok(moved), ok({ ...moved, status: "finished" })],
+      "GET /ranking/leaderboard": ok({ schoolYearId: activeYear.id, standings: [], stages: [stage], canManage: true, canManageCourses: true }),
+      "GET /ranking/point-entries": ok({ schoolYearId: activeYear.id, entries: [], canManage: true }),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cambio rápido" }));
+    expect(screen.queryByLabelText("Título")).toBeNull();
+    change("Estado", moved.status);
+    change("Espacio", moved.space);
+    change("Inicio", moved.startTime);
+    change("Nota de estado", moved.statusNote);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    expect(await screen.findByText(moved.statusNote)).toBeTruthy();
+    expect(sentTo(sent, patch)[0]?.body).toEqual({
+      status: moved.status, statusNote: moved.statusNote, startTime: moved.startTime,
+      endTime: null, day: match.day, space: moved.space, shift: "morning",
+    });
+    expect(screen.queryByRole("link", { name: "Cargar puntos" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cambio rápido" }));
+    change("Estado", "finished");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Cargar puntos" }));
+    expect(sentTo(sent, patch)[1]?.body).toMatchObject({ status: "finished" });
+    const form = within(await screen.findByRole("region", { name: "Cargar puntos" }));
+    expect((form.getByLabelText("Etapa") as HTMLSelectElement).value).toBe(stage.id);
+    expect((form.getByLabelText("Disciplina (opcional)") as HTMLSelectElement).value).toBe("disc-1");
+    expect(courses.map((c) => (form.getByLabelText(c.name) as HTMLInputElement).checked)).toEqual([true, true, false]);
+    expect(sentTo(sent, "POST /ranking/point-entries")).toHaveLength(0);
+  });
+
+  test.each([0, 1])("editing a title preserves archived participants with %i active courses", async (active) => {
+    const block = { ...match, courses: match.courses.map((c, i) => ({ ...c, archived: i >= active })) };
+    const patch = "PATCH " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /courses": ok({ schoolYearId: activeYear.id, courses: courses.slice(0, active), canManage: true }),
+      ["GET " + schedule]: ok({ event: makeEvent(), blocks: [block], canManage: true }),
+      [patch]: ok({ ...block, title: "Final" }),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar bloque" }));
+    change("Título", "Final");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    await waitFor(() => expect(sentTo(sent, patch)).toHaveLength(1));
+    const body = sentTo(sent, patch)[0]?.body;
+    expect(body).toMatchObject({ title: "Final", participantMode: "courses" });
+    expect(body).not.toHaveProperty("courseIds");
+    expect(await screen.findByText("Final")).toBeTruthy();
+    expect(screen.getByText("4° A vs. 5° B")).toBeTruthy();
+  });
+
+  test.each([
+    ["invalid_participants", [courses[0]!.name], "Elegí al menos un curso activo"],
+    ["day_out_of_event_range", ["Día"], "El día del bloque"],
+    ["invalid_ranking_link", ["Etapa", "Disciplina"], "La etapa, disciplina o evento"],
+  ] as const)("links %s to the schedule controls and focuses the error", async (code, labels, message) => {
+    const patch = "PATCH " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes, ["GET " + schedule]: ok({ event: makeEvent(), blocks: [match], canManage: true }),
+      [patch]: fail(422, code),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar bloque" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    const error = await screen.findByText(new RegExp(message));
+    expect(error.closest('[role="alert"]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(error)).toBe(true);
+    for (const label of labels) {
+      const field = screen.getByLabelText(label);
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(document.getElementById(field.getAttribute("aria-describedby")!)?.contains(error)).toBe(true);
+    }
+    expect(sentTo(sent, patch)).toHaveLength(1);
+    expect(screen.getByLabelText("Título")).toBeTruthy();
+  });
+
+  test.each(["enable", "delete"])("focuses the alert after a failed %s action", async (action) => {
+    onTestFinished(emulateDialog());
+    const enable = action === "enable";
+    const route = enable ? "PATCH " + schedule : "DELETE " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes,
+      ["GET " + schedule]: ok({ event: makeEvent({ scheduleEnabled: !enable }), blocks: enable ? [] : [match], canManage: true }),
+      [route]: fail(403, "forbidden"),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: enable ? "Activar cronograma" : "Eliminar bloque" }));
+    if (!enable) fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Eliminar" }));
+    const alert = await screen.findByRole("alert");
+    expect(document.activeElement).toBe(alert);
+    expect(sentTo(sent, route)).toHaveLength(1);
+    expect(screen.getByText(enable ? "Activar cronograma" : "Semifinal")).toBeTruthy();
+  });
+
+  test("focuses invalid fields and confirms schedule block deletion", async ({ onTestFinished }) => {
+    onTestFinished(emulateDialog());
+    const remove = "DELETE " + schedule + "/blocks/match";
+    const sent = mockApi({
+      ...scheduleRoutes, ["GET " + schedule]: ok({ event: makeEvent(), blocks: [match], canManage: true }),
+      [remove]: ok(undefined, 204),
+    });
+    window.history.replaceState(null, "", "/eventos/ev-1/cronograma");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar bloque" }));
+    expect((screen.getByRole("form", { name: "Bloque" }) as HTMLFormElement).noValidate).toBe(true);
+    change("Título", " ");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar bloque" }));
+    const title = screen.getByLabelText("Título");
+    expect(document.activeElement).toBe(title);
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toContain("título");
+    expect(screen.getByRole("alert").textContent).toContain("Revisá");
+    expect(sentTo(sent, "PATCH " + schedule + "/blocks/match")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar bloque" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(sentTo(sent, remove)).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+    await waitFor(() => expect(screen.queryByText("Semifinal")).toBeNull());
+    expect(sentTo(sent, remove)).toHaveLength(1);
   });
 
   test.each([

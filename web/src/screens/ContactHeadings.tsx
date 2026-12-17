@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
+import { lengthError, trimOfficerText } from "../components/OfficerField.tsx";
 import type { components } from "../api/schema.gen.ts";
 import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -73,15 +74,17 @@ export function ContactHeadings() {
   }, [load]);
 
   async function handleCreate() {
-    if (!newName.trim()) {
-      setCreateError("Escribí el nombre del rubro.");
-      focusNext.current = createRef.current;
+    setStatus(null);
+    const name = trimOfficerText(newName);
+    const tooLong = lengthError(name, "heading");
+    if (!name || tooLong) {
+      setCreateError(tooLong ?? "Escribí el nombre del rubro.");
+      createRef.current?.focus();
       return;
     }
     setBusy(true);
     setCreateError(null);
-    setStatus(null);
-    const res = await call(apiClient.POST("/contacts/headings", { body: { name: newName.trim() } }));
+    const res = await call(apiClient.POST("/contacts/headings", { body: { name } }));
     setBusy(false);
     if (res.ok) {
       setNewName("");
@@ -90,8 +93,8 @@ export function ContactHeadings() {
       return;
     }
     handleAuthError(res.code);
-    const msg = errorMessage(res.code);
-    if (res.code === "name_required" || res.code === "heading_exists") {
+    const msg = errorMessage(res.code, "heading");
+    if (res.code === "name_required" || res.code === "name_too_long" || res.code === "heading_exists") {
       setCreateError(msg);
       focusNext.current = createRef.current;
     } else {
@@ -101,16 +104,18 @@ export function ContactHeadings() {
   }
 
   async function handleRename(id: string) {
-    if (!editName.trim()) {
-      setEditError("Escribí el nuevo nombre del rubro.");
-      focusNext.current = editRef.current;
+    setStatus(null);
+    const name = trimOfficerText(editName);
+    const tooLong = lengthError(name, "heading");
+    if (!name || tooLong) {
+      setEditError(tooLong ?? "Escribí el nuevo nombre del rubro.");
+      editRef.current?.focus();
       return;
     }
     setBusy(true);
     setEditError(null);
-    setStatus(null);
     const res = await call(
-      apiClient.PATCH("/contacts/headings/{id}", { params: { path: { id } }, body: { name: editName.trim() } }),
+      apiClient.PATCH("/contacts/headings/{id}", { params: { path: { id } }, body: { name } }),
     );
     setBusy(false);
     if (res.ok) {
@@ -121,8 +126,8 @@ export function ContactHeadings() {
       return;
     }
     handleAuthError(res.code);
-    const msg = errorMessage(res.code);
-    if (res.code === "name_required" || res.code === "heading_exists") {
+    const msg = errorMessage(res.code, "heading");
+    if (res.code === "name_required" || res.code === "name_too_long" || res.code === "heading_exists") {
       setEditError(msg);
       focusNext.current = editRef.current;
     } else {
@@ -213,17 +218,19 @@ export function ContactHeadings() {
         >
           <div className="field">
             <label htmlFor="new-heading-name">Nombre del rubro</label>
+            <p className="field__hint" id="new-heading-hint">Máximo: 60 caracteres.</p>
             <input
+              maxLength={4 * 1024}
               id="new-heading-name"
               ref={createRef}
               name="name"
               type="text"
               value={newName}
               aria-invalid={createError ? true : undefined}
-              aria-describedby={createError ? "new-heading-error" : undefined}
+              aria-describedby={createError ? "new-heading-hint new-heading-error" : "new-heading-hint"}
               onChange={(e) => {
                 setNewName(e.target.value);
-                setCreateError(null);
+                setCreateError(lengthError(e.target.value, "heading"));
               }}
             />
             {createError && (
@@ -262,16 +269,18 @@ export function ContactHeadings() {
                   >
                     <div className="field">
                       <label htmlFor={`edit-heading-${h.id}`}>Nuevo nombre</label>
+                      <p className="field__hint" id="edit-heading-hint">Máximo: 60 caracteres.</p>
                       <input
+                        maxLength={4 * 1024}
                         id={`edit-heading-${h.id}`}
                         ref={editRef}
                         type="text"
                         value={editName}
                         aria-invalid={editError ? true : undefined}
-                        aria-describedby={editError ? `edit-heading-err-${h.id}` : undefined}
+                        aria-describedby={editError ? `edit-heading-hint edit-heading-err-${h.id}` : "edit-heading-hint"}
                         onChange={(e) => {
                           setEditName(e.target.value);
-                          setEditError(null);
+                          setEditError(lengthError(e.target.value, "heading"));
                         }}
                       />
                       {editError && (

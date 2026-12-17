@@ -146,6 +146,8 @@ func NewRouter(d Deps) http.Handler {
 	s.roster.SetPublisher(s.elections.PublishClosed)
 	s.store.SetPublisher(s.elections.PublishClosed)
 	s.finance.SetPublisher(s.elections.PublishClosed)
+	s.contacts.SetPublisher(s.elections.PublishClosed)
+	s.budgets.SetPublisher(s.elections.PublishClosed)
 	s.schoolYears.SetPublisher(s.elections.PublishClosed)
 	s.events.SetPublisher(s.elections.PublishClosed)
 	s.ranking.SetPublisher(s.elections.PublishClosed)
