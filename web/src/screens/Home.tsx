@@ -16,8 +16,6 @@ const schoolModules: (Module & { to: string })[] = [
   { title: "Elecciones", text: "Votación desde el celular, con voto secreto.", icon: "ballot", to: "/eleccion" },
 ];
 
-const upcoming: Module[] = [{ title: "Notas", text: "Notas formales con el membrete de tu escuela.", icon: "note" }];
-
 function VerifyEmailBanner({ email }: { email: string }) {
   const [status, setStatus] = useState<Status>(null);
   const [pending, setPending] = useState(false);
@@ -149,18 +147,16 @@ export function Home() {
                 </Link>
               </li>
             ))}
-          {upcoming.map((module) => (
-            <li key={module.title}>
-              <div className="card card--muted">
-                <span className="card__icon">
-                  <Icon name={module.icon} />
-                </span>
-                <span className="card__title">{module.title}</span>
-                <span className="card__text">{module.text}</span>
-                <span className="badge">Próximamente</span>
-              </div>
+          {hasRole(me, "officer") && (
+            <li>
+              <Link to="/notas" className="card card--link">
+                <span className="card__icon"><Icon name="note" /></span>
+                <span className="card__title">Notas</span>
+                <span className="card__text">Prepará solicitudes, invitaciones e informes y descargalos en Word.</span>
+                <span className="card__cta">Abrir <Icon name="arrow" /></span>
+              </Link>
             </li>
-          ))}
+          )}
         </ul>
       </section>
     </>

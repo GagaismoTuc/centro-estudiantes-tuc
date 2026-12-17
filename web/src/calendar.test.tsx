@@ -85,7 +85,9 @@ describe("Authenticated Calendar management (/calendario)", () => {
     const main = screen.getByRole("main");
     expect(within(nav).queryByRole("link", { name: "Calendario" }) !== null).toBe(shown);
     expect(within(main).queryByRole("link", { name: /Calendario/ }) !== null).toBe(shown);
-    expect(within(main).getAllByText("Próximamente")).toHaveLength(1);
+    expect(within(nav).queryByRole("link", { name: "Notas" }) !== null).toBe(role === "officer");
+    expect(within(main).queryByRole("link", { name: /Notas/ }) !== null).toBe(role === "officer");
+    expect(within(main).queryByText("Próximamente")).toBeNull();
   });
 
   test("lists all statuses and filters by status and fixed category", async () => {
