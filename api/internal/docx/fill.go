@@ -24,7 +24,7 @@ type span struct {
 
 // FieldNames lists distinct field names in lexical order, excluding row delimiters.
 func FieldNames(template []byte) ([]string, error) {
-	archive, err := readTemplate(template)
+	archive, err := openArchive(template)
 	if err != nil {
 		return nil, err
 	}
@@ -62,10 +62,6 @@ func FieldNames(template []byte) ([]string, error) {
 	return names, nil
 }
 
-func readTemplate(template []byte) (*zip.Reader, error) {
-	return zip.NewReader(bytes.NewReader(template), int64(len(template)))
-}
-
 func readPart(file *zip.File) ([]byte, error) {
 	reader, err := file.Open()
 	if err != nil {
@@ -82,7 +78,7 @@ func readPart(file *zip.File) ([]byte, error) {
 // Fill replaces {{name}} fields and repeats a table row or paragraph delimited by
 // {{#name}} and {{/name}} for each value in rows[name]. Missing values are empty.
 func Fill(template []byte, fields map[string]string, rows map[string][]map[string]string) ([]byte, error) {
-	archive, err := readTemplate(template)
+	archive, err := openArchive(template)
 	if err != nil {
 		return nil, err
 	}

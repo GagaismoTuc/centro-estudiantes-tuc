@@ -412,3 +412,117 @@ func assertCategoryRaceOrders(t *testing.T, ctx context.Context, f *fixture, off
 		})
 	}
 }
+
+func TestCategoriesAccentInsensitiveUniquenessPerDirection(t *testing.T) {
+	ctx := integration(t)
+	f := newFixture(t, ctx)
+	if _, err := tdb.Super.Exec(ctx, `SELECT seed_finance_categories($1)`, f.tenant); err != nil {
+		t.Fatal(err)
+	}
+	user, officer, _, _ := f.signInMFA(t, ctx, "officer")
+	member := seedMember(t, ctx, f.tenant, "Ana Ficticia", "30111225")
+	if _, err := tdb.Super.Exec(ctx, `UPDATE memberships SET roster_member_id=$1 WHERE tenant_id=$2 AND user_id=$3`, member, f.tenant, user); err != nil {
+		t.Fatal(err)
+	}
+	const ip = "198.51.100.13"
+
+	post := func(tok, name, direction string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"name": name, "direction": direction})
+		return f.do(http.MethodPost, "/api/finance/categories", string(body), ip, tok, nil)
+	}
+	patch := func(tok, id, name string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"name": name})
+		return f.do(http.MethodPatch, "/api/finance/categories/"+id, string(body), ip, tok, nil)
+	}
+	snapshot := func() string {
+		r := f.do(http.MethodGet, "/api/finance/categories", "", ip, officer, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET /api/finance/categories = %d body=%s", r.Code, r.Body)
+		}
+		return r.Body.String()
+	}
+
+	rec := post(officer, "Útiles", "expense")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create Útiles expense = %d body=%s", rec.Code, rec.Body)
+	}
+	var expenseCat struct {
+		ID, Name, Direction string
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &expenseCat); err != nil {
+		t.Fatal(err)
+	}
+	if expenseCat.Name != "Útiles" || expenseCat.Direction != "expense" {
+		t.Fatalf("created = %+v", expenseCat)
+	}
+
+	before := snapshot()
+	for _, dup := range []string{"utiles", "  UTILES  ", "U\u0301tiles", "  ÚTILES  "} {
+		wantResponse(t, post(officer, dup, "expense"), http.StatusConflict, `{"error":"category_exists"}`)
+	}
+	if got := snapshot(); got != before {
+		t.Fatalf("categories changed after rejected creates:\nwant: %s\ngot:  %s", before, got)
+	}
+
+	rec = post(officer, "utiles", "income")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create utiles income = %d body=%s", rec.Code, rec.Body)
+	}
+	var incomeCat struct {
+		ID, Name, Direction string
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &incomeCat); err != nil {
+		t.Fatal(err)
+	}
+	if incomeCat.Name != "utiles" || incomeCat.Direction != "income" {
+		t.Fatalf("income created = %+v", incomeCat)
+	}
+	wantResponse(t, post(officer, "Útiles", "income"), http.StatusConflict, `{"error":"category_exists"}`)
+
+	rec = post(officer, "Papelería", "expense")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create Papelería expense = %d body=%s", rec.Code, rec.Body)
+	}
+	var otherExpense struct {
+		ID string
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &otherExpense); err != nil {
+		t.Fatal(err)
+	}
+
+	beforeRename := snapshot()
+	for _, dup := range []string{"utiles", "  UTILES  ", "U\u0301tiles", "ÚTILES"} {
+		wantResponse(t, patch(officer, otherExpense.ID, dup), http.StatusConflict, `{"error":"category_exists"}`)
+	}
+	if got := snapshot(); got != beforeRename {
+		t.Fatalf("categories changed after rejected renames:\nwant: %s\ngot:  %s", beforeRename, got)
+	}
+
+	rec = patch(officer, expenseCat.ID, "  Artículos de Librería  ")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename Útiles = %d body=%s", rec.Code, rec.Body)
+	}
+	var renamed struct {
+		Name string
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &renamed); err != nil || renamed.Name != "Artículos de Librería" {
+		t.Fatalf("renamed = %+v err=%v", renamed, err)
+	}
+	if !strings.Contains(snapshot(), `"name":"Artículos de Librería"`) {
+		t.Fatalf("GET categories missing preserved spelling: %s", snapshot())
+	}
+
+	fB := newFixture(t, ctx)
+	if _, err := tdb.Super.Exec(ctx, `SELECT seed_finance_categories($1)`, fB.tenant); err != nil {
+		t.Fatal(err)
+	}
+	userB, officerB, _, _ := fB.signInMFA(t, ctx, "officer")
+	memberB := seedMember(t, ctx, fB.tenant, "Beto Ficticio", "30111226")
+	if _, err := tdb.Super.Exec(ctx, `UPDATE memberships SET roster_member_id=$1 WHERE tenant_id=$2 AND user_id=$3`, memberB, fB.tenant, userB); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"name": "Artículos de Librería", "direction": "expense"})
+	if r := fB.do(http.MethodPost, "/api/finance/categories", string(body), ip, officerB, nil); r.Code != http.StatusCreated {
+		t.Fatalf("other school create = %d body=%s", r.Code, r.Body)
+	}
+}

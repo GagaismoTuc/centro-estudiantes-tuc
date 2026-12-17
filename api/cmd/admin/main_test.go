@@ -316,3 +316,41 @@ func TestResetMFADeletesTOTPRecoveryCodesAndSessions(t *testing.T) {
 		t.Fatalf("other user's rows = %v after errors, want 1/2/2", n)
 	}
 }
+
+func TestBootstrapRunsTwiceWithoutDuplicatingHeadings(t *testing.T) {
+	ctx := integration(t)
+	store := auth.NewStore(tdb.App, time.Now)
+	suffix := strings.ToLower(rand.Text())
+
+	org1, err := store.Bootstrap(ctx, "Escuela Bootstrap 1", "boot1-"+suffix+"@example.com", adminPassword)
+	if err != nil {
+		t.Fatalf("first Bootstrap: %v", err)
+	}
+	org2, err := store.Bootstrap(ctx, "Escuela Bootstrap 2", "boot2-"+suffix+"@example.com", adminPassword)
+	if err != nil {
+		t.Fatalf("second Bootstrap: %v", err)
+	}
+	for _, orgID := range []string{org1, org2} {
+		var count int
+		if err := tdb.Super.QueryRow(ctx, `SELECT count(*) FROM contact_headings WHERE tenant_id = $1`, orgID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != len(auth.DefaultContactHeadings) {
+			t.Fatalf("org %s heading count = %d, want %d", orgID, count, len(auth.DefaultContactHeadings))
+		}
+	}
+
+	if _, err := tdb.Super.Exec(ctx, `
+		INSERT INTO contact_headings (tenant_id, name)
+		VALUES ($1, 'cristaleria')
+		ON CONFLICT (tenant_id, normalize_name_key(name)) DO NOTHING`, org1); err != nil {
+		t.Fatalf("re-seed accent-equivalent heading with conflict target: %v", err)
+	}
+	var countAfter int
+	if err := tdb.Super.QueryRow(ctx, `SELECT count(*) FROM contact_headings WHERE tenant_id = $1`, org1).Scan(&countAfter); err != nil {
+		t.Fatal(err)
+	}
+	if countAfter != len(auth.DefaultContactHeadings) {
+		t.Fatalf("org1 heading count after accent-equivalent conflict = %d, want %d", countAfter, len(auth.DefaultContactHeadings))
+	}
+}
