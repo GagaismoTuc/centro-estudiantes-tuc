@@ -25,7 +25,7 @@ type span struct {
 // Fill replaces {{name}} fields and repeats a table row or paragraph delimited by
 // {{#name}} and {{/name}} for each value in rows[name]. Missing values are empty.
 func Fill(template []byte, fields map[string]string, rows map[string][]map[string]string) ([]byte, error) {
-	archive, err := zip.NewReader(bytes.NewReader(template), int64(len(template)))
+	archive, err := openArchive(template)
 	if err != nil {
 		return nil, err
 	}
