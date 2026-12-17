@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
+import { OfficerField, lengthError, trimOfficerText } from "../components/OfficerField.tsx";
 import {
   createFinanceEntry,
   entryReceipts,
@@ -193,12 +194,7 @@ export function Finance() {
     if (!form.validate({
       date: (v) => (!v ? "Eleg\u00ed una fecha." : null),
       amount: (v) => (parsePesos(v) === null ? "Ingres\u00e1 un monto positivo con hasta dos decimales." : null),
-      description: (v) =>
-        !v.trim()
-          ? "Escrib\u00ed una descripci\u00f3n."
-          : Array.from(v.trim()).length > 500
-            ? errorMessage("description_too_long")
-            : null,
+      description: (v) => trimOfficerText(v) ? lengthError(v, "entry") : "Escribí una descripción.",
     })) return;
     if (!overdraftConfirmed && direction === "expense" && balance !== null) {
       // #135: an expense may still overdraw the fund, but only after the officer confirms it.
@@ -217,7 +213,7 @@ export function Finance() {
       direction,
       date,
       amountCents: String(parsePesos(amount)!),
-      description: description.trim(),
+      description: trimOfficerText(description),
       ...(eventId ? { eventId } : {}),
       ...(selectedBudgetId && headingId ? { eventBudgetId: selectedBudgetId, headingId } : {}),
     });
@@ -356,7 +352,7 @@ export function Finance() {
           <div className="field fund-category-picker"><label htmlFor="finance-category">{"Categor\u00eda"}</label><select id="finance-category" ref={categoryRef} value={category} aria-invalid={!!categoryError || undefined} aria-describedby={categoryError ? "finance-category-error" : undefined} onChange={(event) => { setCategory(event.target.value); setCategoryError(""); }}><option value="">{"Eleg\u00ed una categor\u00eda"}</option>{categories.filter((c) => c.active && !c.reserved && c.direction === direction).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{categoryError && <p id="finance-category-error" role="alert">{categoryError}</p>}</div>
           <Field label="Fecha" type="date" {...form.field("date")} value={date} onChange={(event) => setDate(event.target.value)} />
           <Field label="Monto en pesos" inputMode="decimal" {...form.field("amount")} value={amount} onChange={(event) => setAmount(event.target.value)} />
-          <Field hint="Máximo: 500 caracteres." maxLength={8 * 1024} label={"Descripci\u00f3n"} {...form.field("description")} value={description} onChange={(event) => setDescription(event.target.value)} />
+          <OfficerField kind="entry" label={"Descripci\u00f3n"} {...form.field("description")} value={description} onChange={(event) => setDescription(event.target.value)} />
           <div className="field">
             <label htmlFor="finance-event-budget">Evento (opcional)</label>
             <select

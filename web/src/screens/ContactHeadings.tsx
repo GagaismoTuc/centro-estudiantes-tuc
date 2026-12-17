@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
+import { lengthError, trimOfficerText } from "../components/OfficerField.tsx";
 import type { components } from "../api/schema.gen.ts";
 import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -74,9 +75,10 @@ export function ContactHeadings() {
 
   async function handleCreate() {
     setStatus(null);
-    const name = newName.trim();
-    if (!name || Array.from(name).length > 60) {
-      setCreateError(name ? errorMessage("name_too_long", "heading") : "Escribí el nombre del rubro.");
+    const name = trimOfficerText(newName);
+    const tooLong = lengthError(name, "heading");
+    if (!name || tooLong) {
+      setCreateError(tooLong ?? "Escribí el nombre del rubro.");
       createRef.current?.focus();
       return;
     }
@@ -103,9 +105,10 @@ export function ContactHeadings() {
 
   async function handleRename(id: string) {
     setStatus(null);
-    const name = editName.trim();
-    if (!name || Array.from(name).length > 60) {
-      setEditError(name ? errorMessage("name_too_long", "heading") : "Escribí el nuevo nombre del rubro.");
+    const name = trimOfficerText(editName);
+    const tooLong = lengthError(name, "heading");
+    if (!name || tooLong) {
+      setEditError(tooLong ?? "Escribí el nuevo nombre del rubro.");
       editRef.current?.focus();
       return;
     }
@@ -227,7 +230,7 @@ export function ContactHeadings() {
               aria-describedby={createError ? "new-heading-hint new-heading-error" : "new-heading-hint"}
               onChange={(e) => {
                 setNewName(e.target.value);
-                setCreateError(null);
+                setCreateError(lengthError(e.target.value, "heading"));
               }}
             />
             {createError && (
@@ -277,7 +280,7 @@ export function ContactHeadings() {
                         aria-describedby={editError ? `edit-heading-hint edit-heading-err-${h.id}` : "edit-heading-hint"}
                         onChange={(e) => {
                           setEditName(e.target.value);
-                          setEditError(null);
+                          setEditError(lengthError(e.target.value, "heading"));
                         }}
                       />
                       {editError && (
