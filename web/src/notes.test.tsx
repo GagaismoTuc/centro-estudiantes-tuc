@@ -21,6 +21,7 @@ function openNotes(routes: Record<string, Reply | Reply[]> = {}, path = "/notas"
     "GET /auth/me": ok(officer),
     "GET /notes/templates": ok(catalog),
     "GET /notes": ok({ notes: [] }),
+    "GET /notes/student-center-name": ok({ name: null }),
     ...routes,
   });
   window.history.replaceState(null, "", path);
@@ -35,6 +36,88 @@ function fill(label: string, value: string) {
 function submit() {
   fireEvent.click(screen.getByRole("button", { name: "Emitir nota" }));
 }
+
+const centerLabel = "Nombre del centro de estudiantes";
+const saveCenter = () => screen.getByRole("button", { name: "Guardar nombre" });
+
+test("an Officer sets the unset center name once at 120 trimmed code points and changes it", async () => {
+  const name = "😀".repeat(120);
+  const sent = openNotes({
+    "PUT /notes/student-center-name": [ok({ name }), ok({ name: "Centro Norte" })],
+  });
+  const input = await screen.findByLabelText<HTMLInputElement>(centerLabel);
+  expect(input.value).toBe("");
+  expect(screen.getByText("Todavía no se configuró el nombre.")).toBeTruthy();
+  expect(document.getElementById(input.id + "-hint")?.textContent).toContain("Máximo 120 caracteres");
+  fill("Destinatario", "Dirección");
+  fill(centerLabel, `\u0085 ${name}  `);
+  fireEvent.click(saveCenter());
+  expect(saveCenter().hasAttribute("disabled")).toBe(true);
+  fireEvent.submit(input.form!);
+  const saved = await screen.findByText("Se guardó el nombre del centro.");
+  expect(saved.closest("[aria-live]")).toBeTruthy();
+  expect(input.value).toBe(name);
+  expect(screen.queryByText("Todavía no se configuró el nombre.")).toBeNull();
+  fill(centerLabel, "Centro Norte");
+  fireEvent.click(saveCenter());
+  await screen.findByText("Centro Norte");
+  expect(sentTo(sent, "PUT /notes/student-center-name").map(r => r.body)).toEqual([{ name }, { name: "Centro Norte" }]);
+  expect(screen.getByDisplayValue("Dirección")).toBeTruthy();
+  expect(sentTo(sent, "GET /notes")).toHaveLength(1);
+  expect(sentTo(sent, "POST /notes")).toHaveLength(0);
+});
+
+test.each([
+  ["name_required", " \u0085 ", "Escribí un nombre."],
+  ["name_too_long", "😀".repeat(121), "El nombre puede tener hasta 120 caracteres."],
+] as const)("center %s is announced and focused locally and on 422 without replacing the saved name", async (code, value, message) => {
+  const sent = openNotes({
+    "GET /notes/student-center-name": ok({ name: "Centro Sur" }),
+    "PUT /notes/student-center-name": fail(422, code),
+  });
+  const input = await screen.findByLabelText<HTMLInputElement>(centerLabel);
+  expect(input.value).toBe("Centro Sur");
+  for (const draft of [value, "Centro Norte"]) {
+    fill(centerLabel, draft);
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    fireEvent.click(saveCenter());
+    const error = await screen.findByText(message);
+    expect(error.closest("[aria-live]")).toBeTruthy();
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain(error.closest("[id]")?.id);
+    expect(input.value).toBe(draft);
+    expect(screen.getByText("Centro Sur")).toBeTruthy();
+    expect(sentTo(sent, "PUT /notes/student-center-name").map(r => r.body)).toEqual(draft === value ? [] : [{ name: "Centro Norte" }]);
+  }
+});
+
+test("a failed center save retains the draft for retry and the previous name", async () => {
+  openNotes({
+    "GET /notes/student-center-name": ok({ name: "Centro Sur" }),
+    "PUT /notes/student-center-name": [fail(500, "internal"), ok({ name: "Centro Norte" })],
+  });
+  const input = await screen.findByLabelText<HTMLInputElement>(centerLabel);
+  fill(centerLabel, "Centro Norte");
+  fireEvent.click(saveCenter());
+  const error = await screen.findByText(/Algo salió mal/);
+  expect(document.activeElement).toBe(error.closest("[aria-live]"));
+  expect(screen.getByText("Centro Sur")).toBeTruthy();
+  expect(input.value).toBe("Centro Norte");
+  fireEvent.click(saveCenter());
+  await screen.findByText("Centro Norte");
+  expect(screen.queryByText(/Algo salió mal/)).toBeNull();
+});
+
+test("a center load failure does not masquerade as unset or block issuing and reading notes", async () => {
+  openNotes({ "GET /notes/student-center-name": fail(500, "internal") });
+  const error = await screen.findByText(/Algo salió mal/);
+  expect(document.activeElement).toBe(error.closest("[aria-live]"));
+  expect(screen.queryByLabelText(centerLabel)).toBeNull();
+  expect(screen.queryByText("Todavía no se configuró el nombre.")).toBeNull();
+  expect(screen.getByLabelText("Destinatario")).toBeTruthy();
+  expect(screen.getByText("Todavía no se emitieron notas.")).toBeTruthy();
+});
 
 test("catalog failure focuses the announced error", async () => {
   openNotes({ "GET /notes/templates": fail(500, "internal") });
@@ -95,6 +178,7 @@ test.each(["forbidden", "mfa_required"] as const)("a %s download hides private r
     "GET /auth/me": [ok(me({ role: "veedor", mfa: "satisfied" })), fail(503, "unavailable")],
     "GET /notes": ok({ notes: [previous] }),
     "GET /notes/n0/docx": fail(403, code),
+    "GET /notes/student-center-name": ok({ name: "Centro Sur" }),
   });
   fireEvent.click(await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2025" }));
   if (code === "forbidden") {
@@ -107,6 +191,7 @@ test.each(["forbidden", "mfa_required"] as const)("a %s download hides private r
   expect(screen.queryByText(previous.subject)).toBeNull();
   expect(screen.queryByRole("button", { name: /Descargar DOCX/ })).toBeNull();
   expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+  expect(screen.queryByText("Centro Sur")).toBeNull();
 });
 
 test("the Officer register lists each Board's notes with civil dates beside issuance", async () => {
@@ -130,6 +215,7 @@ test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and ret
     "GET /auth/me": ok(me({ role, mfa: "satisfied" })),
     "GET /notes": ok({ notes: [note, previous] }),
     "GET /notes/n0/docx": [fail(500, "internal"), ok("stored")],
+    "GET /notes/student-center-name": ok({ name: "C".repeat(120) }),
   }, "/");
   const nav = await screen.findByRole("navigation", { name: "Principal" });
   const link = within(nav).getByRole("link", { name: "Notas" });
@@ -141,6 +227,9 @@ test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and ret
   const download = await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2025" });
   expect(screen.getByRole("heading", { name: "Registro de notas" })).toBeTruthy();
   expect(screen.queryByText("Nueva nota")).toBeNull();
+  expect(await screen.findByText("C".repeat(120))).toBeTruthy();
+  expect(screen.queryByLabelText(centerLabel)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Guardar nombre" })).toBeNull();
   expect(screen.queryByLabelText("Plantilla")).toBeNull();
   expect(screen.queryByRole("button", { name: /Emitir/ })).toBeNull();
   fireEvent.click(download);
@@ -156,7 +245,7 @@ test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and ret
     expect(revoke).toHaveBeenCalledWith("blob:old");
     expect(screen.queryByText(/Algo salió mal/)).toBeNull();
     expect(sent.filter(({ path }) => path.startsWith("/notes")).map(({ method, path }) => method + " " + path))
-      .toEqual(["GET /notes", "GET /notes/n0/docx", "GET /notes/n0/docx"]);
+      .toEqual(["GET /notes/student-center-name", "GET /notes", "GET /notes/n0/docx", "GET /notes/n0/docx"]);
   } finally {
     click.mockRestore();
     revoke.mockRestore();
@@ -178,7 +267,56 @@ test("denied issue and failed refresh hide previously loaded rows", async () => 
   await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
   expect(sentTo(sent, "POST /notes")).toHaveLength(1);
   await waitFor(() => expect(screen.queryByText(previous.subject)).toBeNull());
+  expect(screen.queryByLabelText(centerLabel)).toBeNull();
   expect(screen.queryByRole("button", { name: /Descargar DOCX/ })).toBeNull();
+});
+
+test.each(["GET", "PUT"])("denied center %s clears private Notes data even if refresh fails", async method => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), fail(503, "unavailable")],
+    "GET /notes": ok({ notes: [previous] }),
+    "GET /notes/student-center-name": method === "GET" ? fail(403, "forbidden") : ok({ name: "Centro Sur" }),
+    "PUT /notes/student-center-name": fail(403, "forbidden"),
+  });
+  if (method === "PUT") {
+    await screen.findByText(previous.subject);
+    await screen.findByText("Centro Sur");
+    fill(centerLabel, "Centro Norte");
+    fireEvent.click(saveCenter());
+  }
+  const error = await screen.findByText("No tenés permiso para hacer esto.");
+  expect(document.activeElement).toBe(error.closest("[aria-live]"));
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  expect(screen.queryByText(previous.subject)).toBeNull();
+  expect(screen.queryByText("Centro Sur")).toBeNull();
+  expect(screen.queryByLabelText(centerLabel)).toBeNull();
+  expect(screen.queryByLabelText("Destinatario")).toBeNull();
+});
+
+test("losing Officer authority restores only the saved name and register for a remaining reader", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), ok(me({ role: "school_admin", mfa: "satisfied" }))],
+    "GET /notes": ok({ notes: [previous] }),
+    "GET /notes/student-center-name": [ok({ name: "Centro Sur" }), ok({ name: "Centro Este" })],
+    "PUT /notes/student-center-name": fail(403, "forbidden"),
+  });
+  await screen.findByText("Centro Sur");
+  fill(centerLabel, "Centro Norte");
+  fireEvent.click(saveCenter());
+  await screen.findByText("Centro Este");
+  expect(screen.queryByLabelText(centerLabel)).toBeNull();
+  expect(screen.queryByLabelText("Destinatario")).toBeNull();
+  expect(await screen.findByText(previous.subject)).toBeTruthy();
+  expect(sentTo(sent, "PUT /notes/student-center-name")).toHaveLength(1);
+});
+
+test("expired second factor on the center name sends the reader to verification", async () => {
+  openNotes({
+    "GET /auth/me": [ok(officer), ok({ ...officer, mfa: "pending" })],
+    "GET /notes/student-center-name": fail(403, "mfa_required"),
+  });
+  await screen.findByRole("heading", { name: /Verificá que sos vos/ });
+  expect(screen.queryByText("Registro de notas")).toBeNull();
 });
 
 test("secondary reader survives 404 then loses access", async () => {
