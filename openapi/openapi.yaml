@@ -3294,7 +3294,7 @@ paths:
     put:
       operationId: putSchoolPortalSettings
       summary: Enable or disable public accountability without changing individual report choices
-      description: Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009.
+      description: Requires current Officer authority and MFA, even when no Board is active.
       requestBody:
         required: true
         content:
@@ -3314,7 +3314,7 @@ paths:
       operationId: putFinanceAccountabilityReportVisibility
       summary: Change only the visibility of a frozen report
       description: >
-        Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009.
+        Requires current Officer authority and MFA, even when no Board is active.
         A visible report remains private while the school switch is off.
       parameters:
         - name: id

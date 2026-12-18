@@ -1577,7 +1577,7 @@ export interface paths {
         get: operations["getSchoolPortalSettings"];
         /**
          * Enable or disable public accountability without changing individual report choices
-         * @description Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009.
+         * @description Requires current Officer authority and MFA, even when no Board is active.
          */
         put: operations["putSchoolPortalSettings"];
         post?: never;
@@ -1597,7 +1597,7 @@ export interface paths {
         get?: never;
         /**
          * Change only the visibility of a frozen report
-         * @description Requires current Officer authority and MFA, with the no-Board fallback of ADR 0009. A visible report remains private while the school switch is off.
+         * @description Requires current Officer authority and MFA, even when no Board is active. A visible report remains private while the school switch is off.
          */
         put: operations["putFinanceAccountabilityReportVisibility"];
         post?: never;

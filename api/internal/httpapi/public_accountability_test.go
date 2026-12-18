@@ -159,9 +159,13 @@ func TestPublicAccountabilityAuthority(t *testing.T) {
 
 	f := newFixture(t, rf.ctx)
 	_, fallback, _, _ := f.signInMFA(t, rf.ctx, "school_admin")
-	wantResponse(t, f.do("PUT", portalSettingsPath, enableReports, reportIP, fallback, nil), 200, enableReports)
-	wantResponse(t, f.do("GET", portalSettingsPath, "", reportIP, fallback, nil), 200, enableReports)
-	wantResponse(t, f.do("PUT", path+"/visibility", showReport, reportIP, fallback, nil), 404, `{"error":"not_found"}`)
+	t.Run("no Board school switch", func(t *testing.T) {
+		wantResponse(t, f.do("PUT", portalSettingsPath, enableReports, reportIP, fallback, nil), 403, forbiddenBody)
+	})
+	t.Run("no Board report switch", func(t *testing.T) {
+		wantResponse(t, f.do("PUT", path+"/visibility", showReport, reportIP, fallback, nil), 403, forbiddenBody)
+	})
+	wantResponse(t, f.do("GET", portalSettingsPath, "", reportIP, fallback, nil), 200, disableReports)
 	wantResponse(t, f.do("POST", acctPath, "{", reportIP, fallback, nil), 403, forbiddenBody)
 
 	v, incoming, _ := setupHandoverFinance(t, rf.ctx)
