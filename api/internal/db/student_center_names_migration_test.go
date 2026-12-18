@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -81,6 +82,36 @@ func TestStudentCenterNamesAreTenantIsolated(t *testing.T) {
 	})
 	if err != nil || !intact {
 		t.Fatalf("name preserved across handover = %v, err = %v", intact, err)
+	}
+}
+
+func TestStudentCenterNameConstraintCountsTrimmedCodePoints(t *testing.T) {
+	ctx := integration(t)
+	officer, _ := seedMemberships(t, ctx)
+	t.Cleanup(func() {
+		_, _ = env.super.Exec(context.Background(), "DELETE FROM student_center_names WHERE updated_by = $1", officer)
+	})
+	limit := strings.Repeat("🌱", 120)
+	original := "\u3000" + limit + "\u00a0"
+	if err := db.WithTenant(ctx, env.app, env.tenantB, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO student_center_names (tenant_id, name, updated_by)
+			VALUES ($1, $2, $3)`, env.tenantB, original, officer)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"\u00a0\u3000", limit + "ñ"} {
+		wantPgError(t, db.WithTenant(ctx, env.app, env.tenantB, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "UPDATE student_center_names SET name = $1", invalid)
+			return err
+		}), "23514")
+		var unchanged bool
+		err := db.WithTenant(ctx, env.app, env.tenantB, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "SELECT name = $1 FROM student_center_names", original).Scan(&unchanged)
+		})
+		if err != nil || !unchanged {
+			t.Fatalf("name preserved after rejected update = %v, err = %v", unchanged, err)
+		}
 	}
 }
 
