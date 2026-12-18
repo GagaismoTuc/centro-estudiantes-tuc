@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
@@ -7,14 +7,15 @@ import { Icon, type IconName } from "../components/Icon.tsx";
 import { BrandMark, PageTitle, useDocumentTitle } from "../components/Page.tsx";
 import { ThemeSwitch } from "../components/ThemeSwitch.tsx";
 import { formatDate } from "../lib/datetime.ts";
-import { Link, usePathname } from "../lib/router.tsx";
+import { Link, navigate, usePathname, usePathnameSelector } from "../lib/router.tsx";
+import { PublicAccountability } from "./PublicAccountability.tsx";
 import { PublicCalendar } from "./PublicCalendar.tsx";
 import { PublicSchedule } from "./PublicSchedule.tsx";
 import { PublicRanking } from "./PublicRanking.tsx";
 
 type PublicSchool = components["schemas"]["PublicSchool"];
 type PublicSchoolYear = components["schemas"]["PublicSchoolYear"];
-type PortalView = "home" | "calendario" | "cronogramas" | "ranking" | "unknown";
+type PortalView = "home" | "calendario" | "cronogramas" | "ranking" | "rendicion" | "unknown";
 
 function portalView(pathname: string): PortalView {
   if (!pathname.startsWith("/escuela/")) return "home";
@@ -23,6 +24,7 @@ function portalView(pathname: string): PortalView {
   if (slash === -1) return "home";
   const sub = rest.slice(slash);
   if (sub === "" || sub === "/") return "home";
+  if (sub === "/rendicion" || sub === "/rendicion/") return "rendicion";
   if (sub === "/calendario" || sub === "/calendario/") return "calendario";
   if (sub === "/cronogramas" || sub.startsWith("/cronogramas/")) return "cronogramas";
   if (sub === "/ranking" || sub.startsWith("/ranking/")) return "ranking";
@@ -35,8 +37,8 @@ type PortalState =
   | { status: "error"; code: string }
   | { status: "ready"; school: PublicSchool };
 
-function initialYearId(years: PublicSchoolYear[]): string {
-  const fromQuery = new URLSearchParams(window.location.search).get("ciclo");
+function initialYearId(years: PublicSchoolYear[], search: string): string {
+  const fromQuery = new URLSearchParams(search).get("ciclo");
   if (fromQuery && years.some((y) => y.id === fromQuery)) {
     return fromQuery;
   }
@@ -60,7 +62,7 @@ export function PublicSchoolPortal({ slug }: { slug: string }) {
   if (!slug) {
     return <MissingSchool />;
   }
-  return <LoadedSchoolPortal slug={slug} />;
+  return <LoadedSchoolPortal key={slug} slug={slug} />;
 }
 
 function MissingSchool() {
@@ -91,7 +93,16 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
   const eventId = /^\/escuela\/[^/]+\/eventos\/([^/]+)\/cronograma\/?$/.exec(pathname)?.[1];
   const view = eventId ? "cronogramas" : portalView(pathname);
   const [state, setState] = useState<PortalState>({ status: "loading" });
-  const [selectedYearId, setSelectedYearId] = useState("");
+  const search = usePathnameSelector(() => window.location.search);
+  const hideReports = useCallback(() => {
+    setState(current => current.status === "ready"
+      ? { ...current, school: { ...current.school, publicAccountabilityEnabled: false } }
+      : current);
+  }, []);
+  const missingSection = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (view === "rendicion") missingSection.current?.focus();
+  }, [state, view]);
   const selectId = useId();
   const yearHeadingId = useId();
   const sectionsHeadingId = useId();
@@ -102,18 +113,22 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
         ? `Calendario · ${state.school.schoolName}`
         : view === "ranking"
           ? `Ranking · ${state.school.schoolName}`
-          : state.school.schoolName
+          : view === "rendicion" && state.school.publicAccountabilityEnabled
+            ? `Rendición · ${state.school.schoolName}`
+            : state.school.schoolName
       : state.status === "not_found"
         ? "Escuela no encontrada"
         : "Portal escolar",
   );
 
+  const portalRequest = useRef(0);
   const load = useCallback(async () => {
+    const version = ++portalRequest.current;
     setState({ status: "loading" });
     const result = await call(apiClient.GET("/public/schools/{slug}", { params: { path: { slug } } }));
+    if (version !== portalRequest.current) return;
     if (result.ok) {
       setState({ status: "ready", school: result.data });
-      setSelectedYearId(initialYearId(result.data.schoolYears));
       return;
     }
     if (result.code === "not_found") {
@@ -125,6 +140,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
 
   useEffect(() => {
     void load();
+    return () => { portalRequest.current++; };
   }, [load]);
 
   if (state.status === "not_found") {
@@ -172,18 +188,21 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
   }
 
   const { school } = state;
+  const selectedYearId = initialYearId(school.schoolYears, search);
   const selectedYear = school.schoolYears.find((y) => y.id === selectedYearId) ?? school.schoolYears[0] ?? null;
   const encodedSlug = encodeURIComponent(slug);
   const yearQuery = selectedYear ? `?ciclo=${encodeURIComponent(selectedYear.id)}` : "";
   const homeHref = `/escuela/${encodedSlug}${yearQuery}`;
   const calendarHref = `/escuela/${encodedSlug}/calendario${yearQuery}`;
   const rankingHref = `/escuela/${encodedSlug}/ranking${yearQuery}`;
+  const scheduleHref = `/escuela/${encodedSlug}/cronogramas${yearQuery}`;
+  const reportsHref = `/escuela/${encodedSlug}/rendicion${yearQuery}`;
 
   function onYearChange(nextId: string) {
-    setSelectedYearId(nextId);
     const url = new URL(window.location.href);
     url.searchParams.set("ciclo", nextId);
-    window.history.replaceState(null, "", url.pathname + url.search);
+    url.searchParams.delete("etapa");
+    navigate((eventId ? `/escuela/${encodedSlug}/cronogramas` : url.pathname) + url.search, { replace: true });
   }
 
   const sections: { title: string; text: string; icon: IconName; to?: string }[] = [
@@ -203,7 +222,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
       title: "Cronogramas",
       text: "Elegí un evento del calendario para ver los horarios, espacios y cruces.",
       icon: "calendar",
-      to: calendarHref,
+      to: scheduleHref,
     },
   ];
   if (school.publicAccountabilityEnabled) {
@@ -211,6 +230,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
       title: "Rendición",
       text: "Resúmenes financieros publicados por la comisión directiva, sin datos personales.",
       icon: "wallet",
+      to: reportsHref,
     });
   }
 
@@ -239,9 +259,17 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
           <Link to={calendarHref} className="portal-nav__item" aria-current={view === "calendario" ? "page" : undefined}>
             Calendario
           </Link>
+          <Link to={scheduleHref} className="portal-nav__item" aria-current={view === "cronogramas" ? "page" : undefined}>
+            Cronogramas
+          </Link>
+          {school.publicAccountabilityEnabled && (
+            <Link to={reportsHref} className="portal-nav__item" aria-current={view === "rendicion" ? "page" : undefined}>
+              Rendición
+            </Link>
+          )}
         </nav>
 
-        {!eventId && <section className="panel" aria-labelledby={yearHeadingId}>
+        <section className="panel" aria-labelledby={yearHeadingId}>
           <h2 id={yearHeadingId}>Estado del ciclo</h2>
           {school.schoolYears.length === 0 ? (
             <p className="muted">Todavía no hay ciclos lectivos publicados para esta escuela.</p>
@@ -275,11 +303,11 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
               </>
             )
           )}
-        </section>}
+        </section>
 
         {view === "home" && (
           <>
-            {selectedYear && <PublicRanking slug={slug} schoolYear={selectedYear} />}
+            {selectedYear && <PublicRanking key={selectedYearId} slug={slug} schoolYear={selectedYear} />}
 
             <section aria-labelledby={sectionsHeadingId}>
               <h2 id={sectionsHeadingId} className="section-title">
@@ -316,19 +344,23 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
           </>
         )}
 
-        {view === "ranking" && <PublicRanking slug={slug} schoolYear={selectedYear} />}
+        {view === "ranking" && <PublicRanking key={selectedYearId} slug={slug} schoolYear={selectedYear} />}
 
-        {view === "calendario" && <PublicCalendar slug={slug} schoolYear={selectedYear} />}
+        {view === "calendario" && <PublicCalendar key={selectedYearId} slug={slug} schoolYear={selectedYear} />}
 
         {view === "cronogramas" && (eventId ? (
           <PublicSchedule key={pathname} slug={slug} eventId={eventId} />
         ) : (
-          <PublicCalendar slug={slug} schoolYear={selectedYear} />
+          <PublicCalendar key={selectedYearId} slug={slug} schoolYear={selectedYear} />
         ))}
 
-        {view === "unknown" && (
+        {view === "rendicion" && school.publicAccountabilityEnabled && (
+          <PublicAccountability slug={slug} onEmpty={hideReports} />
+        )}
+
+        {(view === "unknown" || (view === "rendicion" && !school.publicAccountabilityEnabled)) && (
           <section className="panel">
-            <h2>No encontramos esta sección</h2>
+            <h2 ref={missingSection} tabIndex={-1}>No encontramos esta sección</h2>
             <p className="muted">Podés volver al inicio del portal escolar o abrir el calendario.</p>
             <div className="panel__actions">
               <Link className="button button--secondary button--small" to={calendarHref}>
