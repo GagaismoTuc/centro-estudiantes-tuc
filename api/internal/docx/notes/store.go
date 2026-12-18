@@ -41,7 +41,11 @@ func NewStore(pool *pgxpool.Pool, now func() time.Time, publish auth.ElectionPub
 
 func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) {
 	var school string
-	if err := tx.QueryRow(ctx, `SELECT name FROM organizations WHERE id = $1`, tenant).Scan(&school); err != nil {
+	var center *string
+	if err := tx.QueryRow(ctx, `
+		SELECT o.name, c.name FROM organizations o
+		LEFT JOIN student_center_names c ON c.tenant_id = o.id
+		WHERE o.id = $1`, tenant).Scan(&school, &center); err != nil {
 		return nil, err
 	}
 	positions := make(map[string]string)
@@ -74,6 +78,9 @@ func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) 
 		return nil, err
 	}
 	fields := SystemFields(school, positions)
+	if center != nil {
+		fields["centro"] = *center
+	}
 	for _, name := range elections.DefaultPositions {
 		key := strings.ToLower(name)
 		if _, present := fields[key]; !present {

@@ -26,7 +26,8 @@ func writeNoteError(w http.ResponseWriter, err error) {
 	case errors.Is(err, notes.ErrTemplateNotFound), errors.Is(err, notes.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
 	case err == notes.ErrRecipientRequired, err == notes.ErrRecipientTooLong,
-		err == notes.ErrSubjectRequired, err == notes.ErrSubjectTooLong:
+		err == notes.ErrSubjectRequired, err == notes.ErrSubjectTooLong,
+		err == notes.ErrNameRequired, err == notes.ErrNameTooLong:
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "internal")
