@@ -14,7 +14,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-func TestPublicAccountabilityMigration00054(t *testing.T) {
+func TestPublicAccountabilityMigration00056(t *testing.T) {
 	ctx := context.Background()
 	env, stop, err := testdb.Start(ctx)
 	defer stop()
@@ -30,7 +30,7 @@ func TestPublicAccountabilityMigration00054(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.DownTo(ctx, 53); err != nil {
+	if _, err := provider.DownTo(ctx, 55); err != nil {
 		t.Fatal(err)
 	}
 	var school, other, report string
@@ -48,7 +48,7 @@ func TestPublicAccountabilityMigration00054(t *testing.T) {
 		RETURNING id::text`, school).Scan(&report); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(ctx, 54); err != nil {
+	if _, err := provider.UpTo(ctx, 56); err != nil {
 		t.Fatal(err)
 	}
 
@@ -111,11 +111,12 @@ func TestPublicAccountabilityMigration00054(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.DownTo(ctx, 53); err != nil {
+	if _, err := provider.DownTo(ctx, 55); err != nil {
 		t.Fatal(err)
 	}
 	var restored bool
 	if err := env.Super.QueryRow(ctx, `SELECT to_regclass('school_portal_settings') IS NULL
+		AND to_regclass('student_center_names') IS NOT NULL
 		AND NOT EXISTS (SELECT FROM information_schema.columns
 			WHERE table_name='finance_accountability_reports' AND column_name='public_visible')
 		AND report='{"openingCents":42}'::jsonb AND term='QA'
