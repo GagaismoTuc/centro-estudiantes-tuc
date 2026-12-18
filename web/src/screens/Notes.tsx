@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { call } from "../api/call.ts";
+import { call, invalidatesPrivateData } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { downloadFile } from "../api/download.ts";
 import { errorFields, errorMessage } from "../api/errors.ts";
@@ -68,7 +68,7 @@ function NoteRegister() {
   const mounted = useRef(false);
 
   function failed(code: string) {
-    if (code === "forbidden" || code === "mfa_required" || code === "unauthenticated") setNotes(undefined);
+    if (invalidatesPrivateData(code)) setNotes(undefined);
     if (code === "mfa_required" || code === "unauthenticated") void refresh();
     setStatus({ tone: "error", text: errorMessage(code) });
     form.failed(code);
@@ -164,7 +164,7 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
   }, [refresh]);
 
   function failed(code: string) {
-    if (code === "forbidden" || code === "mfa_required" || code === "unauthenticated") onDenied();
+    if (invalidatesPrivateData(code)) onDenied();
     if (code === "mfa_required" || code === "unauthenticated") void refresh();
     const [field] = errorFields(code);
     if (field === "recipient" || field === "subject") {
