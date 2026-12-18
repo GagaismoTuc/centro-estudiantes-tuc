@@ -48,8 +48,7 @@ type Deps struct {
 	// they are the TCP peer. Empty: the peer address is always the client.
 	TrustedProxies []netip.Prefix
 	// GotenbergURL is the internal PDF converter origin.
-	GotenbergURL string
-	// NoteTemplates defaults to the embedded generic templates.
+	GotenbergURL  string
 	NoteTemplates notes.Catalog
 }
 
