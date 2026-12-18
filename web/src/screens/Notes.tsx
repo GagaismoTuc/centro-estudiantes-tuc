@@ -14,6 +14,9 @@ type Template = components["schemas"]["NoteTemplate"];
 type IssuedNote = components["schemas"]["IssuedNote"];
 
 const hint = "Obligatorio · Máximo 200 caracteres";
+const freeLimit = errorMessage("field_too_long");
+const freeKey = (name: string) => `free:${name}`;
+const checkFree = (value: string) => Array.from(value).length > 2000 ? freeLimit : null;
 const invalid: Status = { tone: "error", text: "Revisá los campos marcados." };
 
 function check(field: "recipient" | "subject") {
@@ -136,6 +139,9 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
   const { refresh } = useSession();
   const form = useFormErrors();
   const [templates, setTemplates] = useState<Template[]>();
+  const [selected, setSelected] = useState<string>();
+  const template = templates?.find(item => item.id === selected) ?? templates?.[0];
+  const names = template?.freeFields ?? [];
   const [issued, setIssued] = useState<IssuedNote>();
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
@@ -178,13 +184,19 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
 
   async function issue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || issued) return;
-    if (!form.validate({ recipient: check("recipient"), subject: check("subject") })) {
+    if (busy || issued || !template) return;
+    if (!form.validate({
+      recipient: check("recipient"), subject: check("subject"),
+      ...Object.fromEntries(names.map(name => [freeKey(name), checkFree])),
+    })) {
       setStatus(invalid);
       return;
     }
     const body = {
-      templateId: String(new FormData(event.currentTarget).get("templateId")),
+      templateId: template.id,
+      ...(names.length > 0 && {
+        freeFields: Object.fromEntries(names.map(name => [name, form.value(freeKey(name))])),
+      }),
       recipient: form.value("recipient"),
       subject: form.value("subject"),
     };
@@ -198,7 +210,16 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
       form.failed(result.code);
       return;
     }
-    if (!result.ok) return failed(result.code);
+    if (!result.ok) {
+      const { code, body } = result;
+      if (code === "field_too_long" && body && typeof body === "object" && "field" in body
+        && typeof body.field === "string" && names.includes(body.field)) {
+        form.validate({ [freeKey(body.field)]: () => freeLimit });
+        setStatus(invalid);
+        return;
+      }
+      return failed(code);
+    }
     setIssued(result.data);
     onIssued(result.data.id);
     setStatus({ tone: "ok", text: "La nota quedó emitida. Ya podés descargarla." });
@@ -226,23 +247,33 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
             </button>
             <button type="button" className="button button--secondary" disabled={busy} onClick={() => {
               setIssued(undefined);
+              setSelected(undefined);
               setStatus(null);
               form.clear();
             }}>Emitir otra nota</button>
           </div>
         </>
-      ) : templates?.length ? (
+      ) : templates && template ? (
         <form {...form.formProps} onSubmit={(event) => void issue(event)} onInput={() => setStatus(null)}>
           <h2 className="section-title">Nueva nota</h2>
           <p>Al emitirla se asigna un número y se guarda una copia que no se puede modificar.</p>
           <div className="field">
             <label htmlFor="note-template">Plantilla</label>
-            <select id="note-template" name="templateId" disabled={busy}>
+            <select id="note-template" name="templateId" disabled={busy} value={template.id}
+              onChange={event => {
+                setSelected(event.target.value);
+                setStatus(null);
+                form.clear();
+              }}>
               {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </div>
           <Field {...form.field("recipient")} label="Destinatario" hint={hint} aria-required="true" readOnly={busy} />
           <Field {...form.field("subject")} label="Asunto" hint={hint} aria-required="true" readOnly={busy} />
+          {names.map(name => (
+            <Field key={JSON.stringify([template.id, name])} {...form.field(freeKey(name))} label={name}
+              hint="Opcional · Máximo 2000 caracteres" readOnly={busy} />
+          ))}
           <SubmitButton pending={busy}>Emitir nota</SubmitButton>
         </form>
       ) : !status && <p role="status">{templates ? "No hay plantillas disponibles." : "Cargando plantillas…"}</p>}

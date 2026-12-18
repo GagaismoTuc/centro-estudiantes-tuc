@@ -1343,7 +1343,21 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuedNote" }
-        "400": { $ref: "#/components/responses/BadRequest" }
+        "400":
+          description: Malformed request or body over 1 MiB (`bad_request`), or a free field over 2000 characters (`field_too_long`).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [error]
+                    properties:
+                      error: { type: string, enum: [bad_request] }
+                  - type: object
+                    required: [error, field]
+                    properties:
+                      error: { type: string, enum: [field_too_long] }
+                      field: { type: string, description: Name of the offending free field. }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403":
           description: Not an Officer or second factor not verified.
@@ -5451,6 +5465,11 @@ components:
         templateId: { type: string }
         recipient: { type: string, minLength: 1, maxLength: 200 }
         subject: { type: string, minLength: 1, maxLength: 200 }
+        freeFields:
+          type: object
+          description: Values by exact template field name. Omitted values fill empty. System and unknown names are ignored.
+          additionalProperties: { type: string, maxLength: 2000 }
+          x-go-type-skip-optional-pointer: true
     IssuedNote:
       type: object
       required: [id, templateId, number, year, issuedOn, recipient, subject, issuedBy]

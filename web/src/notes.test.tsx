@@ -288,6 +288,56 @@ test("an Officer opens Notes from Home, issues once and downloads the returned n
   }
 });
 
+const customTemplates = {
+  templates: [
+    { ...catalog.templates[0], freeFields: ["detalle"] },
+    { ...catalog.templates[1], freeFields: ["recipient", "motivo"] },
+  ],
+};
+
+test("free fields belong to the selected template and do not replace system values", async () => {
+  const sent = openNotes({
+    "GET /notes/templates": ok(customTemplates),
+    "POST /notes": ok(note, 201),
+  });
+  const template = await screen.findByLabelText("Plantilla");
+  fill("detalle", "Primera plantilla");
+  fill("Destinatario", note.recipient);
+  fill("Asunto", note.subject);
+  fireEvent.change(template, { target: { value: "invitacion" } });
+  expect(screen.queryByLabelText("detalle")).toBeNull();
+  expect(screen.queryByLabelText("destinatario")).toBeNull();
+  expect(screen.queryByLabelText("asunto")).toBeNull();
+  expect(screen.getAllByText("Opcional · Máximo 2000 caracteres")).toHaveLength(2);
+  const value = "😀".repeat(2000);
+  fill("recipient", value);
+  submit();
+  await screen.findByText("Nota N° 12/2026");
+  expect(sentTo(sent, "POST /notes").map(r => r.body)).toEqual([{
+    templateId: "invitacion", recipient: note.recipient, subject: note.subject,
+    freeFields: { recipient: value, motivo: "" },
+  }]);
+});
+
+test.each(["local", "server"])("overlong free field is announced and focused (%s)", async source => {
+  const sent = openNotes({
+    "GET /notes/templates": ok(customTemplates),
+    "POST /notes": { status: 400, body: { error: "field_too_long", field: "motivo" } },
+  });
+  fireEvent.change(await screen.findByLabelText("Plantilla"), { target: { value: "invitacion" } });
+  fill("Destinatario", note.recipient);
+  fill("Asunto", note.subject);
+  const input = screen.getByLabelText("motivo");
+  fill("motivo", source === "local" ? "😀".repeat(2001) : "Revisar");
+  submit();
+  const error = await screen.findByText("El campo no puede superar los 2000 caracteres.");
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.getAttribute("aria-describedby")).toContain(error.closest("[id]")?.id);
+  expect(document.activeElement).toBe(input);
+  expect(screen.getByText("Revisá los campos marcados.").closest("[aria-live]")).toBeTruthy();
+  expect(sentTo(sent, "POST /notes")).toHaveLength(source === "local" ? 0 : 1);
+});
+
 test("a lost issuance response warns against a duplicate without resubmitting", async () => {
   const sent = openNotes({ "POST /notes": fail(503, "network") });
   await screen.findByLabelText("Destinatario");

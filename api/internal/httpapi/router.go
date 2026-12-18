@@ -48,7 +48,8 @@ type Deps struct {
 	// they are the TCP peer. Empty: the peer address is always the client.
 	TrustedProxies []netip.Prefix
 	// GotenbergURL is the internal PDF converter origin.
-	GotenbergURL string
+	GotenbergURL  string
+	NoteTemplates notes.Catalog
 }
 
 // server implements oapi.ServerInterface.
@@ -152,7 +153,7 @@ func NewRouter(d Deps) http.Handler {
 	s.events.SetPublisher(s.elections.PublishClosed)
 	s.ranking.SetPublisher(s.elections.PublishClosed)
 	s.schedules.SetPublisher(s.elections.PublishClosed)
-	s.notes = notes.NewStore(d.Pool, d.Now, s.elections.PublishClosed)
+	s.notes = notes.NewStore(d.Pool, d.Now, s.elections.PublishClosed, d.NoteTemplates)
 	// Go 1.22 ServeMux rejects registering both DELETE /api/contacts/headings/{id} and
 	// DELETE /api/contacts/{id}/share on the same mux because both match /api/contacts/headings/share.
 	mux := &conflictBypassMux{primary: http.NewServeMux(), secondary: http.NewServeMux()}
