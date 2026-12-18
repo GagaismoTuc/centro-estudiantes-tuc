@@ -2,7 +2,7 @@ import { useState } from "react";
 import { call } from "../api/call.ts";
 import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
-import { hasRole, roleLabels, useMe } from "../auth/session.tsx";
+import { canReadNotes, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
@@ -147,12 +147,16 @@ export function Home() {
                 </Link>
               </li>
             ))}
-          {hasRole(me, "officer") && (
+          {canReadNotes(me) && (
             <li>
               <Link to="/notas" className="card card--link">
                 <span className="card__icon"><Icon name="note" /></span>
                 <span className="card__title">Notas</span>
-                <span className="card__text">Prepará solicitudes, invitaciones e informes y descargalos en Word.</span>
+                <span className="card__text">
+                  {hasRole(me, "officer")
+                    ? "Prepará solicitudes, invitaciones e informes y descargalos en Word."
+                    : "Consultá el registro y descargá las notas en Word."}
+                </span>
                 <span className="card__cta">Abrir <Icon name="arrow" /></span>
               </Link>
             </li>

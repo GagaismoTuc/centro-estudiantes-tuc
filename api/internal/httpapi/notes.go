@@ -66,11 +66,32 @@ func (s *server) PostNote(w http.ResponseWriter, r *http.Request) {
 		writeNoteError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, oapi.IssuedNote{
+	writeJSON(w, http.StatusCreated, issuedNoteJSON(note))
+}
+
+func issuedNoteJSON(note notes.IssuedNote) oapi.IssuedNote {
+	return oapi.IssuedNote{
 		Id: note.ID, TemplateId: note.TemplateID, IssuedBy: note.IssuedBy,
 		Number: note.Number, Year: note.IssuedOn.Year(), IssuedOn: types.Date{Time: note.IssuedOn},
 		Recipient: note.Recipient, Subject: note.Subject,
-	})
+	}
+}
+
+func (s *server) GetNotes(w http.ResponseWriter, r *http.Request) {
+	sess, ok := rosterSession(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.notes.List(r.Context(), sess)
+	if err != nil {
+		writeNoteError(w, err)
+		return
+	}
+	out := make([]oapi.IssuedNote, 0, len(list))
+	for _, note := range list {
+		out = append(out, issuedNoteJSON(note))
+	}
+	writeJSON(w, http.StatusOK, map[string][]oapi.IssuedNote{"notes": out})
 }
 
 func (s *server) GetNoteDocx(w http.ResponseWriter, r *http.Request, id string) {

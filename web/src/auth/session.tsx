@@ -23,6 +23,7 @@ export const canReadDues = canReadContacts;
 
 /** Reports whether the signed-in user may view and download entry Receipts (R7). */
 export const canReadReceipts = canReadContacts;
+export const canReadNotes = canReadContacts;
 
 export type Session =
   | { status: "loading" }

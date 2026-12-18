@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { canReadContacts, hasRole, roleLabels, useMe } from "../auth/session.tsx";
+import { canReadContacts, canReadNotes, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { LeaveConfirmHost, Link } from "../lib/router.tsx";
 import { loadCommissionStatus, resetCommissionStatus, useCommissionStatus } from "../screens/electionShared.ts";
 import { Icon } from "./Icon.tsx";
@@ -117,7 +117,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               </Link>
             </li>
           )}
-          {hasRole(me, "officer") && (
+          {canReadNotes(me) && (
             <li>
               <Link to="/notas" className="nav__item" onClick={onNavigate}>
                 <Icon name="note" />

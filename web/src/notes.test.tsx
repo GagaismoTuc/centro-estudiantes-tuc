@@ -17,7 +17,12 @@ const note = {
 };
 
 function openNotes(routes: Record<string, Reply | Reply[]> = {}, path = "/notas") {
-  const sent = mockApi({ "GET /auth/me": ok(officer), "GET /notes/templates": ok(catalog), ...routes });
+  const sent = mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /notes/templates": ok(catalog),
+    "GET /notes": ok({ notes: [] }),
+    ...routes,
+  });
   window.history.replaceState(null, "", path);
   render(<App />);
   return sent;
@@ -43,11 +48,207 @@ test("a student cannot open Notes directly or fetch the catalog", async () => {
   expect(window.location.pathname).toBe("/");
   expect(screen.queryByText("Notas")).toBeNull();
   expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+  expect(sent.filter(({ path }) => path.startsWith("/notes"))).toEqual([]);
+});
+
+test.each([
+  ["non-member", me({ role: null, tenantId: null, tenantName: null })],
+  ["commission member", me({ mfa: "satisfied" })],
+] as const)("%s cannot enter Notes or send Note requests", async (_, user) => {
+  const sent = openNotes({
+    "GET /auth/me": ok(user),
+    "GET /electoral-commission": ok({ isMember: true }),
+  });
+  await screen.findByRole("heading", { name: "¡Hola!" });
+  if (user.role) await screen.findByRole("link", { name: "Centro de estudiantes" });
+  expect(window.location.pathname).toBe("/");
+  expect(screen.queryByText("Notas")).toBeNull();
+  expect(sent.filter(({ path }) => path.startsWith("/notes"))).toEqual([]);
+});
+
+test("an admin who is also an Officer can still issue and see the register", async () => {
+  openNotes({
+    "GET /auth/me": ok(me({ role: "school_admin", roles: ["school_admin", "officer"], mfa: "satisfied" })),
+  });
+  await screen.findByText("Todavía no se emitieron notas.");
+  expect(await screen.findByRole("button", { name: "Emitir nota" })).toBeTruthy();
+});
+
+test("an expired second factor on the register sends a reader back to verification", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(me({ role: "veedor", mfa: "satisfied" })), ok(me({ role: "veedor", mfa: "pending" }))],
+    "GET /notes": fail(403, "mfa_required"),
+  });
+  await screen.findByRole("heading", { name: /Verificá que sos vos/ });
+  expect(sentTo(sent, "GET /notes")).toHaveLength(1);
+  expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+  expect(screen.queryByText("Registro de notas")).toBeNull();
+});
+
+const previous = {
+  ...note, id: "n0", year: 2025, issuedOn: "2025-01-01",
+  issuedBy: "00000000-0000-4000-8000-000000000017", recipient: "Biblioteca", subject: "Encuentro",
+};
+
+test.each(["forbidden", "mfa_required"] as const)("a %s download hides private rows even if session reload fails", async (code) => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(me({ role: "veedor", mfa: "satisfied" })), fail(503, "unavailable")],
+    "GET /notes": ok({ notes: [previous] }),
+    "GET /notes/n0/docx": fail(403, code),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2025" }));
+  if (code === "forbidden") {
+    const error = await screen.findByText("No tenés permiso para hacer esto.");
+    expect(document.activeElement).toBe(error.closest('[aria-live="polite"]'));
+  } else {
+    await screen.findByRole("heading", { name: "No pudimos cargar la página" });
+  }
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  expect(screen.queryByText(previous.subject)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Descargar DOCX/ })).toBeNull();
+  expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+});
+
+test("the Officer register lists each Board's notes with civil dates beside issuance", async () => {
+  openNotes({ "GET /notes": ok({ notes: [note, previous] }) });
+  await screen.findByLabelText("Destinatario");
+  const register = within(screen.getByRole("region", { name: "Registro de notas" }));
+  await register.findByText(previous.subject);
+  const rows = register.getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  for (const [i, item, date] of [[0, note, "28/11/2026"], [1, previous, "01/01/2025"]] as const) {
+    const row = within(rows[i]!);
+    expect(row.getByRole("heading", { name: `N° 12/${item.year}` })).toBeTruthy();
+    expect(row.getByText(date).getAttribute("datetime")).toBe(item.issuedOn);
+    for (const value of [item.recipient, item.subject, item.issuedBy]) expect(row.getByText(value)).toBeTruthy();
+    expect(row.getByRole("button", { name: `Descargar DOCX de la nota 12/${item.year}` })).toBeTruthy();
+  }
+});
+
+test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and retries a previous Board download", async (role) => {
+  const sent = openNotes({
+    "GET /auth/me": ok(me({ role, mfa: "satisfied" })),
+    "GET /notes": ok({ notes: [note, previous] }),
+    "GET /notes/n0/docx": [fail(500, "internal"), ok("stored")],
+  }, "/");
+  const nav = await screen.findByRole("navigation", { name: "Principal" });
+  const link = within(nav).getByRole("link", { name: "Notas" });
+  expect(link.getAttribute("href")).toBe("/notas");
+  const card = within(screen.getByRole("main")).getByRole("link", { name: /Notas/ });
+  expect(card.getAttribute("href")).toBe("/notas");
+  expect(card.textContent).not.toContain("Prepará");
+  fireEvent.click(role === "veedor" ? link : card);
+  const download = await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2025" });
+  expect(screen.getByRole("heading", { name: "Registro de notas" })).toBeTruthy();
+  expect(screen.queryByText("Nueva nota")).toBeNull();
+  expect(screen.queryByLabelText("Plantilla")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Emitir/ })).toBeNull();
+  fireEvent.click(download);
+  const error = await screen.findByText(/Algo salió mal/);
+  expect(document.activeElement).toBe(error.closest('[aria-live="polite"]'));
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:old");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    fireEvent.click(download);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(click.mock.contexts[0]).toMatchObject({ download: "nota-12-2025.docx", href: "blob:old" });
+    expect(revoke).toHaveBeenCalledWith("blob:old");
+    expect(screen.queryByText(/Algo salió mal/)).toBeNull();
+    expect(sent.filter(({ path }) => path.startsWith("/notes")).map(({ method, path }) => method + " " + path))
+      .toEqual(["GET /notes", "GET /notes/n0/docx", "GET /notes/n0/docx"]);
+  } finally {
+    click.mockRestore();
+    revoke.mockRestore();
+    create.mockRestore();
+  }
+});
+
+test("denied issue and failed refresh hide previously loaded rows", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), fail(503, "unavailable")],
+    "GET /notes": ok({ notes: [previous] }),
+    "POST /notes": fail(403, "forbidden"),
+  });
+  await screen.findByText(previous.subject);
+  await screen.findByLabelText("Destinatario");
+  fill("Destinatario", "Demo");
+  fill("Asunto", "Pedido");
+  submit();
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  expect(sentTo(sent, "POST /notes")).toHaveLength(1);
+  await waitFor(() => expect(screen.queryByText(previous.subject)).toBeNull());
+  expect(screen.queryByRole("button", { name: /Descargar DOCX/ })).toBeNull();
+});
+
+test("secondary reader survives 404 then loses access", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [
+      ok(me({ roles: ["student", "school_admin"], mfa: "satisfied" })),
+      ok(me()),
+    ],
+    "GET /notes": ok({ notes: [previous] }),
+    "GET /notes/n0/docx": [fail(404, "not_found"), fail(403, "forbidden")],
+  });
+  const btn = await screen.findByRole("button", { name: /Descargar DOCX/ });
+  fireEvent.click(btn);
+  await waitFor(() => expect(btn.hasAttribute("disabled")).toBe(false));
+  expect(screen.getByText(previous.subject)).toBeTruthy();
+  fireEvent.click(btn);
+  await screen.findByText("¡Hola!");
+  expect(screen.queryByText(previous.subject)).toBeNull();
+  expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+});
+
+test("enrollment blocks direct Notes route", async () => {
+  const sent = openNotes({
+    "GET /auth/me": ok({ ...officer, mfa: "enrollment_required" }),
+  });
+  await waitFor(() => expect(location.pathname).toBe("/seguridad/activar"));
+  expect(sent.filter(({ path }) => path.startsWith("/notes"))).toEqual([]);
+});
+
+test("a secondary reading role still sees the empty register after losing Officer authority", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), ok(me({ roles: ["student", "school_admin"], mfa: "satisfied" }))],
+    "GET /notes/templates": fail(403, "forbidden"),
+  });
+  await screen.findByText("Todavía no se emitieron notas.");
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByText(/Cargando plantillas|Nueva nota|No tenés permiso/)).toBeNull());
+  expect(screen.getByRole("heading", { name: "Registro de notas" })).toBeTruthy();
+  expect(sentTo(sent, "GET /notes/templates")).toHaveLength(1);
+  expect(sentTo(sent, "POST /notes")).toHaveLength(0);
+});
+
+test("a refused register reload removes a former Officer without another reading role", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), ok(me())],
+    "GET /notes": fail(403, "forbidden"),
+  });
+  await screen.findByRole("heading", { name: "¡Hola!" });
+  expect(screen.queryByText("Notas")).toBeNull();
+  expect(sentTo(sent, "GET /notes")).toHaveLength(1);
+});
+
+test("pending two-factor verification blocks all Note requests", async () => {
+  const sent = openNotes({ "GET /auth/me": ok(me({ role: "veedor", mfa: "pending" })) });
+  await screen.findByRole("heading", { name: /Verificá que sos vos/ });
+  expect(sent.filter(({ path }) => path.startsWith("/notes"))).toEqual([]);
+});
+
+test("register failure focuses an announced message without blocking issuance", async () => {
+  openNotes({ "GET /notes": fail(500, "internal") });
+  const error = await screen.findByText(/Algo salió mal/);
+  expect(document.activeElement).toBe(error.closest('[aria-live="polite"]'));
+  expect(screen.queryByText("Todavía no se emitieron notas.")).toBeNull();
+  expect(await screen.findByLabelText("Destinatario")).toBeTruthy();
 });
 
 test("an Officer opens Notes from Home, issues once and downloads the returned number", async () => {
   const sent = openNotes({
     "POST /notes": ok(note, 201),
+    "GET /notes": [ok({ notes: [] }), ok({ notes: [note] })],
     "GET /notes/n1/docx": [fail(500, "internal"), ok("docx")],
   }, "/");
   const nav = await screen.findByRole("navigation", { name: "Principal" });
@@ -64,6 +265,7 @@ test("an Officer opens Notes from Home, issues once and downloads the returned n
     templateId: "invitacion", recipient: note.recipient, subject: note.subject,
   });
   const download = screen.getByRole("button", { name: "Descargar DOCX" });
+  await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2026" });
   expect(document.activeElement).toBe(download);
   fireEvent.click(download);
   await waitFor(() => expect(document.activeElement?.closest('[aria-live="polite"]')?.textContent).toContain("Algo salió mal"));
