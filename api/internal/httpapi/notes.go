@@ -15,7 +15,10 @@ import (
 )
 
 func writeNoteError(w http.ResponseWriter, err error) {
+	var tooLong *notes.FieldTooLong
 	switch {
+	case errors.As(err, &tooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": tooLong.Error(), "field": tooLong.Field})
 	case errors.Is(err, auth.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, auth.ErrMFARequired):
@@ -55,13 +58,13 @@ func (s *server) PostNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.IssueNoteRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil || dec.Decode(&struct{}{}) != io.EOF {
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	note, err := s.notes.Issue(r.Context(), sess, req.TemplateId, req.Recipient, req.Subject)
+	note, err := s.notes.Issue(r.Context(), sess, req.TemplateId, req.Recipient, req.Subject, req.FreeFields)
 	if err != nil {
 		writeNoteError(w, err)
 		return

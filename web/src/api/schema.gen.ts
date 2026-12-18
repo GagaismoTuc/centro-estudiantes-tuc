@@ -2325,6 +2325,10 @@ export interface components {
             templateId: string;
             recipient: string;
             subject: string;
+            /** @description Values by exact template field name. Omitted values fill empty. System and unknown names are ignored. */
+            freeFields?: {
+                [key: string]: string;
+            };
         };
         IssuedNote: {
             id: string;
@@ -5298,7 +5302,23 @@ export interface operations {
                     "application/json": components["schemas"]["IssuedNote"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Malformed request or body over 1 MiB (`bad_request`), or a free field over 2000 characters (`field_too_long`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "bad_request";
+                    } | {
+                        /** @enum {string} */
+                        error: "field_too_long";
+                        /** @description Name of the offending free field. */
+                        field: string;
+                    };
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             /** @description Not an Officer or second factor not verified. */
             403: {

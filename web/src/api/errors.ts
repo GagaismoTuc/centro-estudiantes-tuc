@@ -7,6 +7,7 @@ const messages: Record<string, string> = {
   recipient_too_long: "El destinatario no puede superar los 200 caracteres.",
   subject_required: "Escribí el asunto.",
   subject_too_long: "El asunto no puede superar los 200 caracteres.",
+  field_too_long: "El campo no puede superar los 2000 caracteres.",
   pdf_unavailable: "No pudimos generar el PDF. Prob\u00e1 de nuevo en unos minutos.",
   invalid_credentials: "El mail o la contraseña no coinciden.",
   too_many_attempts: "Hiciste demasiados intentos. Esperá unos 15 minutos y probá de nuevo.",

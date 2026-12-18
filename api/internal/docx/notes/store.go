@@ -29,10 +29,14 @@ type Store struct {
 	pool    *pgxpool.Pool
 	now     func() time.Time
 	checker *auth.OfficerChecker
+	catalog Catalog
 }
 
-func NewStore(pool *pgxpool.Pool, now func() time.Time, publish auth.ElectionPublisher) *Store {
-	return &Store{pool: pool, now: now, checker: auth.NewOfficerChecker(publish)}
+func NewStore(pool *pgxpool.Pool, now func() time.Time, publish auth.ElectionPublisher, catalog Catalog) *Store {
+	if catalog == nil {
+		catalog = genericTemplates
+	}
+	return &Store{pool: pool, now: now, checker: auth.NewOfficerChecker(publish), catalog: catalog}
 }
 
 func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) {
@@ -89,7 +93,7 @@ func (s *Store) ListTemplates(ctx context.Context, sess auth.Session) ([]Templat
 		if err != nil {
 			return err
 		}
-		out, err = Templates(fields)
+		out, err = s.catalog.List(fields)
 		return err
 	})
 	return out, err
@@ -102,7 +106,7 @@ type IssuedNote struct {
 	IssuedOn                 time.Time
 }
 
-func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipient, subject string) (IssuedNote, error) {
+func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipient, subject string, freeFields map[string]string) (IssuedNote, error) {
 	var note IssuedNote
 	err := db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
 		if err := s.checker.RequireOfficer(ctx, tx, sess); err != nil {
@@ -139,7 +143,7 @@ func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipi
 			return err
 		}
 		fields.SetIssue(date, note.Number, recipient, subject)
-		data, err := Render(templateID, fields)
+		data, err := s.catalog.Render(templateID, fields, freeFields)
 		if err != nil {
 			return err
 		}

@@ -6,6 +6,7 @@
 package oapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -2094,6 +2095,36 @@ func (e PostMemberOfficer422JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PostNote400JSONResponseBody0Error.
+const (
+	PostNote400JSONResponseBody0ErrorBadRequest PostNote400JSONResponseBody0Error = "bad_request"
+)
+
+// Valid indicates whether the value is a known member of the PostNote400JSONResponseBody0Error enum.
+func (e PostNote400JSONResponseBody0Error) Valid() bool {
+	switch e {
+	case PostNote400JSONResponseBody0ErrorBadRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostNote400JSONResponseBody1Error.
+const (
+	FieldTooLong PostNote400JSONResponseBody1Error = "field_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PostNote400JSONResponseBody1Error enum.
+func (e PostNote400JSONResponseBody1Error) Valid() bool {
+	switch e {
+	case FieldTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostNote422JSONResponseBodyError.
 const (
 	RecipientRequired PostNote422JSONResponseBodyError = "recipient_required"
@@ -3132,9 +3163,11 @@ type ImportResult struct {
 
 // IssueNoteRequest defines model for IssueNoteRequest.
 type IssueNoteRequest struct {
-	Recipient  string `json:"recipient"`
-	Subject    string `json:"subject"`
-	TemplateId string `json:"templateId"`
+	// FreeFields Values by exact template field name. Omitted values fill empty. System and unknown names are ignored.
+	FreeFields map[string]string `json:"freeFields,omitempty"`
+	Recipient  string            `json:"recipient"`
+	Subject    string            `json:"subject"`
+	TemplateId string            `json:"templateId"`
 }
 
 // IssuedCode defines model for IssuedCode.
@@ -4230,6 +4263,30 @@ type PostMemberOfficer409JSONResponseBodyError string
 // PostMemberOfficer422JSONResponseBodyError defines parameters for PostMemberOfficer.
 type PostMemberOfficer422JSONResponseBodyError string
 
+// PostNote400JSONResponseBody0 defines parameters for PostNote.
+type PostNote400JSONResponseBody0 struct {
+	Error PostNote400JSONResponseBody0Error `json:"error"`
+}
+
+// PostNote400JSONResponseBody0Error defines parameters for PostNote.
+type PostNote400JSONResponseBody0Error string
+
+// PostNote400JSONResponseBody1 defines parameters for PostNote.
+type PostNote400JSONResponseBody1 struct {
+	Error PostNote400JSONResponseBody1Error `json:"error"`
+
+	// Field Name of the offending free field.
+	Field string `json:"field"`
+}
+
+// PostNote400JSONResponseBody1Error defines parameters for PostNote.
+type PostNote400JSONResponseBody1Error string
+
+// PostNote400JSONResponseBody defines parameters for PostNote.
+type PostNote400JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // PostNote422JSONResponseBodyError defines parameters for PostNote.
 type PostNote422JSONResponseBodyError string
 
@@ -4484,6 +4541,68 @@ type PostRankingDisciplineJSONRequestBody = CreateRankingDisciplineRequest
 
 // PostSchoolYearJSONRequestBody defines body for PostSchoolYear for application/json ContentType.
 type PostSchoolYearJSONRequestBody = CreateSchoolYearRequest
+
+// AsPostNote400JSONResponseBody0 returns the union data inside the PostNote400JSONResponseBody as a PostNote400JSONResponseBody0
+func (t PostNote400JSONResponseBody) AsPostNote400JSONResponseBody0() (PostNote400JSONResponseBody0, error) {
+	var body PostNote400JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostNote400JSONResponseBody0 overwrites any union data inside the PostNote400JSONResponseBody as the provided PostNote400JSONResponseBody0
+func (t *PostNote400JSONResponseBody) FromPostNote400JSONResponseBody0(v PostNote400JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostNote400JSONResponseBody0 performs a merge with any union data inside the PostNote400JSONResponseBody, using the provided PostNote400JSONResponseBody0
+func (t *PostNote400JSONResponseBody) MergePostNote400JSONResponseBody0(v PostNote400JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostNote400JSONResponseBody1 returns the union data inside the PostNote400JSONResponseBody as a PostNote400JSONResponseBody1
+func (t PostNote400JSONResponseBody) AsPostNote400JSONResponseBody1() (PostNote400JSONResponseBody1, error) {
+	var body PostNote400JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostNote400JSONResponseBody1 overwrites any union data inside the PostNote400JSONResponseBody as the provided PostNote400JSONResponseBody1
+func (t *PostNote400JSONResponseBody) FromPostNote400JSONResponseBody1(v PostNote400JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostNote400JSONResponseBody1 performs a merge with any union data inside the PostNote400JSONResponseBody, using the provided PostNote400JSONResponseBody1
+func (t *PostNote400JSONResponseBody) MergePostNote400JSONResponseBody1(v PostNote400JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostNote400JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostNote400JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
