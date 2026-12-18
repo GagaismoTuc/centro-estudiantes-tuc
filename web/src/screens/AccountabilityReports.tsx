@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { call, invalidatesPrivateData } from "../api/call.ts";
+import { apiClient } from "../api/client.ts";
 import { downloadFile } from "../api/download.ts";
 import { errorMessage } from "../api/errors.ts";
 import { moneyRequest } from "../api/money.ts";
@@ -25,12 +27,114 @@ const NOTICE = "Una vez publicada no se puede cambiar.";
 const period = (r: { from: string; to: string }) => `Del ${formatDate(r.from)} al ${formatDate(r.to)}`;
 const csvHref = (id: string) => `/api/finance/accountability-reports/${encodeURIComponent(id)}.csv`;
 
+function VisibilityButton({ initial, report, onError }: {
+  initial: boolean;
+  report?: Summary;
+  onError: (code: string | null) => void;
+}) {
+  const [saved, setSaved] = useState<boolean>();
+  const enabled = saved ?? initial;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const restore = useRef(false);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!restore.current) return;
+    restore.current = false;
+    button.current?.focus();
+  });
+  const label = report ? "Compartir rendición" : "Habilitar rendiciones en el portal";
+  const description = report && `${report.term} · ${period(report)} · Publicada el ${formatDateTime(report.publishedAt)}`;
+
+  async function save() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setConfirming(false);
+    restore.current = true;
+    setBusy(true);
+    setStatus(null);
+    const result = report
+      ? await call(apiClient.PUT("/finance/accountability-reports/{id}/visibility", {
+          params: { path: { id: report.id } }, body: { publicVisible: !enabled }, signal,
+        }))
+      : await call(apiClient.PUT("/school-portal-settings", { body: { publicAccountabilityEnabled: !enabled }, signal }));
+    if (signal.aborted) return;
+    request.current = null;
+    setBusy(false);
+    if (result.ok) {
+      setSaved("publicVisible" in result.data ? result.data.publicVisible : result.data.publicAccountabilityEnabled);
+      setStatus({ tone: "ok", text: "Visibilidad guardada." });
+    } else {
+      onError(result.code);
+    }
+  }
+
+  return <>
+    <button type="button" ref={button} className="button button--secondary"
+      aria-label={description ? `${label}: ${description}` : label}
+      aria-pressed={enabled} aria-disabled={busy}
+      onClick={() => {
+        if (busy) return;
+        onError(null);
+        setStatus(null);
+        if (enabled) void save();
+        else setConfirming(true);
+      }}>
+      {label}: {busy ? "Guardando…" : enabled ? "Sí" : "No"}
+    </button>
+    <FormStatus status={status} />
+    {confirming && <ConfirmDialog title={label} confirmLabel="Confirmar"
+      onConfirm={() => void save()} onCancel={() => { restore.current = true; setConfirming(false); }}>
+      {description && <p style={{ overflowWrap: "anywhere" }}>{description}</p>}
+      <p>{report ? "Esta rendición se mostrará si la escuela habilita las rendiciones en el portal."
+        : "Se mostrarán todas las rendiciones marcadas para compartir, incluso las anteriores."}</p>
+      <p>Cualquier persona podrá ver la gestión, las fechas, los saldos y los totales por categoría y evento.
+        Revisá que la gestión, las categorías y los eventos no incluyan datos personales.</p>
+    </ConfirmDialog>}
+  </>;
+}
+
 /** "Caja → Rendiciones": the published Financial accountability reports; Officers publish new ones. */
 export function AccountabilityReports() {
   useDocumentTitle("Rendiciones de cuentas");
   const me = useMe();
   const { refresh } = useSession();
   const isOfficer = hasRole(me, "officer");
+  const canSetVisibility = isOfficer && me.mfa === "satisfied";
+  const [grant, setGrant] = useState<{ owner: typeof me; enabled: boolean } | null>(null);
+  const settings = canSetVisibility && grant?.owner === me ? grant : null;
+  const settingsMessage = useRef<HTMLDivElement>(null);
+  const [settingsError, setSettingsError] = useState<Status>(null);
+  useEffect(() => {
+    if (settingsError) settingsMessage.current?.focus();
+  }, [settingsError]);
+  function visibilityError(code: string | null) {
+    if (code) {
+      if (invalidatesPrivateData(code)) setGrant(null);
+      authError(code);
+    }
+    setSettingsError(code ? { tone: "error", text: "No pudimos confirmar el cambio. " + errorMessage(code, "finance") } : null);
+  }
+  const listRequest = useRef(0);
+  useEffect(() => {
+    setGrant(null);
+    if (!canSetVisibility) return;
+    const controller = new AbortController();
+    void call(apiClient.GET("/school-portal-settings", { signal: controller.signal })).then(result => {
+      if (controller.signal.aborted) return;
+      if (result.ok) setGrant({ owner: me, enabled: result.data.publicAccountabilityEnabled });
+      else {
+        authError(result.code);
+        setSettingsError({ tone: "error", text: errorMessage(result.code, "finance") });
+      }
+    });
+    return () => controller.abort();
+  }, [canSetVisibility, me.tenantId, me.userId]);
   const [list, setList] = useState<Summary[] | null | undefined>(undefined);
   const [listStatus, setListStatus] = useState<Status>(null);
   const [open, setOpen] = useState<Report | null>(null);
@@ -41,13 +145,15 @@ export function AccountabilityReports() {
   }
 
   async function load() {
+    const version = ++listRequest.current;
     const result = await moneyRequest<Summary[]>("/finance/accountability-reports");
+    if (version !== listRequest.current) return;
     if (result.ok) { setList(result.data); return; }
     authError(result.code);
     setList(null);
     setListStatus({ tone: "error", text: errorMessage(result.code, "finance") });
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); return () => { listRequest.current++; }; }, []);
 
   async function show(id: string) {
     const result = await moneyRequest<Report>(`/finance/accountability-reports/${encodeURIComponent(id)}`);
@@ -59,6 +165,15 @@ export function AccountabilityReports() {
   return <>
     <header className="page-header"><PageTitle>Rendiciones de cuentas</PageTitle></header>
     <p><Link to="/caja">Volver a Caja</Link></p>
+    <FormStatus status={settingsError} ref={settingsMessage} />
+    {settings && <section className="panel" aria-labelledby={`${ids}-visibility`}>
+      <h2 id={`${ids}-visibility`}>Portal público</h2>
+      <p>Solo se ven los resúmenes que marcás para compartir si también habilitás las rendiciones en el portal.
+        Deshabilitar esta opción no borra la selección ni modifica las rendiciones.</p>
+      <div className="panel__actions">
+        <VisibilityButton initial={settings.enabled} onError={visibilityError} />
+      </div>
+    </section>}
     {isOfficer && <PublishPanel published={list ?? []} onPublished={(report) => { setOpen(report); void load(); }} authError={authError} />}
     <section className="panel" aria-labelledby={`${ids}-list`}>
       <h2 id={`${ids}-list`}>Rendiciones publicadas</h2>
@@ -72,6 +187,7 @@ export function AccountabilityReports() {
         <div className="panel__actions">
           <button type="button" className="button button--secondary" onClick={() => void show(r.id)}>Ver</button>
           <a className="button button--secondary" href={csvHref(r.id)} download>Descargar CSV</a>
+          {settings && <VisibilityButton report={r} initial={r.publicVisible} onError={visibilityError} />}
         </div>
       </li>)}</ul>}
     </section>

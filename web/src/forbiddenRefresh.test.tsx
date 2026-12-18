@@ -123,7 +123,7 @@ test("R5 unauthenticated still reloads the user once and sends them to sign in",
 });
 
 const fundReport = { from: "2026-11-01", to: "2026-11-29", openingCents: 0, closingCents: 0, incomeCents: 0, expenseCents: 0, totals: [], entries: [] };
-const published = { id: "r1", from: "2025-03-01", to: "2025-11-30", term: "Gestión 2025", publishedBy: "Dario Ficticio", publishedAt: "2026-03-02T15:00:00Z" };
+const published = { id: "r1", from: "2025-03-01", to: "2025-11-30", term: "Gestión 2025", publicVisible: false, publishedBy: "Dario Ficticio", publishedAt: "2026-03-02T15:00:00Z" };
 const downloads = {
   FundReport: {
     pdf: "GET /finance/report.pdf",
@@ -137,7 +137,7 @@ const downloads = {
   },
   AccountabilityReports: {
     pdf: "GET /finance/accountability-reports/r1.pdf",
-    routes: { "GET /finance/accountability-reports": ok([published]), "GET /finance/accountability-reports/r1": ok({ ...published, openingCents: 0, closingCents: 0, totals: [], dues: [], entries: [] }) },
+    routes: { "GET /school-portal-settings": ok({ publicAccountabilityEnabled: false }), "GET /finance/accountability-reports": ok([published]), "GET /finance/accountability-reports/r1": ok({ ...published, openingCents: 0, closingCents: 0, totals: [], dues: [], entries: [] }) },
     async click() {
       window.history.replaceState(null, "", "/caja/rendiciones");
       render(<App />);

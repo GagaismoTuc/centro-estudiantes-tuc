@@ -16,6 +16,10 @@ export function onForbidden(listener: () => void): () => void {
   };
 }
 
+export function invalidatesPrivateData(code: string): boolean {
+  return code === "forbidden" || code === "mfa_required" || code === "unauthenticated";
+}
+
 export function reportFailure(code: string): void {
   if (code === "forbidden") forbiddenListeners.forEach((listener) => listener());
 }
