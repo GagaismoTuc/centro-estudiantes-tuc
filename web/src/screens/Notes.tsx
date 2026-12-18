@@ -27,12 +27,15 @@ export function Notes() {
   useDocumentTitle("Notas");
   const me = useMe();
   const [latest, setLatest] = useState("");
+  const [deniedFor, setDeniedFor] = useState<typeof me>();
   const scope = `${me.tenantId}:${me.userId}`;
   return (
     <>
       <header className="page-header"><PageTitle>Notas</PageTitle></header>
-      {hasRole(me, "officer") && <IssueNote key={scope} onIssued={setLatest} />}
-      <NoteRegister key={`${scope}:${latest}`} />
+      {hasRole(me, "officer") && (
+        <IssueNote key={scope} onIssued={setLatest} onDenied={() => setDeniedFor(me)} />
+      )}
+      {deniedFor !== me && <NoteRegister key={`${scope}:${latest}`} />}
     </>
   );
 }
@@ -129,7 +132,7 @@ function NoteRegister() {
   );
 }
 
-function IssueNote({ onIssued }: { onIssued: (id: string) => void }) {
+function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onDenied: () => void }) {
   const { refresh } = useSession();
   const form = useFormErrors();
   const [templates, setTemplates] = useState<Template[]>();
@@ -151,9 +154,7 @@ function IssueNote({ onIssued }: { onIssued: (id: string) => void }) {
       if (result.ok) {
         setTemplates(result.data.templates);
       } else {
-        if (result.code === "mfa_required" || result.code === "unauthenticated") void refresh();
-        setStatus({ tone: "error", text: errorMessage(result.code) });
-        form.failed(result.code);
+        failed(result.code);
       }
     });
     return () => {
@@ -163,6 +164,7 @@ function IssueNote({ onIssued }: { onIssued: (id: string) => void }) {
   }, [refresh]);
 
   function failed(code: string) {
+    if (code === "forbidden" || code === "mfa_required" || code === "unauthenticated") onDenied();
     if (code === "mfa_required" || code === "unauthenticated") void refresh();
     const [field] = errorFields(code);
     if (field === "recipient" || field === "subject") {

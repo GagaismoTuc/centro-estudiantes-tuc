@@ -164,6 +164,50 @@ test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and ret
   }
 });
 
+test("denied issue and failed refresh hide previously loaded rows", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), fail(503, "unavailable")],
+    "GET /notes": ok({ notes: [previous] }),
+    "POST /notes": fail(403, "forbidden"),
+  });
+  await screen.findByText(previous.subject);
+  await screen.findByLabelText("Destinatario");
+  fill("Destinatario", "Demo");
+  fill("Asunto", "Pedido");
+  submit();
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  expect(sentTo(sent, "POST /notes")).toHaveLength(1);
+  await waitFor(() => expect(screen.queryByText(previous.subject)).toBeNull());
+  expect(screen.queryByRole("button", { name: /Descargar DOCX/ })).toBeNull();
+});
+
+test("secondary reader survives 404 then loses access", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [
+      ok(me({ roles: ["student", "school_admin"], mfa: "satisfied" })),
+      ok(me()),
+    ],
+    "GET /notes": ok({ notes: [previous] }),
+    "GET /notes/n0/docx": [fail(404, "not_found"), fail(403, "forbidden")],
+  });
+  const btn = await screen.findByRole("button", { name: /Descargar DOCX/ });
+  fireEvent.click(btn);
+  await waitFor(() => expect(btn.hasAttribute("disabled")).toBe(false));
+  expect(screen.getByText(previous.subject)).toBeTruthy();
+  fireEvent.click(btn);
+  await screen.findByText("¡Hola!");
+  expect(screen.queryByText(previous.subject)).toBeNull();
+  expect(sentTo(sent, "GET /notes/templates")).toHaveLength(0);
+});
+
+test("enrollment blocks direct Notes route", async () => {
+  const sent = openNotes({
+    "GET /auth/me": ok({ ...officer, mfa: "enrollment_required" }),
+  });
+  await waitFor(() => expect(location.pathname).toBe("/seguridad/activar"));
+  expect(sent.filter(({ path }) => path.startsWith("/notes"))).toEqual([]);
+});
+
 test("a secondary reading role still sees the empty register after losing Officer authority", async () => {
   const sent = openNotes({
     "GET /auth/me": [ok(officer), ok(me({ roles: ["student", "school_admin"], mfa: "satisfied" }))],
