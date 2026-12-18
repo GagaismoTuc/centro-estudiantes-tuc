@@ -2149,6 +2149,24 @@ func (e PostNote422JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PutStudentCenterName422JSONResponseBodyError.
+const (
+	PutStudentCenterName422JSONResponseBodyErrorNameRequired PutStudentCenterName422JSONResponseBodyError = "name_required"
+	PutStudentCenterName422JSONResponseBodyErrorNameTooLong  PutStudentCenterName422JSONResponseBodyError = "name_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PutStudentCenterName422JSONResponseBodyError enum.
+func (e PutStudentCenterName422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PutStudentCenterName422JSONResponseBodyErrorNameRequired:
+		return true
+	case PutStudentCenterName422JSONResponseBodyErrorNameTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PatchRankingDiscipline409JSONResponseBodyError.
 const (
 	PatchRankingDiscipline409JSONResponseBodyErrorDisciplineExists PatchRankingDiscipline409JSONResponseBodyError = "discipline_exists"
@@ -3764,6 +3782,11 @@ type SharedReferencePrice struct {
 	Description string `json:"description"`
 }
 
+// StudentCenterName defines model for StudentCenterName.
+type StudentCenterName struct {
+	Name *string `json:"name"`
+}
+
 // TokenRequest defines model for TokenRequest.
 type TokenRequest struct {
 	// Token The value after `#token=` in the emailed link.
@@ -4290,6 +4313,15 @@ type PostNote400JSONResponseBody struct {
 // PostNote422JSONResponseBodyError defines parameters for PostNote.
 type PostNote422JSONResponseBodyError string
 
+// PutStudentCenterNameJSONBody defines parameters for PutStudentCenterName.
+type PutStudentCenterNameJSONBody struct {
+	// Name Leading and trailing whitespace is trimmed before counting Unicode code points.
+	Name string `json:"name"`
+}
+
+// PutStudentCenterName422JSONResponseBodyError defines parameters for PutStudentCenterName.
+type PutStudentCenterName422JSONResponseBodyError string
+
 // GetPublicSchoolEventsParams defines parameters for GetPublicSchoolEvents.
 type GetPublicSchoolEventsParams struct {
 	SchoolYearId *string `form:"schoolYearId,omitempty" json:"schoolYearId,omitempty"`
@@ -4517,6 +4549,9 @@ type PostMemberOfficerJSONRequestBody PostMemberOfficerJSONBody
 
 // PostNoteJSONRequestBody defines body for PostNote for application/json ContentType.
 type PostNoteJSONRequestBody = IssueNoteRequest
+
+// PutStudentCenterNameJSONRequestBody defines body for PutStudentCenterName for application/json ContentType.
+type PutStudentCenterNameJSONRequestBody PutStudentCenterNameJSONBody
 
 // PatchRankingDisciplineJSONRequestBody defines body for PatchRankingDiscipline for application/json ContentType.
 type PatchRankingDisciplineJSONRequestBody = UpdateRankingDisciplineRequest
@@ -4939,6 +4974,12 @@ type ServerInterface interface {
 	// PostNote Issue and store an immutable Note from a template
 	// (POST /notes)
 	PostNote(w http.ResponseWriter, r *http.Request)
+	// GetStudentCenterName Read the active school's Student center name across Boards
+	// (GET /notes/student-center-name)
+	GetStudentCenterName(w http.ResponseWriter, r *http.Request)
+	// PutStudentCenterName Set the Student center name used for subsequently issued Notes
+	// (PUT /notes/student-center-name)
+	PutStudentCenterName(w http.ResponseWriter, r *http.Request)
 	// GetNoteTemplates List the generic Note templates and their distinct fields
 	// (GET /notes/templates)
 	GetNoteTemplates(w http.ResponseWriter, r *http.Request)
@@ -7692,6 +7733,34 @@ func (siw *ServerInterfaceWrapper) PostNote(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// GetStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) GetStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStudentCenterName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) PutStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutStudentCenterName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetNoteTemplates operation middleware
 func (siw *ServerInterfaceWrapper) GetNoteTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -8639,6 +8708,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/event-budgets/{id}/lines", wrapper.PostEventBudgetLine)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.DeleteEventBudgetLine)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.PutEventBudgetLine)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/student-center-name", wrapper.GetStudentCenterName)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/notes/student-center-name", wrapper.PutStudentCenterName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)

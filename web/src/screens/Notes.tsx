@@ -8,6 +8,7 @@ import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { Field, FormStatus, SubmitButton, useFormErrors, type Status } from "../components/Form.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
 import { formatDate } from "../lib/datetime.ts";
+import { StudentCenterName } from "./StudentCenterName.tsx";
 import "../notes.css";
 
 type Template = components["schemas"]["NoteTemplate"];
@@ -30,15 +31,30 @@ export function Notes() {
   useDocumentTitle("Notas");
   const me = useMe();
   const [latest, setLatest] = useState("");
-  const [deniedFor, setDeniedFor] = useState<typeof me>();
-  const scope = `${me.tenantId}:${me.userId}`;
+  const editable = hasRole(me, "officer");
+  const scope = `${me.tenantId}:${me.userId}:${editable}`;
+  const [denied, setDenied] = useState<{ scope: string; code: string }>();
+  const { refresh } = useSession();
+  const form = useFormErrors();
+  const code = denied?.scope === scope ? denied.code : undefined;
+
+  function onDenied(code: string) {
+    setDenied({ scope, code });
+    form.failed(code);
+    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+  }
+
   return (
     <>
       <header className="page-header"><PageTitle>Notas</PageTitle></header>
-      {hasRole(me, "officer") && (
-        <IssueNote key={scope} onIssued={setLatest} onDenied={() => setDeniedFor(me)} />
+      <FormStatus {...form.statusProps} status={code ? { tone: "error", text: errorMessage(code) } : null} />
+      {!code && (
+        <>
+          {editable && <IssueNote key={scope} onIssued={setLatest} onDenied={onDenied} />}
+          <StudentCenterName key={`${scope}:center`} editable={editable} onDenied={onDenied} />
+          <NoteRegister key={`${scope}:${latest}`} onDenied={onDenied} />
+        </>
       )}
-      {deniedFor !== me && <NoteRegister key={`${scope}:${latest}`} />}
     </>
   );
 }
@@ -62,8 +78,9 @@ async function downloadDocx(issued: IssuedNote, mounted: { current: boolean }) {
   }
 }
 
-function NoteRegister() {
-  const { refresh } = useSession();
+type AccessProps = { onDenied: (code: string) => void };
+
+function NoteRegister({ onDenied }: AccessProps) {
   const form = useFormErrors();
   const [notes, setNotes] = useState<IssuedNote[]>();
   const [status, setStatus] = useState<Status>(null);
@@ -71,8 +88,7 @@ function NoteRegister() {
   const mounted = useRef(false);
 
   function failed(code: string) {
-    if (invalidatesPrivateData(code)) setNotes(undefined);
-    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+    if (invalidatesPrivateData(code)) return onDenied(code);
     setStatus({ tone: "error", text: errorMessage(code) });
     form.failed(code);
   }
@@ -89,7 +105,7 @@ function NoteRegister() {
       active = false;
       mounted.current = false;
     };
-  }, [refresh]);
+  }, []);
 
   async function download(note: IssuedNote) {
     if (busy) return;
@@ -135,8 +151,7 @@ function NoteRegister() {
   );
 }
 
-function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onDenied: () => void }) {
-  const { refresh } = useSession();
+function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string) => void }) {
   const form = useFormErrors();
   const [templates, setTemplates] = useState<Template[]>();
   const [selected, setSelected] = useState<string>();
@@ -167,11 +182,10 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
       active = false;
       mounted.current = false;
     };
-  }, [refresh]);
+  }, []);
 
   function failed(code: string) {
-    if (invalidatesPrivateData(code)) onDenied();
-    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+    if (invalidatesPrivateData(code)) return onDenied(code);
     const [field] = errorFields(code);
     if (field === "recipient" || field === "subject") {
       form.validate({ [field]: () => errorMessage(code) });

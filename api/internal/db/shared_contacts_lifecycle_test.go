@@ -2,12 +2,12 @@ package db_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/db"
@@ -107,14 +107,26 @@ func TestSharedContactsLifecycleMigration00035(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Down/Up reversibility pinned between latest earlier migration and 00035.
-	conn, err := sql.Open("pgx", env.superDSN)
+	if _, err := env.super.Exec(ctx, "CREATE DATABASE contacts_lifecycle_migration_check"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := env.super.Exec(context.Background(), "DROP DATABASE contacts_lifecycle_migration_check"); err != nil {
+			t.Error(err)
+		}
+	})
+	cfg, err := pgx.ParseConfig(env.superDSN)
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.Database = "contacts_lifecycle_migration_check"
+	conn := stdlib.OpenDB(*cfg)
 	defer conn.Close()
 	p, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var prevVersion int64
@@ -130,7 +142,7 @@ func TestSharedContactsLifecycleMigration00035(t *testing.T) {
 		t.Fatalf("down to %d: %v", prevVersion, err)
 	}
 	var withdrawalsExists bool
-	if err := env.super.QueryRow(ctx, `SELECT to_regclass('public.shared_contact_withdrawals') IS NOT NULL`).Scan(&withdrawalsExists); err != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT to_regclass('public.shared_contact_withdrawals') IS NOT NULL`).Scan(&withdrawalsExists); err != nil {
 		t.Fatal(err)
 	}
 	if withdrawalsExists {
@@ -139,7 +151,7 @@ func TestSharedContactsLifecycleMigration00035(t *testing.T) {
 	if _, err := p.UpTo(ctx, 35); err != nil {
 		t.Fatalf("reapply 00035: %v", err)
 	}
-	if err := env.super.QueryRow(ctx, `SELECT to_regclass('public.shared_contact_withdrawals') IS NOT NULL`).Scan(&withdrawalsExists); err != nil || !withdrawalsExists {
+	if err := conn.QueryRowContext(ctx, `SELECT to_regclass('public.shared_contact_withdrawals') IS NOT NULL`).Scan(&withdrawalsExists); err != nil || !withdrawalsExists {
 		t.Fatalf("after up: shared_contact_withdrawals=%v err=%v", withdrawalsExists, err)
 	}
 }
