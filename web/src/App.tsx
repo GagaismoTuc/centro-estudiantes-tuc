@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 import { errorMessage } from "./api/errors.ts";
-import { hasRole, homeFor, SessionProvider, useSession } from "./auth/session.tsx";
+import { canReadNotes, hasRole, homeFor, SessionProvider, useSession } from "./auth/session.tsx";
 import { AppShell } from "./components/AppShell.tsx";
 import { AuthLayout } from "./components/AuthLayout.tsx";
 import { PageTitle, useDocumentTitle } from "./components/Page.tsx";
@@ -119,7 +119,7 @@ function Routes() {
     if (path !== home) return <Redirect to={destinationFor(home, nextFromHere)} />;
     return home === "/seguridad/activar" ? <MfaEnroll /> : <MfaVerify />;
   }
-  if (path === "/notas" && !hasRole(me, "officer")) return <Redirect to="/" />;
+  if (path === "/notas" && !canReadNotes(me)) return <Redirect to="/" />;
   if (path === "/centro-de-estudiantes" && hasRole(me, "veedor")) return <Redirect to="/eleccion" />;
   if ((path === "/padron" || path === "/miembros") && !hasRole(me, "school_admin")) return <Redirect to="/" />;
   if ((path === "/eleccion" || path === "/centro-de-estudiantes" || path === "/cuotas" || path === "/ciclos" || path === "/calendario" || path === "/ranking") && me.role === null) return <Redirect to="/" />;

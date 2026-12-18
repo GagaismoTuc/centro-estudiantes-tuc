@@ -206,7 +206,7 @@ describe("Inicio", () => {
     await within(main).findByRole("heading", { name: "¡Hola!" });
     expect(byText(main, "Escuela Demo Tucum\u00e1n \u00b7 Administrador de la escuela")).toBeTruthy();
     expect(within(main).getByRole("link", { name: /Padrón/ })).toBeTruthy();
-    expect(within(main).queryByText("Notas")).toBeNull();
+    expect(within(main).getByRole("link", { name: /Notas/ }).getAttribute("href")).toBe("/notas");
 
     const banner = within(main).getByRole("region", { name: "Verificá tu mail" });
     expect(banner.textContent).toContain("Cuando creaste la cuenta te enviamos un enlace a ana@escuela.edu.ar.");
