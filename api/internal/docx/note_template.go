@@ -9,8 +9,7 @@ import (
 
 var ErrNoteRepeats = errors.New("note_template_repeats")
 
-// ValidateNoteTemplate rejects repetitions even when closed: Notes have no row
-// data, so the report filler would silently drop the entire row or paragraph.
+// #173: Notes supply no row data, so even a closed repeat would silently drop content.
 func ValidateNoteTemplate(template []byte) error {
 	if err := Validate(template); err != nil {
 		return err
@@ -39,8 +38,7 @@ func ValidateNoteTemplate(template []byte) error {
 	return nil
 }
 
-// Word may split a marker across runs or cells. Scan once per outer row or
-// standalone paragraph, without expanding or rewriting the uploaded document.
+// #173: Word can split one marker across runs or cells, so validate the whole row.
 func checkNoteStory(r io.Reader) error {
 	decoder := xml.NewDecoder(r)
 	var text strings.Builder

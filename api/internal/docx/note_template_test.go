@@ -63,7 +63,7 @@ func TestNoteTemplateRejectsRepeatedWordRows(t *testing.T) {
 func TestNoteTemplateRejectsRepeatedParagraphsAcrossRuns(t *testing.T) {
 	for _, name := range []string{"word/document.xml", "word/header1.xml", "word/footer1.xml"} {
 		t.Run(name, func(t *testing.T) {
-			body := `<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:t>{{#en</w:t></w:r><w:r><w:t>tries}}{{campo}}{{/entries}}</w:t></w:r></w:p>`
+			body := `<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:r><w:t>{{#en</w:t></w:r><w:r><w:t>tries}}{{campo}}{{/en</w:t></w:r><w:r><w:t>tries}}</w:t></w:r></w:p>`
 			if err := docx.ValidateNoteTemplate(archive(t, map[string]string{name: body})); err != docx.ErrNoteRepeats {
 				t.Fatalf("expected repetition error, got %v", err)
 			}
