@@ -29,15 +29,23 @@ type Store struct {
 	pool    *pgxpool.Pool
 	now     func() time.Time
 	checker *auth.OfficerChecker
+	catalog Catalog
 }
 
-func NewStore(pool *pgxpool.Pool, now func() time.Time, publish auth.ElectionPublisher) *Store {
-	return &Store{pool: pool, now: now, checker: auth.NewOfficerChecker(publish)}
+func NewStore(pool *pgxpool.Pool, now func() time.Time, publish auth.ElectionPublisher, catalog Catalog) *Store {
+	if catalog == nil {
+		catalog = genericTemplates
+	}
+	return &Store{pool: pool, now: now, checker: auth.NewOfficerChecker(publish), catalog: catalog}
 }
 
 func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) {
 	var school string
-	if err := tx.QueryRow(ctx, `SELECT name FROM organizations WHERE id = $1`, tenant).Scan(&school); err != nil {
+	var center *string
+	if err := tx.QueryRow(ctx, `
+		SELECT o.name, c.name FROM organizations o
+		LEFT JOIN student_center_names c ON c.tenant_id = o.id
+		WHERE o.id = $1`, tenant).Scan(&school, &center); err != nil {
 		return nil, err
 	}
 	positions := make(map[string]string)
@@ -70,6 +78,9 @@ func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) 
 		return nil, err
 	}
 	fields := SystemFields(school, positions)
+	if center != nil {
+		fields["centro"] = *center
+	}
 	for _, name := range elections.DefaultPositions {
 		key := strings.ToLower(name)
 		if _, present := fields[key]; !present {
@@ -89,7 +100,7 @@ func (s *Store) ListTemplates(ctx context.Context, sess auth.Session) ([]Templat
 		if err != nil {
 			return err
 		}
-		out, err = Templates(fields)
+		out, err = s.catalog.List(fields)
 		return err
 	})
 	return out, err
@@ -102,7 +113,7 @@ type IssuedNote struct {
 	IssuedOn                 time.Time
 }
 
-func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipient, subject string) (IssuedNote, error) {
+func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipient, subject string, freeFields map[string]string) (IssuedNote, error) {
 	var note IssuedNote
 	err := db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
 		if err := s.checker.RequireOfficer(ctx, tx, sess); err != nil {
@@ -139,7 +150,7 @@ func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipi
 			return err
 		}
 		fields.SetIssue(date, note.Number, recipient, subject)
-		data, err := Render(templateID, fields)
+		data, err := s.catalog.Render(templateID, fields, freeFields)
 		if err != nil {
 			return err
 		}
@@ -154,6 +165,40 @@ func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipi
 	return note, nil
 }
 
+func (s *Store) withReader(ctx context.Context, sess auth.Session, read func(pgx.Tx) error) error {
+	if sess.TenantID == "" || sess.UserID == "" {
+		return auth.ErrForbidden
+	}
+	return db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
+		allowed, err := s.checker.CanReadBoardRecords(ctx, tx, sess.TenantID, sess.UserID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return auth.ErrForbidden
+		}
+		if err := auth.RequireMFA(sess); err != nil {
+			return err
+		}
+		return read(tx)
+	})
+}
+
+func (s *Store) List(ctx context.Context, sess auth.Session) ([]IssuedNote, error) {
+	var out []IssuedNote
+	err := s.withReader(ctx, sess, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, template_id, issued_by::text, recipient, subject, number, issued_on
+			FROM issued_notes WHERE tenant_id = $1 ORDER BY year DESC, number DESC`, sess.TenantID)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[IssuedNote])
+		return err
+	})
+	return out, err
+}
+
 type Document struct {
 	Number, Year int
 	Data         []byte
@@ -161,29 +206,12 @@ type Document struct {
 
 func (s *Store) Download(ctx context.Context, sess auth.Session, id string) (Document, error) {
 	var out Document
-	err := db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		allowed, err := s.checker.IsOfficer(ctx, tx, sess.TenantID, sess.UserID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			if err := tx.QueryRow(ctx, `
-				SELECT EXISTS (SELECT FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role IN ('school_admin','veedor'))`,
-				sess.TenantID, sess.UserID).Scan(&allowed); err != nil {
-				return err
-			}
-			if !allowed {
-				return auth.ErrForbidden
-			}
-		}
-		if err := auth.RequireMFA(sess); err != nil {
-			return err
-		}
+	err := s.withReader(ctx, sess, func(tx pgx.Tx) error {
 		var noteID pgtype.UUID
 		if err := noteID.Scan(id); err != nil || !strings.EqualFold(id, noteID.String()) {
 			return ErrNotFound
 		}
-		err = tx.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			SELECT number, year, docx FROM issued_notes WHERE tenant_id = $1 AND id = $2`,
 			sess.TenantID, noteID).Scan(&out.Number, &out.Year, &out.Data)
 		if errors.Is(err, pgx.ErrNoRows) {

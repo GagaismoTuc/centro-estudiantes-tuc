@@ -688,6 +688,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notes/student-center-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the active school's Student center name across Boards */
+        get: operations["getStudentCenterName"];
+        /** Set the Student center name used for subsequently issued Notes */
+        put: operations["putStudentCenterName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notes/templates": {
         parameters: {
             query?: never;
@@ -715,7 +733,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List issued Notes across all Boards, newest year and number first
+         * @description Officers, School admins and Veedors with a verified second factor may read the active school's register, including Notes issued by previous Boards. This response contains metadata only. Download the stored DOCX separately.
+         */
+        get: operations["getNotes"];
         put?: never;
         /**
          * Issue and store an immutable Note from a template
@@ -2372,6 +2394,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StudentCenterName: {
+            name: string | null;
+        };
         NoteTemplate: {
             id: string;
             name: string;
@@ -2382,6 +2407,10 @@ export interface components {
             templateId: string;
             recipient: string;
             subject: string;
+            /** @description Values by exact template field name. Omitted values fill empty. System and unknown names are ignored. */
+            freeFields?: {
+                [key: string]: string;
+            };
         };
         IssuedNote: {
             id: string;
@@ -5339,6 +5368,103 @@ export interface operations {
             };
         };
     };
+    getStudentCenterName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved name, or null when unset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCenterName"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Requires an Officer, School admin or Veedor with a verified second factor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    putStudentCenterName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Leading and trailing whitespace is trimmed before counting Unicode code points. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The saved name after trimming. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCenterName"];
+                };
+            };
+            /** @description Malformed request (bad_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Requires a current Officer with a verified second factor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB (body_too_large). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, blank or overlong name. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "name_required" | "name_too_long";
+                    };
+                };
+            };
+        };
+    };
     getNoteTemplates: {
         parameters: {
             query?: never;
@@ -5371,6 +5497,38 @@ export interface operations {
             };
         };
     };
+    getNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The school's register, or an empty list before the first Note. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notes: components["schemas"]["IssuedNote"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No current reading role or second factor not verified. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
     postNote: {
         parameters: {
             query?: never;
@@ -5393,7 +5551,23 @@ export interface operations {
                     "application/json": components["schemas"]["IssuedNote"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Malformed request or body over 1 MiB (`bad_request`), or a free field over 2000 characters (`field_too_long`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "bad_request";
+                    } | {
+                        /** @enum {string} */
+                        error: "field_too_long";
+                        /** @description Name of the offending free field. */
+                        field: string;
+                    };
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             /** @description Not an Officer or second factor not verified. */
             403: {

@@ -335,6 +335,7 @@ func TestNoteContentStaysOutOfLogs(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	body := `{"templateId":"informe","recipient":"marker-recipient","subject":"marker-subject"}`
 	row := decodeJSON[noteRow](t, f.issueNote(token, body), 201)
+	wantRegister(t, f.noteRegister(token), row)
 	if f.downloadNote(token, row.ID).Code != 200 {
 		t.Fatal("download failed")
 	}

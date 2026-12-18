@@ -303,8 +303,8 @@ describe("Authenticated Calendar management (/calendario)", () => {
     const main = screen.getByRole("main");
     expect(within(nav).queryByRole("link", { name: "Calendario" }) !== null).toBe(shown);
     expect(within(main).queryByRole("link", { name: /Calendario/ }) !== null).toBe(shown);
-    expect(within(nav).queryByRole("link", { name: "Notas" }) !== null).toBe(role === "officer");
-    expect(within(main).queryByRole("link", { name: /Notas/ }) !== null).toBe(role === "officer");
+    expect(within(nav).queryByRole("link", { name: "Notas" }) !== null).toBe(shown);
+    expect(within(main).queryByRole("link", { name: /Notas/ }) !== null).toBe(shown);
     expect(within(main).queryByText("Próximamente")).toBeNull();
   });
 

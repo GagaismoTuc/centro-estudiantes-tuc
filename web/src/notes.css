@@ -1,0 +1,18 @@
+.student-center-name {
+  overflow-wrap: anywhere;
+}
+
+.student-center-name form,
+.student-center-name .field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.note-register {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

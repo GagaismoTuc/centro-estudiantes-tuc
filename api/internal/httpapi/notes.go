@@ -15,7 +15,10 @@ import (
 )
 
 func writeNoteError(w http.ResponseWriter, err error) {
+	var tooLong *notes.FieldTooLong
 	switch {
+	case errors.As(err, &tooLong):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": tooLong.Error(), "field": tooLong.Field})
 	case errors.Is(err, auth.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, auth.ErrMFARequired):
@@ -23,7 +26,8 @@ func writeNoteError(w http.ResponseWriter, err error) {
 	case errors.Is(err, notes.ErrTemplateNotFound), errors.Is(err, notes.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
 	case err == notes.ErrRecipientRequired, err == notes.ErrRecipientTooLong,
-		err == notes.ErrSubjectRequired, err == notes.ErrSubjectTooLong:
+		err == notes.ErrSubjectRequired, err == notes.ErrSubjectTooLong,
+		err == notes.ErrNameRequired, err == notes.ErrNameTooLong:
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "internal")
@@ -55,22 +59,43 @@ func (s *server) PostNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req oapi.IssueNoteRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil || dec.Decode(&struct{}{}) != io.EOF {
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	note, err := s.notes.Issue(r.Context(), sess, req.TemplateId, req.Recipient, req.Subject)
+	note, err := s.notes.Issue(r.Context(), sess, req.TemplateId, req.Recipient, req.Subject, req.FreeFields)
 	if err != nil {
 		writeNoteError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, oapi.IssuedNote{
+	writeJSON(w, http.StatusCreated, issuedNoteJSON(note))
+}
+
+func issuedNoteJSON(note notes.IssuedNote) oapi.IssuedNote {
+	return oapi.IssuedNote{
 		Id: note.ID, TemplateId: note.TemplateID, IssuedBy: note.IssuedBy,
 		Number: note.Number, Year: note.IssuedOn.Year(), IssuedOn: types.Date{Time: note.IssuedOn},
 		Recipient: note.Recipient, Subject: note.Subject,
-	})
+	}
+}
+
+func (s *server) GetNotes(w http.ResponseWriter, r *http.Request) {
+	sess, ok := rosterSession(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.notes.List(r.Context(), sess)
+	if err != nil {
+		writeNoteError(w, err)
+		return
+	}
+	out := make([]oapi.IssuedNote, 0, len(list))
+	for _, note := range list {
+		out = append(out, issuedNoteJSON(note))
+	}
+	writeJSON(w, http.StatusOK, map[string][]oapi.IssuedNote{"notes": out})
 }
 
 func (s *server) GetNoteDocx(w http.ResponseWriter, r *http.Request, id string) {

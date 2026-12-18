@@ -6,6 +6,7 @@
 package oapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -2112,6 +2113,36 @@ func (e PostMemberOfficer422JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PostNote400JSONResponseBody0Error.
+const (
+	PostNote400JSONResponseBody0ErrorBadRequest PostNote400JSONResponseBody0Error = "bad_request"
+)
+
+// Valid indicates whether the value is a known member of the PostNote400JSONResponseBody0Error enum.
+func (e PostNote400JSONResponseBody0Error) Valid() bool {
+	switch e {
+	case PostNote400JSONResponseBody0ErrorBadRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostNote400JSONResponseBody1Error.
+const (
+	FieldTooLong PostNote400JSONResponseBody1Error = "field_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PostNote400JSONResponseBody1Error enum.
+func (e PostNote400JSONResponseBody1Error) Valid() bool {
+	switch e {
+	case FieldTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostNote422JSONResponseBodyError.
 const (
 	RecipientRequired PostNote422JSONResponseBodyError = "recipient_required"
@@ -2130,6 +2161,24 @@ func (e PostNote422JSONResponseBodyError) Valid() bool {
 	case SubjectRequired:
 		return true
 	case SubjectTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutStudentCenterName422JSONResponseBodyError.
+const (
+	PutStudentCenterName422JSONResponseBodyErrorNameRequired PutStudentCenterName422JSONResponseBodyError = "name_required"
+	PutStudentCenterName422JSONResponseBodyErrorNameTooLong  PutStudentCenterName422JSONResponseBodyError = "name_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PutStudentCenterName422JSONResponseBodyError enum.
+func (e PutStudentCenterName422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PutStudentCenterName422JSONResponseBodyErrorNameRequired:
+		return true
+	case PutStudentCenterName422JSONResponseBodyErrorNameTooLong:
 		return true
 	default:
 		return false
@@ -3161,9 +3210,11 @@ type ImportResult struct {
 
 // IssueNoteRequest defines model for IssueNoteRequest.
 type IssueNoteRequest struct {
-	Recipient  string `json:"recipient"`
-	Subject    string `json:"subject"`
-	TemplateId string `json:"templateId"`
+	// FreeFields Values by exact template field name. Omitted values fill empty. System and unknown names are ignored.
+	FreeFields map[string]string `json:"freeFields,omitempty"`
+	Recipient  string            `json:"recipient"`
+	Subject    string            `json:"subject"`
+	TemplateId string            `json:"templateId"`
 }
 
 // IssuedCode defines model for IssuedCode.
@@ -3798,6 +3849,11 @@ type SharedReferencePrice struct {
 	Description string `json:"description"`
 }
 
+// StudentCenterName defines model for StudentCenterName.
+type StudentCenterName struct {
+	Name *string `json:"name"`
+}
+
 // TokenRequest defines model for TokenRequest.
 type TokenRequest struct {
 	// Token The value after `#token=` in the emailed link.
@@ -4297,8 +4353,41 @@ type PostMemberOfficer409JSONResponseBodyError string
 // PostMemberOfficer422JSONResponseBodyError defines parameters for PostMemberOfficer.
 type PostMemberOfficer422JSONResponseBodyError string
 
+// PostNote400JSONResponseBody0 defines parameters for PostNote.
+type PostNote400JSONResponseBody0 struct {
+	Error PostNote400JSONResponseBody0Error `json:"error"`
+}
+
+// PostNote400JSONResponseBody0Error defines parameters for PostNote.
+type PostNote400JSONResponseBody0Error string
+
+// PostNote400JSONResponseBody1 defines parameters for PostNote.
+type PostNote400JSONResponseBody1 struct {
+	Error PostNote400JSONResponseBody1Error `json:"error"`
+
+	// Field Name of the offending free field.
+	Field string `json:"field"`
+}
+
+// PostNote400JSONResponseBody1Error defines parameters for PostNote.
+type PostNote400JSONResponseBody1Error string
+
+// PostNote400JSONResponseBody defines parameters for PostNote.
+type PostNote400JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // PostNote422JSONResponseBodyError defines parameters for PostNote.
 type PostNote422JSONResponseBodyError string
+
+// PutStudentCenterNameJSONBody defines parameters for PutStudentCenterName.
+type PutStudentCenterNameJSONBody struct {
+	// Name Leading and trailing whitespace is trimmed before counting Unicode code points.
+	Name string `json:"name"`
+}
+
+// PutStudentCenterName422JSONResponseBodyError defines parameters for PutStudentCenterName.
+type PutStudentCenterName422JSONResponseBodyError string
 
 // GetPublicSchoolEventsParams defines parameters for GetPublicSchoolEvents.
 type GetPublicSchoolEventsParams struct {
@@ -4531,6 +4620,9 @@ type PostMemberOfficerJSONRequestBody PostMemberOfficerJSONBody
 // PostNoteJSONRequestBody defines body for PostNote for application/json ContentType.
 type PostNoteJSONRequestBody = IssueNoteRequest
 
+// PutStudentCenterNameJSONRequestBody defines body for PutStudentCenterName for application/json ContentType.
+type PutStudentCenterNameJSONRequestBody PutStudentCenterNameJSONBody
+
 // PatchRankingDisciplineJSONRequestBody defines body for PatchRankingDiscipline for application/json ContentType.
 type PatchRankingDisciplineJSONRequestBody = UpdateRankingDisciplineRequest
 
@@ -4557,6 +4649,68 @@ type PutSchoolPortalSettingsJSONRequestBody = SchoolPortalSettings
 
 // PostSchoolYearJSONRequestBody defines body for PostSchoolYear for application/json ContentType.
 type PostSchoolYearJSONRequestBody = CreateSchoolYearRequest
+
+// AsPostNote400JSONResponseBody0 returns the union data inside the PostNote400JSONResponseBody as a PostNote400JSONResponseBody0
+func (t PostNote400JSONResponseBody) AsPostNote400JSONResponseBody0() (PostNote400JSONResponseBody0, error) {
+	var body PostNote400JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostNote400JSONResponseBody0 overwrites any union data inside the PostNote400JSONResponseBody as the provided PostNote400JSONResponseBody0
+func (t *PostNote400JSONResponseBody) FromPostNote400JSONResponseBody0(v PostNote400JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostNote400JSONResponseBody0 performs a merge with any union data inside the PostNote400JSONResponseBody, using the provided PostNote400JSONResponseBody0
+func (t *PostNote400JSONResponseBody) MergePostNote400JSONResponseBody0(v PostNote400JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostNote400JSONResponseBody1 returns the union data inside the PostNote400JSONResponseBody as a PostNote400JSONResponseBody1
+func (t PostNote400JSONResponseBody) AsPostNote400JSONResponseBody1() (PostNote400JSONResponseBody1, error) {
+	var body PostNote400JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostNote400JSONResponseBody1 overwrites any union data inside the PostNote400JSONResponseBody as the provided PostNote400JSONResponseBody1
+func (t *PostNote400JSONResponseBody) FromPostNote400JSONResponseBody1(v PostNote400JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostNote400JSONResponseBody1 performs a merge with any union data inside the PostNote400JSONResponseBody, using the provided PostNote400JSONResponseBody1
+func (t *PostNote400JSONResponseBody) MergePostNote400JSONResponseBody1(v PostNote400JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostNote400JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostNote400JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -4890,9 +5044,18 @@ type ServerInterface interface {
 	// PostMemberOfficer Assign an officer position to a roster member
 	// (POST /members/{memberId}/officer)
 	PostMemberOfficer(w http.ResponseWriter, r *http.Request, memberId string)
+	// GetNotes List issued Notes across all Boards, newest year and number first
+	// (GET /notes)
+	GetNotes(w http.ResponseWriter, r *http.Request)
 	// PostNote Issue and store an immutable Note from a template
 	// (POST /notes)
 	PostNote(w http.ResponseWriter, r *http.Request)
+	// GetStudentCenterName Read the active school's Student center name across Boards
+	// (GET /notes/student-center-name)
+	GetStudentCenterName(w http.ResponseWriter, r *http.Request)
+	// PutStudentCenterName Set the Student center name used for subsequently issued Notes
+	// (PUT /notes/student-center-name)
+	PutStudentCenterName(w http.ResponseWriter, r *http.Request)
 	// GetNoteTemplates List the generic Note templates and their distinct fields
 	// (GET /notes/templates)
 	GetNoteTemplates(w http.ResponseWriter, r *http.Request)
@@ -7653,11 +7816,53 @@ func (siw *ServerInterfaceWrapper) PostMemberOfficer(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetNotes operation middleware
+func (siw *ServerInterfaceWrapper) GetNotes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PostNote operation middleware
 func (siw *ServerInterfaceWrapper) PostNote(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostNote(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) GetStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStudentCenterName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) PutStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutStudentCenterName(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8669,7 +8874,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/event-budgets/{id}/lines", wrapper.PostEventBudgetLine)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.DeleteEventBudgetLine)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.PutEventBudgetLine)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/student-center-name", wrapper.GetStudentCenterName)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/notes/student-center-name", wrapper.PutStudentCenterName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/contacts/headings", wrapper.GetContactHeadings)
