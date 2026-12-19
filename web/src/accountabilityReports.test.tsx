@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
-import { fail, me, mockApi, ok, sentTo, settle } from "./test/api.ts";
+import { fail, me, mockApi, ok, renderStrict, sentTo, settle } from "./test/api.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -57,6 +57,30 @@ test("R4 R5 confirms each public opt-in and keeps the report selection independe
   await waitFor(() => expect(report.getAttribute("aria-pressed")).toBe("false"));
   expect(sentTo(sent, schoolPut).map(s => s.body)).toEqual([{ publicAccountabilityEnabled: true }, { publicAccountabilityEnabled: false }]);
   expect(sentTo(sent, reportPut).map(s => s.body)).toEqual([{ publicVisible: true }, { publicVisible: false }]);
+});
+
+test("R4 a late identical Officer session keeps the school switch on first load", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /finance/accountability-reports": ok([]),
+    [settings]: ok({ publicAccountabilityEnabled: false }),
+  });
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  let release!: () => void;
+  const second = new Promise<void>(resolve => { release = resolve; });
+  let sessions = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if ((input as Request).url.endsWith("/auth/me") && ++sessions === 2) await second;
+    return respond(input, init);
+  });
+  window.history.replaceState(null, "", "/caja/rendiciones");
+  renderStrict(<App />);
+  await screen.findByRole("button", { name: schoolLabel, pressed: false });
+  await act(async () => { release(); });
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+  expect(screen.getByText("Todavía no se publicó ninguna rendición.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: schoolLabel, pressed: false })).toBeTruthy();
+  expect(sentTo(sent, schoolPut)).toHaveLength(0);
 });
 
 test("R4 a no-Board admin with MFA sees reports without visibility or publication controls", async () => {

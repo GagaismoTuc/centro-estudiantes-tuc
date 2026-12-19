@@ -106,8 +106,9 @@ export function AccountabilityReports() {
   const { refresh } = useSession();
   const isOfficer = hasRole(me, "officer");
   const canSetVisibility = isOfficer && me.mfa === "satisfied";
-  const [grant, setGrant] = useState<{ owner: typeof me; enabled: boolean } | null>(null);
-  const settings = canSetVisibility && grant?.owner === me ? grant : null;
+  const { tenantId, userId } = me;
+  const [grant, setGrant] = useState<{ tenantId: string; userId: string; enabled: boolean } | null>(null);
+  const settings = canSetVisibility && grant?.tenantId === tenantId && grant.userId === userId ? grant : null;
   const settingsMessage = useRef<HTMLDivElement>(null);
   const [settingsError, setSettingsError] = useState<Status>(null);
   useEffect(() => {
@@ -123,18 +124,18 @@ export function AccountabilityReports() {
   const listRequest = useRef(0);
   useEffect(() => {
     setGrant(null);
-    if (!canSetVisibility) return;
+    if (!canSetVisibility || !tenantId) return;
     const controller = new AbortController();
     void call(apiClient.GET("/school-portal-settings", { signal: controller.signal })).then(result => {
       if (controller.signal.aborted) return;
-      if (result.ok) setGrant({ owner: me, enabled: result.data.publicAccountabilityEnabled });
+      if (result.ok) setGrant({ tenantId, userId, enabled: result.data.publicAccountabilityEnabled });
       else {
         authError(result.code);
         setSettingsError({ tone: "error", text: errorMessage(result.code, "finance") });
       }
     });
     return () => controller.abort();
-  }, [canSetVisibility, me.tenantId, me.userId]);
+  }, [canSetVisibility, tenantId, userId]);
   const [list, setList] = useState<Summary[] | null | undefined>(undefined);
   const [listStatus, setListStatus] = useState<Status>(null);
   const [open, setOpen] = useState<Report | null>(null);
