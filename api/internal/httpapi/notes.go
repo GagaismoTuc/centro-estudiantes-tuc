@@ -10,6 +10,7 @@ import (
 	"github.com/oapi-codegen/runtime/types"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
+	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/docx/notes"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
 )
@@ -19,6 +20,12 @@ func writeNoteError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &tooLong):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": tooLong.Error(), "field": tooLong.Field})
+	case errors.Is(err, docx.ErrUnsupportedDocument):
+		writeError(w, http.StatusUnsupportedMediaType, docx.ErrUnsupportedDocument.Error())
+	case errors.Is(err, docx.ErrArchiveLimit):
+		writeError(w, http.StatusUnprocessableEntity, docx.ErrArchiveLimit.Error())
+	case err == docx.ErrUnsafeTemplate, err == docx.ErrNoteRepeats, err == notes.ErrInvalidTemplate:
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, auth.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, auth.ErrMFARequired):
@@ -46,9 +53,7 @@ func (s *server) GetNoteTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]oapi.NoteTemplate, 0, len(list))
 	for _, item := range list {
-		out = append(out, oapi.NoteTemplate{
-			Id: item.ID, Name: item.Name, SystemFields: item.SystemFields, FreeFields: item.FreeFields,
-		})
+		out = append(out, noteTemplateJSON(item))
 	}
 	writeJSON(w, http.StatusOK, map[string][]oapi.NoteTemplate{"templates": out})
 }

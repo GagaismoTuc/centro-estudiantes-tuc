@@ -123,6 +123,13 @@ func TestRejectNoteTemplateBeforeStorage(t *testing.T) {
 			}
 		})
 	}
+	corrupt := templateFile(t, wordParts("{{fecha}}"), 4096)
+	offset := bytes.Index(corrupt, make([]byte, 4096))
+	if offset < 0 {
+		t.Fatal("missing image bytes")
+	}
+	corrupt[offset+2048] ^= 1
+	check("corrupt image", corrupt, 422, "invalid_template")
 	check("empty", nil, 422, "empty_file")
 	check("large", make([]byte, 10<<20+1), 413, "file_too_large")
 	check("doc", []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}, 415, "unsupported_media_type")

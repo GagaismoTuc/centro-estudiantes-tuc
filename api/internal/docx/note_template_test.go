@@ -78,6 +78,47 @@ func TestNoteTemplatePreservesExternalReferenceRejection(t *testing.T) {
 	}
 }
 
+func TestNoteTemplateRejectsCorruptImageBeforeIssue(t *testing.T) {
+	source, err := os.ReadFile("notes/templates/solicitud.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(source), int64(len(source)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, part := range z.File {
+		if err := w.Copy(part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	image, err := w.CreateHeader(&zip.FileHeader{Name: "word/media/image.png", Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := bytes.Repeat([]byte{0xab}, 4096)
+	if _, err := image.Write(block); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	if err := docx.ValidateNoteTemplate(data); err != nil {
+		t.Fatal(err)
+	}
+	offset := bytes.Index(data, block)
+	if offset < 0 {
+		t.Fatal("missing image bytes")
+	}
+	data[offset] ^= 1
+	if err := docx.ValidateNoteTemplate(data); !errors.Is(err, zip.ErrChecksum) {
+		t.Fatalf("damaged image accepted or wrong error: %v", err)
+	}
+}
+
 func TestNoteTemplateDetectsWordByContent(t *testing.T) {
 	const contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
 	const manifest = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="` + contentType + `"/></Types>`

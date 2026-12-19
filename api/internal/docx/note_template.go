@@ -25,14 +25,16 @@ func ValidateNoteTemplate(template []byte) error {
 		return err
 	}
 	for _, file := range archive.File {
-		if !isStory(file.Name) {
-			continue
-		}
 		r, err := file.Open()
 		if err != nil {
 			return err
 		}
-		err = checkNoteStory(r)
+		if isStory(file.Name) {
+			err = checkNoteStory(r)
+		} else {
+			// #173: Fill reads every part, so verify binary checksums before replacing a usable template.
+			_, err = io.Copy(io.Discard, r)
+		}
 		closeErr := r.Close()
 		if err != nil {
 			return err
