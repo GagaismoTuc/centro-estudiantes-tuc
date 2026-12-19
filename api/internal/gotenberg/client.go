@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const maxPDFBytes = 32 << 20
+
 type Client struct {
 	url  string
 	http *http.Client
@@ -59,9 +61,12 @@ func (c *Client) Convert(ctx context.Context, doc []byte) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("converter returned status %d", resp.StatusCode)
 	}
-	pdf, err := io.ReadAll(resp.Body)
+	pdf, err := io.ReadAll(io.LimitReader(resp.Body, maxPDFBytes+1))
 	if err != nil {
 		return nil, errors.New("converter response read failed")
+	}
+	if len(pdf) > maxPDFBytes {
+		return nil, errors.New("converter response too large")
 	}
 	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		return nil, errors.New("converter returned invalid PDF")
