@@ -81,6 +81,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/schools/{slug}/accountability-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List publicly visible frozen summaries across all school years
+         * @description Unauthenticated, read-only RLS query (ADR 0008). Returns an empty list unless the school enables public accountability and at least one report is explicitly visible. Newest first. Excludes draft Events and never exposes individual Entries, Dues, Roster members or publisher information.
+         */
+        get: operations["getPublicSchoolAccountabilityReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/schools/{slug}/events": {
         parameters: {
             query?: never;
@@ -668,6 +688,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notes/student-center-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the active school's Student center name across Boards */
+        get: operations["getStudentCenterName"];
+        /** Set the Student center name used for subsequently issued Notes */
+        put: operations["putStudentCenterName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notes/templates": {
         parameters: {
             query?: never;
@@ -724,6 +762,26 @@ export interface paths {
          * @description Officers, school admins and Veedors with a verified second factor.
          */
         get: operations["getNoteDocx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Convert the stored Note DOCX to PDF on demand
+         * @description Officers, school admins and Veedors with a verified second factor.
+         */
+        get: operations["getNotePdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1550,6 +1608,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/school-portal-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the school's configured switch, independent of report visibility */
+        get: operations["getSchoolPortalSettings"];
+        /**
+         * Enable or disable public accountability without changing individual report choices
+         * @description Requires current Officer authority and MFA, even when no Board is active.
+         */
+        put: operations["putSchoolPortalSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/accountability-reports/{id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change only the visibility of a frozen report
+         * @description Requires current Officer authority and MFA, even when no Board is active. A visible report remains private while the school switch is off.
+         */
+        put: operations["putFinanceAccountabilityReportVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/finance/accountability-reports": {
         parameters: {
             query?: never;
@@ -1565,7 +1664,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a frozen Financial accountability report as an Officer with MFA
-         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. There is no PUT or DELETE.
+         * @description Any current Officer publishes any period, also one of the previous Term, and may publish overlapping periods more than once. Any closed, unpublished Election whose voting window has ended is published in the same transaction before deciding Officer authority, so an outgoing Officer after voting ends receives `forbidden` (403) with nothing stored (no grace period). The Fund report of the period, its totals per Category, its balances and the totals per Due whose due date falls in the period are read in one consistent snapshot and stored with the publisher's name; the copy never changes and never names a Roster member. Only visibility may change after publication. Reports start private even when the school enables public accountability.
          */
         post: operations["postFinanceAccountabilityReports"];
         delete?: never;
@@ -2315,6 +2414,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StudentCenterName: {
+            name: string | null;
+        };
         NoteTemplate: {
             id: string;
             name: string;
@@ -2597,6 +2699,42 @@ export interface components {
             /** @description The Term (Gestión) the report belongs to, such as "Gestión 2026". */
             term: string;
         };
+        SchoolPortalSettings: {
+            publicAccountabilityEnabled: boolean;
+        };
+        AccountabilityReportVisibility: {
+            publicVisible: boolean;
+        };
+        PublicAccountabilityReport: {
+            from: string;
+            to: string;
+            term: string;
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: int64 */
+            openingCents: number;
+            /** Format: int64 */
+            closingCents: number;
+            totals: components["schemas"]["PublicCategoryTotal"][];
+            /** @description Frozen totals for non-draft Events. Empty for older snapshots without these totals. */
+            eventTotals: components["schemas"]["PublicEventTotal"][];
+        };
+        PublicCategoryTotal: {
+            name: string;
+            /** @enum {string} */
+            direction: "income" | "expense";
+            /** Format: int64 */
+            totalCents: number;
+        };
+        PublicEventTotal: {
+            eventTitle: string;
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            expenseCents: number;
+            /** Format: int64 */
+            netCents: number;
+        };
         AccountabilityReportSummary: {
             id: string;
             from: string;
@@ -2604,6 +2742,8 @@ export interface components {
             term: string;
             /** @description The publishing Officer's Roster name. */
             publishedBy: string;
+            /** @description Individual opt-in independent of the school switch. */
+            publicVisible: boolean;
             /** Format: date-time */
             publishedAt: string;
         };
@@ -2963,6 +3103,7 @@ export interface components {
         PublicSchool: {
             slug: string;
             schoolName: string;
+            /** @description True only when public accountability is enabled and at least one report is visible. */
             publicAccountabilityEnabled: boolean;
             schoolYears: components["schemas"]["PublicSchoolYear"][];
         };
@@ -3930,6 +4071,37 @@ export interface operations {
                 };
             };
             /** @description Unknown, unassigned or invalid school slug (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getPublicSchoolAccountabilityReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public aggregate summaries for the school. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAccountabilityReport"][];
+                };
+            };
+            /** @description Unknown, unassigned or invalid school slug. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5216,6 +5388,103 @@ export interface operations {
             };
         };
     };
+    getStudentCenterName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved name, or null when unset. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCenterName"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Requires an Officer, School admin or Veedor with a verified second factor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+        };
+    };
+    putStudentCenterName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Leading and trailing whitespace is trimmed before counting Unicode code points. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The saved name after trimming. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCenterName"];
+                };
+            };
+            /** @description Malformed request (bad_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Requires a current Officer with a verified second factor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB (body_too_large). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, blank or overlong name. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "name_required" | "name_too_long";
+                    };
+                };
+            };
+        };
+    };
     getNoteTemplates: {
         parameters: {
             query?: never;
@@ -5391,6 +5660,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    getNotePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attachment `nota-{number}-{year}.pdf`. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Not a Note reader or second factor not verified. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Invalid UUID or no such Note in the active school. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conversion failed, timed out or exceeded the 32 MiB PDF response limit. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "pdf_unavailable";
+                    };
                 };
             };
         };
@@ -7526,6 +7850,93 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["MemberForbidden"];
             422: components["responses"]["InvalidRange"];
+        };
+    };
+    getSchoolPortalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current setting, disabled by default. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolPortalSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+        };
+    };
+    putSchoolPortalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolPortalSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved school setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchoolPortalSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+        };
+    };
+    putFinanceAccountabilityReportVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountabilityReportVisibility"];
+            };
+        };
+        responses: {
+            /** @description Saved visibility, not the school-wide setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountabilityReportVisibility"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            /** @description No such report in the active school. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
         };
     };
     getFinanceAccountabilityReports: {

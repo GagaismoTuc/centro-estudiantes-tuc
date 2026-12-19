@@ -355,6 +355,24 @@ func (e NotFoundErrorError) Valid() bool {
 	}
 }
 
+// Defines values for PublicCategoryTotalDirection.
+const (
+	PublicCategoryTotalDirectionExpense PublicCategoryTotalDirection = "expense"
+	PublicCategoryTotalDirectionIncome  PublicCategoryTotalDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the PublicCategoryTotalDirection enum.
+func (e PublicCategoryTotalDirection) Valid() bool {
+	switch e {
+	case PublicCategoryTotalDirectionExpense:
+		return true
+	case PublicCategoryTotalDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicEventStatus.
 const (
 	PublicEventStatusCancelled PublicEventStatus = "cancelled"
@@ -1983,13 +2001,13 @@ func (e GetFinanceReportPdf422JSONResponseBodyError) Valid() bool {
 
 // Defines values for GetFinanceReportPdf503JSONResponseBodyError.
 const (
-	PdfUnavailable GetFinanceReportPdf503JSONResponseBodyError = "pdf_unavailable"
+	GetFinanceReportPdf503JSONResponseBodyErrorPdfUnavailable GetFinanceReportPdf503JSONResponseBodyError = "pdf_unavailable"
 )
 
 // Valid indicates whether the value is a known member of the GetFinanceReportPdf503JSONResponseBodyError enum.
 func (e GetFinanceReportPdf503JSONResponseBodyError) Valid() bool {
 	switch e {
-	case PdfUnavailable:
+	case GetFinanceReportPdf503JSONResponseBodyErrorPdfUnavailable:
 		return true
 	default:
 		return false
@@ -2143,6 +2161,39 @@ func (e PostNote422JSONResponseBodyError) Valid() bool {
 	case SubjectRequired:
 		return true
 	case SubjectTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutStudentCenterName422JSONResponseBodyError.
+const (
+	PutStudentCenterName422JSONResponseBodyErrorNameRequired PutStudentCenterName422JSONResponseBodyError = "name_required"
+	PutStudentCenterName422JSONResponseBodyErrorNameTooLong  PutStudentCenterName422JSONResponseBodyError = "name_too_long"
+)
+
+// Valid indicates whether the value is a known member of the PutStudentCenterName422JSONResponseBodyError enum.
+func (e PutStudentCenterName422JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PutStudentCenterName422JSONResponseBodyErrorNameRequired:
+		return true
+	case PutStudentCenterName422JSONResponseBodyErrorNameTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetNotePdf503JSONResponseBodyError.
+const (
+	GetNotePdf503JSONResponseBodyErrorPdfUnavailable GetNotePdf503JSONResponseBodyError = "pdf_unavailable"
+)
+
+// Valid indicates whether the value is a known member of the GetNotePdf503JSONResponseBodyError enum.
+func (e GetNotePdf503JSONResponseBodyError) Valid() bool {
+	switch e {
+	case GetNotePdf503JSONResponseBodyErrorPdfUnavailable:
 		return true
 	default:
 		return false
@@ -2402,7 +2453,10 @@ type AccountabilityReport struct {
 	From         string                      `json:"from"`
 	Id           string                      `json:"id"`
 	OpeningCents int64                       `json:"openingCents"`
-	PublishedAt  time.Time                   `json:"publishedAt"`
+
+	// PublicVisible Individual opt-in independent of the school switch.
+	PublicVisible bool      `json:"publicVisible"`
+	PublishedAt   time.Time `json:"publishedAt"`
 
 	// PublishedBy The publishing Officer's Roster name.
 	PublishedBy string `json:"publishedBy"`
@@ -2415,14 +2469,22 @@ type AccountabilityReport struct {
 
 // AccountabilityReportSummary defines model for AccountabilityReportSummary.
 type AccountabilityReportSummary struct {
-	From        string    `json:"from"`
-	Id          string    `json:"id"`
-	PublishedAt time.Time `json:"publishedAt"`
+	From string `json:"from"`
+	Id   string `json:"id"`
+
+	// PublicVisible Individual opt-in independent of the school switch.
+	PublicVisible bool      `json:"publicVisible"`
+	PublishedAt   time.Time `json:"publishedAt"`
 
 	// PublishedBy The publishing Officer's Roster name.
 	PublishedBy string `json:"publishedBy"`
 	Term        string `json:"term"`
 	To          string `json:"to"`
+}
+
+// AccountabilityReportVisibility defines model for AccountabilityReportVisibility.
+type AccountabilityReportVisibility struct {
+	PublicVisible bool `json:"publicVisible"`
 }
 
 // Annulment defines model for Annulment.
@@ -3393,6 +3455,30 @@ type PointEntry struct {
 	StageName         string    `json:"stageName"`
 }
 
+// PublicAccountabilityReport defines model for PublicAccountabilityReport.
+type PublicAccountabilityReport struct {
+	ClosingCents int64 `json:"closingCents"`
+
+	// EventTotals Frozen totals for non-draft Events. Empty for older snapshots without these totals.
+	EventTotals  []PublicEventTotal    `json:"eventTotals"`
+	From         string                `json:"from"`
+	OpeningCents int64                 `json:"openingCents"`
+	PublishedAt  time.Time             `json:"publishedAt"`
+	Term         string                `json:"term"`
+	To           string                `json:"to"`
+	Totals       []PublicCategoryTotal `json:"totals"`
+}
+
+// PublicCategoryTotal defines model for PublicCategoryTotal.
+type PublicCategoryTotal struct {
+	Direction  PublicCategoryTotalDirection `json:"direction"`
+	Name       string                       `json:"name"`
+	TotalCents int64                        `json:"totalCents"`
+}
+
+// PublicCategoryTotalDirection defines model for PublicCategoryTotal.Direction.
+type PublicCategoryTotalDirection string
+
 // PublicCourseBreakdownResponse defines model for PublicCourseBreakdownResponse.
 type PublicCourseBreakdownResponse struct {
 	Course       PublicCourseSummary    `json:"course"`
@@ -3454,6 +3540,14 @@ type PublicEventScheduleResponse struct {
 
 // PublicEventStatus defines model for PublicEventStatus.
 type PublicEventStatus string
+
+// PublicEventTotal defines model for PublicEventTotal.
+type PublicEventTotal struct {
+	EventTitle   string `json:"eventTitle"`
+	ExpenseCents int64  `json:"expenseCents"`
+	IncomeCents  int64  `json:"incomeCents"`
+	NetCents     int64  `json:"netCents"`
+}
 
 // PublicEventsResponse defines model for PublicEventsResponse.
 type PublicEventsResponse struct {
@@ -3518,6 +3612,7 @@ type PublicScheduleBlock struct {
 
 // PublicSchool defines model for PublicSchool.
 type PublicSchool struct {
+	// PublicAccountabilityEnabled True only when public accountability is enabled and at least one report is visible.
 	PublicAccountabilityEnabled bool               `json:"publicAccountabilityEnabled"`
 	SchoolName                  string             `json:"schoolName"`
 	SchoolYears                 []PublicSchoolYear `json:"schoolYears"`
@@ -3699,6 +3794,11 @@ type SchoolMember struct {
 	RosterMemberId *string `json:"rosterMemberId"`
 }
 
+// SchoolPortalSettings defines model for SchoolPortalSettings.
+type SchoolPortalSettings struct {
+	PublicAccountabilityEnabled bool `json:"publicAccountabilityEnabled"`
+}
+
 // SchoolYear defines model for SchoolYear.
 type SchoolYear struct {
 	ChampionCourseIds []string         `json:"championCourseIds"`
@@ -3762,6 +3862,11 @@ type SharedReferencePrice struct {
 	// Date Example: 2026-09-01
 	Date        string `json:"date"`
 	Description string `json:"description"`
+}
+
+// StudentCenterName defines model for StudentCenterName.
+type StudentCenterName struct {
+	Name *string `json:"name"`
 }
 
 // TokenRequest defines model for TokenRequest.
@@ -4290,6 +4395,18 @@ type PostNote400JSONResponseBody struct {
 // PostNote422JSONResponseBodyError defines parameters for PostNote.
 type PostNote422JSONResponseBodyError string
 
+// PutStudentCenterNameJSONBody defines parameters for PutStudentCenterName.
+type PutStudentCenterNameJSONBody struct {
+	// Name Leading and trailing whitespace is trimmed before counting Unicode code points.
+	Name string `json:"name"`
+}
+
+// PutStudentCenterName422JSONResponseBodyError defines parameters for PutStudentCenterName.
+type PutStudentCenterName422JSONResponseBodyError string
+
+// GetNotePdf503JSONResponseBodyError defines parameters for GetNotePdf.
+type GetNotePdf503JSONResponseBodyError string
+
 // GetPublicSchoolEventsParams defines parameters for GetPublicSchoolEvents.
 type GetPublicSchoolEventsParams struct {
 	SchoolYearId *string `form:"schoolYearId,omitempty" json:"schoolYearId,omitempty"`
@@ -4488,6 +4605,9 @@ type PatchScheduleBlockJSONRequestBody = UpdateScheduleBlockRequest
 // PostFinanceAccountabilityReportsJSONRequestBody defines body for PostFinanceAccountabilityReports for application/json ContentType.
 type PostFinanceAccountabilityReportsJSONRequestBody = NewAccountabilityReport
 
+// PutFinanceAccountabilityReportVisibilityJSONRequestBody defines body for PutFinanceAccountabilityReportVisibility for application/json ContentType.
+type PutFinanceAccountabilityReportVisibilityJSONRequestBody = AccountabilityReportVisibility
+
 // PostFinanceCategoriesJSONRequestBody defines body for PostFinanceCategories for application/json ContentType.
 type PostFinanceCategoriesJSONRequestBody = NewFinanceCategory
 
@@ -4518,6 +4638,9 @@ type PostMemberOfficerJSONRequestBody PostMemberOfficerJSONBody
 // PostNoteJSONRequestBody defines body for PostNote for application/json ContentType.
 type PostNoteJSONRequestBody = IssueNoteRequest
 
+// PutStudentCenterNameJSONRequestBody defines body for PutStudentCenterName for application/json ContentType.
+type PutStudentCenterNameJSONRequestBody PutStudentCenterNameJSONBody
+
 // PatchRankingDisciplineJSONRequestBody defines body for PatchRankingDiscipline for application/json ContentType.
 type PatchRankingDisciplineJSONRequestBody = UpdateRankingDisciplineRequest
 
@@ -4538,6 +4661,9 @@ type PatchRankingStageJSONRequestBody = UpdateRankingStageRequest
 
 // PostRankingDisciplineJSONRequestBody defines body for PostRankingDiscipline for application/json ContentType.
 type PostRankingDisciplineJSONRequestBody = CreateRankingDisciplineRequest
+
+// PutSchoolPortalSettingsJSONRequestBody defines body for PutSchoolPortalSettings for application/json ContentType.
+type PutSchoolPortalSettingsJSONRequestBody = SchoolPortalSettings
 
 // PostSchoolYearJSONRequestBody defines body for PostSchoolYear for application/json ContentType.
 type PostSchoolYearJSONRequestBody = CreateSchoolYearRequest
@@ -4834,6 +4960,9 @@ type ServerInterface interface {
 	// GetFinanceAccountabilityReport One published Financial accountability report with its frozen copy
 	// (GET /finance/accountability-reports/{id})
 	GetFinanceAccountabilityReport(w http.ResponseWriter, r *http.Request, id string)
+	// PutFinanceAccountabilityReportVisibility Change only the visibility of a frozen report
+	// (PUT /finance/accountability-reports/{id}/visibility)
+	PutFinanceAccountabilityReportVisibility(w http.ResponseWriter, r *http.Request, id string)
 	// GetFinanceBalance Fund balance in cents
 	// (GET /finance/balance)
 	GetFinanceBalance(w http.ResponseWriter, r *http.Request)
@@ -4939,15 +5068,27 @@ type ServerInterface interface {
 	// PostNote Issue and store an immutable Note from a template
 	// (POST /notes)
 	PostNote(w http.ResponseWriter, r *http.Request)
+	// GetStudentCenterName Read the active school's Student center name across Boards
+	// (GET /notes/student-center-name)
+	GetStudentCenterName(w http.ResponseWriter, r *http.Request)
+	// PutStudentCenterName Set the Student center name used for subsequently issued Notes
+	// (PUT /notes/student-center-name)
+	PutStudentCenterName(w http.ResponseWriter, r *http.Request)
 	// GetNoteTemplates List the generic Note templates and their distinct fields
 	// (GET /notes/templates)
 	GetNoteTemplates(w http.ResponseWriter, r *http.Request)
 	// GetNoteDocx Download the stored DOCX exactly as issued
 	// (GET /notes/{id}/docx)
 	GetNoteDocx(w http.ResponseWriter, r *http.Request, id string)
+	// GetNotePdf Convert the stored Note DOCX to PDF on demand
+	// (GET /notes/{id}/pdf)
+	GetNotePdf(w http.ResponseWriter, r *http.Request, id string)
 	// GetPublicSchool Read a school's public portal metadata without authentication
 	// (GET /public/schools/{slug})
 	GetPublicSchool(w http.ResponseWriter, r *http.Request, slug string)
+	// GetPublicSchoolAccountabilityReports List publicly visible frozen summaries across all school years
+	// (GET /public/schools/{slug}/accountability-reports)
+	GetPublicSchoolAccountabilityReports(w http.ResponseWriter, r *http.Request, slug string)
 	// GetPublicSchoolEvents Read a school's public calendar events without authentication
 	// (GET /public/schools/{slug}/events)
 	GetPublicSchoolEvents(w http.ResponseWriter, r *http.Request, slug string, params GetPublicSchoolEventsParams)
@@ -5005,6 +5146,12 @@ type ServerInterface interface {
 	// GetScheduleSpaces Autocomplete previously used physical spaces for the current school
 	// (GET /schedule-spaces)
 	GetScheduleSpaces(w http.ResponseWriter, r *http.Request, params GetScheduleSpacesParams)
+	// GetSchoolPortalSettings Read the school's configured switch, independent of report visibility
+	// (GET /school-portal-settings)
+	GetSchoolPortalSettings(w http.ResponseWriter, r *http.Request)
+	// PutSchoolPortalSettings Enable or disable public accountability without changing individual report choices
+	// (PUT /school-portal-settings)
+	PutSchoolPortalSettings(w http.ResponseWriter, r *http.Request)
 	// GetSchoolYears List school years in the active school
 	// (GET /school-years)
 	GetSchoolYears(w http.ResponseWriter, r *http.Request)
@@ -6834,6 +6981,32 @@ func (siw *ServerInterfaceWrapper) GetFinanceAccountabilityReport(w http.Respons
 	handler.ServeHTTP(w, r)
 }
 
+// PutFinanceAccountabilityReportVisibility operation middleware
+func (siw *ServerInterfaceWrapper) PutFinanceAccountabilityReportVisibility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutFinanceAccountabilityReportVisibility(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFinanceBalance operation middleware
 func (siw *ServerInterfaceWrapper) GetFinanceBalance(w http.ResponseWriter, r *http.Request) {
 
@@ -7692,6 +7865,34 @@ func (siw *ServerInterfaceWrapper) PostNote(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// GetStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) GetStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStudentCenterName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutStudentCenterName operation middleware
+func (siw *ServerInterfaceWrapper) PutStudentCenterName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutStudentCenterName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetNoteTemplates operation middleware
 func (siw *ServerInterfaceWrapper) GetNoteTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -7732,6 +7933,32 @@ func (siw *ServerInterfaceWrapper) GetNoteDocx(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetNotePdf operation middleware
+func (siw *ServerInterfaceWrapper) GetNotePdf(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotePdf(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPublicSchool operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicSchool(w http.ResponseWriter, r *http.Request) {
 
@@ -7749,6 +7976,32 @@ func (siw *ServerInterfaceWrapper) GetPublicSchool(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPublicSchool(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublicSchoolAccountabilityReports operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicSchoolAccountabilityReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicSchoolAccountabilityReports(w, r, slug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8342,6 +8595,34 @@ func (siw *ServerInterfaceWrapper) GetScheduleSpaces(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetSchoolPortalSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSchoolPortalSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSchoolPortalSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutSchoolPortalSettings operation middleware
+func (siw *ServerInterfaceWrapper) PutSchoolPortalSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutSchoolPortalSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSchoolYears operation middleware
 func (siw *ServerInterfaceWrapper) GetSchoolYears(w http.ResponseWriter, r *http.Request) {
 
@@ -8605,6 +8886,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/invitations/accept", wrapper.PostAuthInvitationAccept)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}", wrapper.GetPublicSchool)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/accountability-reports", wrapper.GetPublicSchoolAccountabilityReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/events", wrapper.GetPublicSchoolEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/events/{eventId}/schedule", wrapper.GetPublicSchoolEventSchedule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/public/schools/{slug}/ranking", wrapper.GetPublicSchoolRanking)
@@ -8639,10 +8921,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/event-budgets/{id}/lines", wrapper.PostEventBudgetLine)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.DeleteEventBudgetLine)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/event-budgets/{id}/lines/{lineId}", wrapper.PutEventBudgetLine)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/student-center-name", wrapper.GetStudentCenterName)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/notes/student-center-name", wrapper.PutStudentCenterName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/pdf", wrapper.GetNotePdf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/contacts/headings", wrapper.GetContactHeadings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/contacts/headings", wrapper.PostContactHeading)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/contacts/headings/{id}", wrapper.DeleteContactHeading)
@@ -8693,6 +8978,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/report.csv", wrapper.GetFinanceReportCsv)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/events", wrapper.GetFinanceEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/entries.csv", wrapper.GetFinanceEntriesCsv)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/school-portal-settings", wrapper.GetSchoolPortalSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/school-portal-settings", wrapper.PutSchoolPortalSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/finance/accountability-reports/{id}/visibility", wrapper.PutFinanceAccountabilityReportVisibility)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/accountability-reports", wrapper.GetFinanceAccountabilityReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/finance/accountability-reports", wrapper.PostFinanceAccountabilityReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/finance/accountability-reports/{id}", wrapper.GetFinanceAccountabilityReport)

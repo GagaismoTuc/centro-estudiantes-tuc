@@ -8,6 +8,7 @@ import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { Field, FormStatus, SubmitButton, useFormErrors, type Status } from "../components/Form.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
 import { formatDate } from "../lib/datetime.ts";
+import { StudentCenterName } from "./StudentCenterName.tsx";
 import "../notes.css";
 
 type Template = components["schemas"]["NoteTemplate"];
@@ -30,29 +31,46 @@ export function Notes() {
   useDocumentTitle("Notas");
   const me = useMe();
   const [latest, setLatest] = useState("");
-  const [deniedFor, setDeniedFor] = useState<typeof me>();
-  const scope = `${me.tenantId}:${me.userId}`;
+  const editable = hasRole(me, "officer");
+  const scope = `${me.tenantId}:${me.userId}:${editable}`;
+  const [denied, setDenied] = useState<{ scope: string; code: string }>();
+  const { refresh } = useSession();
+  const form = useFormErrors();
+  const code = denied?.scope === scope ? denied.code : undefined;
+
+  function onDenied(code: string) {
+    setDenied({ scope, code });
+    form.failed(code);
+    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+  }
+
   return (
     <>
       <header className="page-header"><PageTitle>Notas</PageTitle></header>
-      {hasRole(me, "officer") && (
-        <IssueNote key={scope} onIssued={setLatest} onDenied={() => setDeniedFor(me)} />
+      <FormStatus {...form.statusProps} status={code ? { tone: "error", text: errorMessage(code) } : null} />
+      {!code && (
+        <>
+          {editable && <IssueNote key={scope} onIssued={setLatest} onDenied={onDenied} />}
+          <StudentCenterName key={`${scope}:center`} editable={editable} onDenied={onDenied} />
+          <NoteRegister key={`${scope}:${latest}`} onDenied={onDenied} />
+        </>
       )}
-      {deniedFor !== me && <NoteRegister key={`${scope}:${latest}`} />}
     </>
   );
 }
 
-async function downloadDocx(issued: IssuedNote, mounted: { current: boolean }) {
+type NoteFormat = "docx" | "pdf";
+
+async function downloadNote(issued: IssuedNote, format: NoteFormat, mounted: { current: boolean }) {
   try {
-    const result = await downloadFile(`/notes/${encodeURIComponent(issued.id)}/docx`);
+    const result = await downloadFile(`/notes/${encodeURIComponent(issued.id)}/${format}`);
     if (!mounted.current) return;
     if (!result.ok) return result.code;
     const url = URL.createObjectURL(result.blob);
     try {
       const link = document.createElement("a");
       link.href = url;
-      link.download = `nota-${issued.number}-${issued.year}.docx`;
+      link.download = `nota-${issued.number}-${issued.year}.${format}`;
       link.click();
     } finally {
       URL.revokeObjectURL(url);
@@ -62,8 +80,9 @@ async function downloadDocx(issued: IssuedNote, mounted: { current: boolean }) {
   }
 }
 
-function NoteRegister() {
-  const { refresh } = useSession();
+type AccessProps = { onDenied: (code: string) => void };
+
+function NoteRegister({ onDenied }: AccessProps) {
   const form = useFormErrors();
   const [notes, setNotes] = useState<IssuedNote[]>();
   const [status, setStatus] = useState<Status>(null);
@@ -71,8 +90,7 @@ function NoteRegister() {
   const mounted = useRef(false);
 
   function failed(code: string) {
-    if (invalidatesPrivateData(code)) setNotes(undefined);
-    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+    if (invalidatesPrivateData(code)) return onDenied(code);
     setStatus({ tone: "error", text: errorMessage(code) });
     form.failed(code);
   }
@@ -89,13 +107,13 @@ function NoteRegister() {
       active = false;
       mounted.current = false;
     };
-  }, [refresh]);
+  }, []);
 
-  async function download(note: IssuedNote) {
+  async function download(note: IssuedNote, format: NoteFormat) {
     if (busy) return;
     setBusy(true);
     setStatus(null);
-    const code = await downloadDocx(note, mounted);
+    const code = await downloadNote(note, format, mounted);
     if (!mounted.current) return;
     setBusy(false);
     if (code) failed(code);
@@ -117,15 +135,18 @@ function NoteRegister() {
               <p>Asunto: <bdi>{note.subject}</bdi></p>
               <p>Emitida por (ID de usuario): <bdi>{note.issuedBy}</bdi></p>
               <div className="panel__actions">
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  aria-label={`Descargar DOCX de la nota ${note.number}/${note.year}`}
-                  disabled={busy}
-                  onClick={() => void download(note)}
-                >
-                  Descargar DOCX
-                </button>
+                {(["docx", "pdf"] as const).map(format => (
+                  <button
+                    key={format}
+                    type="button"
+                    className="button button--secondary"
+                    aria-label={`Descargar ${format.toUpperCase()} de la nota ${note.number}/${note.year}`}
+                    disabled={busy}
+                    onClick={() => void download(note, format)}
+                  >
+                    Descargar {format.toUpperCase()}
+                  </button>
+                ))}
               </div>
             </li>
           ))}
@@ -135,8 +156,7 @@ function NoteRegister() {
   );
 }
 
-function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onDenied: () => void }) {
-  const { refresh } = useSession();
+function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string) => void }) {
   const form = useFormErrors();
   const [templates, setTemplates] = useState<Template[]>();
   const [selected, setSelected] = useState<string>();
@@ -167,11 +187,10 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
       active = false;
       mounted.current = false;
     };
-  }, [refresh]);
+  }, []);
 
   function failed(code: string) {
-    if (invalidatesPrivateData(code)) onDenied();
-    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+    if (invalidatesPrivateData(code)) return onDenied(code);
     const [field] = errorFields(code);
     if (field === "recipient" || field === "subject") {
       form.validate({ [field]: () => errorMessage(code) });
@@ -225,11 +244,11 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
     setStatus({ tone: "ok", text: "La nota quedó emitida. Ya podés descargarla." });
   }
 
-  async function download() {
+  async function download(format: NoteFormat) {
     if (!issued || busy) return;
     setBusy(true);
     setStatus(null);
-    const code = await downloadDocx(issued, mounted);
+    const code = await downloadNote(issued, format, mounted);
     if (!mounted.current) return;
     setBusy(false);
     if (code) failed(code);
@@ -242,8 +261,11 @@ function IssueNote({ onIssued, onDenied }: { onIssued: (id: string) => void; onD
         <>
           <h2 className="section-title">Nota N° {issued.number}/{issued.year}</h2>
           <div className="panel__actions">
-            <button ref={firstAction} type="button" className="button button--primary" disabled={busy} onClick={() => void download()}>
+            <button ref={firstAction} type="button" className="button button--primary" disabled={busy} onClick={() => void download("docx")}>
               Descargar DOCX
+            </button>
+            <button type="button" className="button button--secondary" disabled={busy} onClick={() => void download("pdf")}>
+              Descargar PDF
             </button>
             <button type="button" className="button button--secondary" disabled={busy} onClick={() => {
               setIssued(undefined);

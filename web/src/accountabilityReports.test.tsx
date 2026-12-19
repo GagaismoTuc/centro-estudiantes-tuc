@@ -1,24 +1,181 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
-import { fail, me, mockApi, ok, sentTo } from "./test/api.ts";
+import { fail, me, mockApi, ok, renderStrict, sentTo, settle } from "./test/api.ts";
 
 afterEach(() => vi.useRealTimers());
 
-const published = { id: "r1", from: "2025-03-01", to: "2025-11-30", term: "Gestión 2025", publishedBy: "Dario Ficticio", publishedAt: "2026-03-02T15:00:00Z" };
+const published = { id: "r1", from: "2025-03-01", to: "2025-11-30", term: "Gestión 2025", publicVisible: false, publishedBy: "Dario Ficticio", publishedAt: "2026-03-02T15:00:00Z" };
 const fundReport = {
   from: "2026-03-01", to: "2026-11-30",
   openingCents: 100000, closingCents: 130000, incomeCents: 50000, expenseCents: -20000,
   totals: [], entries: [{ id: "e1" }, { id: "e2" }],
 };
 const copy = {
-  id: "r2", from: "2026-03-01", to: "2026-11-30", term: "Gestión 2026", publishedBy: "Ana Ficticia", publishedAt: "2026-11-30T15:00:00Z",
+  id: "r2", from: "2026-03-01", to: "2026-11-30", term: "Gestión 2026", publicVisible: false, publishedBy: "Ana Ficticia", publishedAt: "2026-11-30T15:00:00Z",
   openingCents: 100000, closingCents: 130000,
   totals: [{ categoryId: "c1", name: "Ventas", direction: "income", totalCents: 50000 }],
   dues: [{ dueId: "d1", name: "Cuota de noviembre", dueDate: "2026-11-15", amountCents: 200000, paidCount: 312, totalCount: 470 }],
   entries: [{ id: "e1", date: "2026-03-01", direction: "income", categoryId: "c1", category: "Ventas", description: "Kiosco de marzo", amountCents: 50000, recordedBy: "Ana Ficticia", reversed: false }],
 };
 const officer = me({ role: "officer", mfa: "satisfied" });
+
+const settings = "GET /school-portal-settings";
+const schoolPut = "PUT /school-portal-settings";
+const reportPut = "PUT /finance/accountability-reports/r1/visibility";
+const reportLabel = /Compartir rendición: Gestión 2025/;
+const schoolLabel = "Habilitar rendiciones en el portal";
+
+test("R4 R5 confirms each public opt-in and keeps the report selection independent of the school", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /finance/accountability-reports": ok([published]),
+    [settings]: ok({ publicAccountabilityEnabled: false }),
+    [schoolPut]: [ok({ publicAccountabilityEnabled: true }), ok({ publicAccountabilityEnabled: false })],
+    [reportPut]: [ok({ publicVisible: true }), ok({ publicVisible: false })],
+  });
+  open();
+  const school = await screen.findByRole("button", { name: schoolLabel, pressed: false });
+  const report = await screen.findByRole("button", { name: reportLabel, pressed: false });
+  fireEvent.click(report);
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("Cancelar"));
+  await waitFor(() => expect(document.activeElement).toBe(report));
+  expect(sentTo(sent, reportPut)).toHaveLength(0);
+  for (const [button, route] of [[report, reportPut], [school, schoolPut]] as const) {
+    fireEvent.click(button);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/Cualquier persona/)).toBeTruthy();
+    expect(sentTo(sent, route)).toHaveLength(0);
+    fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+    expect(document.activeElement).toBe(button);
+  }
+  fireEvent.click(school);
+  await waitFor(() => expect(school.getAttribute("aria-pressed")).toBe("false"));
+  expect(report.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(report);
+  await waitFor(() => expect(report.getAttribute("aria-pressed")).toBe("false"));
+  expect(sentTo(sent, schoolPut).map(s => s.body)).toEqual([{ publicAccountabilityEnabled: true }, { publicAccountabilityEnabled: false }]);
+  expect(sentTo(sent, reportPut).map(s => s.body)).toEqual([{ publicVisible: true }, { publicVisible: false }]);
+});
+
+test("R4 a late identical Officer session keeps the school switch on first load", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /finance/accountability-reports": ok([]),
+    [settings]: ok({ publicAccountabilityEnabled: false }),
+  });
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  let release!: () => void;
+  const second = new Promise<void>(resolve => { release = resolve; });
+  let sessions = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if ((input as Request).url.endsWith("/auth/me") && ++sessions === 2) await second;
+    return respond(input, init);
+  });
+  window.history.replaceState(null, "", "/caja/rendiciones");
+  renderStrict(<App />);
+  await screen.findByRole("button", { name: schoolLabel, pressed: false });
+  await act(async () => { release(); });
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+  expect(screen.getByText("Todavía no se publicó ninguna rendición.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: schoolLabel, pressed: false })).toBeTruthy();
+  expect(sentTo(sent, schoolPut)).toHaveLength(0);
+});
+
+test("R4 a no-Board admin with MFA sees reports without visibility or publication controls", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied" })),
+    "GET /finance/accountability-reports": ok([published]),
+    [settings]: ok({ publicAccountabilityEnabled: true }),
+  });
+  open();
+  await screen.findByText("Gestión 2025");
+  expect(screen.queryByRole("region", { name: "Publicar una rendición" })).toBeNull();
+  expect(screen.queryByRole("button", { name: schoolLabel })).toBeNull();
+  expect(screen.queryByRole("button", { name: reportLabel })).toBeNull();
+  for (const route of [settings, schoolPut, reportPut]) expect(sentTo(sent, route)).toHaveLength(0);
+});
+
+test.each([
+  ["admin", ok(me({ role: "school_admin", mfa: "satisfied" }))],
+  ["unavailable", fail(503, "internal")],
+] as const)("R4 revokes both controls after denied sharing and a session refresh: %s", async (_, next) => {
+  const sent = mockApi({
+    "GET /auth/me": [ok(officer), next],
+    "GET /finance/accountability-reports": ok([published]),
+    [settings]: ok({ publicAccountabilityEnabled: true }),
+    [reportPut]: fail(403, "forbidden"),
+  });
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: reportLabel }));
+  expect(sentTo(sent, reportPut)).toHaveLength(0);
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("Confirmar"));
+  await screen.findByText(/No pudimos confirmar/);
+  await settle();
+  expect(sentTo(sent, reportPut).map(x => x.body)).toEqual([{ publicVisible: true }]);
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: schoolLabel })).toBeNull();
+  expect(screen.queryByRole("button", { name: reportLabel })).toBeNull();
+});
+
+test("R4 Officer without satisfied MFA cannot request visibility settings", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(me({ role: "officer", mfa: "not_required" })),
+    "GET /finance/accountability-reports": ok([published]),
+  });
+  open();
+  await screen.findByText(/Dario Ficticio/);
+  expect(sentTo(sent, settings)).toHaveLength(0);
+});
+
+test("R4 a failed Officer PUT keeps the confirmed value and focuses the error", async () => {
+  mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /finance/accountability-reports": ok([{ ...published, publicVisible: true }]),
+    [settings]: ok({ publicAccountabilityEnabled: true }),
+    [reportPut]: fail(500, "server_error"),
+  });
+  open();
+  const report = await screen.findByRole("button", { name: reportLabel, pressed: true });
+  fireEvent.click(report);
+  const message = await screen.findByText(/No pudimos confirmar el cambio/);
+  await waitFor(() => expect(document.activeElement).toBe(message.closest("[aria-live]")));
+  expect(report.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("R4 a denied settings read grants no controls to an Officer", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(officer),
+    "GET /finance/accountability-reports": ok([published]),
+    [settings]: fail(403, "forbidden"),
+  });
+  open();
+  await screen.findByText("Gestión 2025");
+  await waitFor(() => expect(sentTo(sent, "GET /auth/me")).toHaveLength(2));
+  expect(screen.queryByRole("button", { name: schoolLabel })).toBeNull();
+  expect(screen.queryByRole("button", { name: reportLabel })).toBeNull();
+});
+
+test.each(["mfa_required", "forbidden"])("R4 a visibility PUT rejected with %s refreshes authority once", async code => {
+  const sent = mockApi({
+    "GET /auth/me": [ok(officer), ok(code === "mfa_required" ? { ...officer, mfa: "pending" } : me())],
+    "GET /finance/accountability-reports": ok([published]),
+    [settings]: ok({ publicAccountabilityEnabled: true }),
+    [schoolPut]: fail(403, code),
+  });
+  open();
+  fireEvent.click(await screen.findByRole("button", { name: schoolLabel, pressed: true }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: schoolLabel })).toBeNull());
+  expect(sentTo(sent, schoolPut).map(s => s.body)).toEqual([{ publicAccountabilityEnabled: false }]);
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+  if (code === "mfa_required") await waitFor(() => expect(window.location.pathname).toBe("/seguridad/verificar"));
+  else {
+    const error = await screen.findByText(/No pudimos confirmar el cambio/);
+    await waitFor(() => expect(document.activeElement).toBe(error.closest("[aria-live]")));
+    expect(screen.queryByRole("button", { name: reportLabel })).toBeNull();
+  }
+});
 
 function open() {
   window.history.replaceState(null, "", "/caja/rendiciones");
@@ -45,12 +202,15 @@ function fillAndPreview(term: string, from: string, to: string) {
 }
 
 test("R9 lists the published reports with period, Gestión and who published, and opens one with its CSV and its paid count up to the end", async () => {
-  mockApi({ "GET /auth/me": ok(me()), "GET /finance/accountability-reports": ok([published]), "GET /finance/accountability-reports/r1": ok({ ...copy, ...published }) });
+  const sent = mockApi({ "GET /auth/me": ok(me()), "GET /finance/accountability-reports": ok([published]), "GET /finance/accountability-reports/r1": ok({ ...copy, ...published }) });
   open();
   const list = await screen.findByRole("region", { name: "Rendiciones publicadas" });
   const item = (await within(list).findByText("Gestión 2025")).closest("li")!;
   expect(item.textContent).toContain("Del 01/03/2025 al 30/11/2025");
   expect(item.textContent).toContain("Publicada por Dario Ficticio");
+  expect(sentTo(sent, settings)).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: schoolLabel })).toBeNull();
+  expect(screen.queryByRole("button", { name: reportLabel })).toBeNull();
   expect(within(item).getByRole("link", { name: "Descargar CSV" }).getAttribute("href")).toBe("/api/finance/accountability-reports/r1.csv");
   expect(screen.queryByRole("region", { name: "Publicar una rendición" })).toBeNull();
 
@@ -65,7 +225,7 @@ test("R9 an Officer previews the period with the notice before publishing it", a
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
   const sent = mockApi({
-    "GET /auth/me": ok(officer),
+    "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }),
     "GET /finance/accountability-reports": [ok([]), ok([copy])],
     "GET /finance/report": ok(fundReport),
     "POST /finance/accountability-reports": ok(copy, 201),
@@ -90,7 +250,7 @@ test("R9 an Officer previews the period with the notice before publishing it", a
 
 test("R9 editing the form after the preview discards it", async () => {
   today();
-  mockApi({ "GET /auth/me": ok(officer), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
+  mockApi({ "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
   open();
   await screen.findByRole("region", { name: "Publicar una rendición" });
   fillAndPreview("Gestión 2026", "2026-03-01", "2026-11-30");
@@ -102,7 +262,7 @@ test("R9 editing the form after the preview discards it", async () => {
 test("R5 Publicar is disabled while sending, so a double click publishes once", async () => {
   today();
   let release: (value: Response) => void = () => {};
-  const sent = mockApi({ "GET /auth/me": ok(officer), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
+  const sent = mockApi({ "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
   const routed = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (input, init) => {
     const request = input as Request;
@@ -124,7 +284,7 @@ test("R5 Publicar is disabled while sending, so a double click publishes once", 
 });
 
 test("R9 a blank Gestión is announced, marked and focused, and nothing is sent", async () => {
-  const sent = mockApi({ "GET /auth/me": ok(officer), "GET /finance/accountability-reports": ok([]) });
+  const sent = mockApi({ "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }), "GET /finance/accountability-reports": ok([]) });
   open();
   await screen.findByRole("region", { name: "Publicar una rendición" });
   fillAndPreview("   ", "2026-03-01", "2026-11-30");
@@ -138,7 +298,7 @@ test("R9 a blank Gestión is announced, marked and focused, and nothing is sent"
 test("R9 a future end the server rejects is announced on Hasta", async () => {
   today();
   mockApi({
-    "GET /auth/me": ok(officer),
+    "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }),
     "GET /finance/accountability-reports": ok([]),
     "GET /finance/report": ok(fundReport),
     "POST /finance/accountability-reports": fail(422, "future_date"),
@@ -155,9 +315,9 @@ test("R9 a future end the server rejects is announced on Hasta", async () => {
 
 test("R2 the preview warns about a Rendición of the same Gestión and period, and Publicar stays allowed", async () => {
   today();
-  const earlier = { id: "r3", from: "2026-03-01", to: "2026-11-30", term: "Gestión 2026", publishedBy: "Ana Ficticia", publishedAt: "2026-11-21T01:30:00Z" };
+  const earlier = { id: "r3", from: "2026-03-01", to: "2026-11-30", term: "Gestión 2026", publicVisible: false, publishedBy: "Ana Ficticia", publishedAt: "2026-11-21T01:30:00Z" };
   const sent = mockApi({
-    "GET /auth/me": ok(officer),
+    "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }),
     "GET /finance/accountability-reports": ok([published, earlier]),
     "GET /finance/report": [ok({ ...fundReport, from: "2026-04-01" }), ok(fundReport)],
     "POST /finance/accountability-reports": ok(copy, 201),
@@ -180,7 +340,7 @@ test("R2 the preview warns about a Rendición of the same Gestión and period, a
 test("R3 Publicar asks in a ConfirmDialog that repeats the notice; Cancelar publishes nothing", async () => {
   today();
   const sent = mockApi({
-    "GET /auth/me": ok(officer),
+    "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }),
     "GET /finance/accountability-reports": ok([]),
     "GET /finance/report": ok(fundReport),
     "POST /finance/accountability-reports": ok(copy, 201),
@@ -209,7 +369,7 @@ test("R3 Publicar asks in a ConfirmDialog that repeats the notice; Cancelar publ
 
 test("R4 a Hasta of tomorrow is a field error before asking for the preview", async () => {
   today("2026-11-20T15:00:00Z");
-  const sent = mockApi({ "GET /auth/me": ok(officer), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
+  const sent = mockApi({ "GET /auth/me": ok(officer), [settings]: ok({ publicAccountabilityEnabled: false }), "GET /finance/accountability-reports": ok([]), "GET /finance/report": ok(fundReport) });
   open();
   await screen.findByRole("region", { name: "Publicar una rendición" });
   fillAndPreview("Gestión 2026", "2026-03-01", "2026-11-21");
