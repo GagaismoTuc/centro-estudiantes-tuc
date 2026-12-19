@@ -193,7 +193,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
 
   const { school } = state;
   const selectedYearId = eventId
-    ? (scheduleYear?.eventId === eventId ? scheduleYear.yearId : "")
+    ? (scheduleYear?.eventId === eventId ? scheduleYear.yearId : new URLSearchParams(search).get("ciclo") ?? "")
     : initialYearId(school.schoolYears, search);
   const selectedYear = school.schoolYears.find((y) => y.id === selectedYearId) ?? null;
   const encodedSlug = encodeURIComponent(slug);

@@ -276,6 +276,28 @@ describe("public School portal (/escuela/:slug)", () => {
     expect(screen.getByRole("link", { name: "Rendición" }).getAttribute("aria-current")).toBe("page");
   });
 
+  test("R5 keeps an explicit archive while the schedule loads and after failure", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(fetch).mockImplementation(async input => {
+      if ((input as Request).url.endsWith("/schedule")) {
+        await pending;
+        return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      return Response.json({ ...school, schoolYears: [year2026, year2025] });
+    });
+    renderAt("/escuela/sur/eventos/e/cronograma?ciclo=y-2025");
+    await screen.findByText("Actualizando…");
+    function expectArchive() {
+      expect((screen.getByLabelText("Ciclo lectivo") as HTMLSelectElement).value).toBe(year2025.id);
+      expect(screen.getByRole("link", { name: "Ranking" }).getAttribute("href")).toBe("/escuela/sur/ranking?ciclo=y-2025");
+    }
+    expectArchive();
+    release();
+    await screen.findByRole("alert");
+    expectArchive();
+  });
+
   test("R5 archived schedule without ciclo uses the event year for status and navigation", async () => {
     const event = {
       id: "e", schoolYearId: year2025.id, title: "Feria 2025",
