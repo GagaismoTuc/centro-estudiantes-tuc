@@ -1,17 +1,22 @@
 package docx
 
 import (
+	"archive/zip"
 	"encoding/xml"
 	"errors"
 	"io"
 	"strings"
 )
 
+var ErrUnsupportedDocument = errors.New("unsupported_media_type")
 var ErrNoteRepeats = errors.New("note_template_repeats")
 
 // #173: Notes supply no row data, so even a closed repeat would silently drop content.
 func ValidateNoteTemplate(template []byte) error {
 	if err := Validate(template); err != nil {
+		if errors.Is(err, zip.ErrFormat) {
+			return ErrUnsupportedDocument
+		}
 		return err
 	}
 	archive, err := openArchive(template)
@@ -34,6 +39,58 @@ func ValidateNoteTemplate(template []byte) error {
 		if closeErr != nil {
 			return closeErr
 		}
+	}
+	return checkWordPackage(archive)
+}
+
+func checkWordPackage(archive *zip.Reader) error {
+	seen := make(map[string]bool)
+	for _, part := range archive.File {
+		name := strings.ToLower(part.Name)
+		if seen[name] || strings.HasSuffix(name, "/vbaproject.bin") {
+			return ErrUnsupportedDocument
+		}
+		seen[name] = true
+	}
+	manifest, err := archive.Open("[Content_Types].xml")
+	if err != nil {
+		return ErrUnsupportedDocument
+	}
+	defer manifest.Close()
+	const wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+	var types struct {
+		XMLName   xml.Name `xml:"http://schemas.openxmlformats.org/package/2006/content-types Types"`
+		Overrides []struct {
+			Name string `xml:"PartName,attr"`
+			Type string `xml:"ContentType,attr"`
+		} `xml:"Override"`
+	}
+	if err := xml.NewDecoder(manifest).Decode(&types); err != nil {
+		return ErrUnsupportedDocument
+	}
+	found := false
+	for _, part := range types.Overrides {
+		if strings.Contains(strings.ToLower(part.Type), "macroenabled") || strings.EqualFold(part.Type, "application/vnd.ms-office.vbaProject") {
+			return ErrUnsupportedDocument
+		}
+		if part.Name == "/word/document.xml" && part.Type == wordType {
+			found = true
+		}
+	}
+	if !found {
+		return ErrUnsupportedDocument
+	}
+	main, err := archive.Open("word/document.xml")
+	if err != nil {
+		return ErrUnsupportedDocument
+	}
+	defer main.Close()
+	var document struct {
+		XMLName xml.Name  `xml:"http://schemas.openxmlformats.org/wordprocessingml/2006/main document"`
+		Body    *struct{} `xml:"http://schemas.openxmlformats.org/wordprocessingml/2006/main body"`
+	}
+	if err := xml.NewDecoder(main).Decode(&document); err != nil || document.Body == nil {
+		return ErrUnsupportedDocument
 	}
 	return nil
 }

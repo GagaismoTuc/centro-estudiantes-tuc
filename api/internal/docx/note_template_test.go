@@ -77,3 +77,31 @@ func TestNoteTemplatePreservesExternalReferenceRejection(t *testing.T) {
 		t.Fatal("expected unsafe template error")
 	}
 }
+
+func TestNoteTemplateDetectsWordByContent(t *testing.T) {
+	const contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+	const manifest = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="` + contentType + `"/></Types>`
+	const main = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>`
+	for name, data := range map[string][]byte{
+		"legacy":            {0xd0, 0xcf, 0x11, 0xe0},
+		"odt":               archive(t, map[string]string{"mimetype": "application/vnd.oasis.opendocument.text"}),
+		"missing manifest":  archive(t, map[string]string{"word/document.xml": main}),
+		"missing main part": archive(t, map[string]string{"[Content_Types].xml": manifest}),
+		"foreign root":      archive(t, map[string]string{"[Content_Types].xml": manifest, "word/document.xml": "<document/>"}),
+		"macro-enabled":     archive(t, map[string]string{"[Content_Types].xml": strings.Replace(manifest, contentType, "application/vnd.ms-word.document.macroEnabled.main+xml", 1), "word/document.xml": main}),
+		"macro part":        archive(t, map[string]string{"[Content_Types].xml": manifest, "word/document.xml": main, "word/vbaProject.bin": "example"}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := docx.ValidateNoteTemplate(data); err == nil || err.Error() != "unsupported_media_type" {
+				t.Fatalf("expected unsupported_media_type, got %v", err)
+			}
+		})
+	}
+	data, err := os.ReadFile("notes/templates/solicitud.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := docx.ValidateNoteTemplate(data); err != nil {
+		t.Fatalf("generic DOCX must be usable as an upload: %v", err)
+	}
+}
