@@ -25,9 +25,13 @@ func TestNoteTemplatesMigration00057(t *testing.T) {
 	if _, err := provider.Down(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if version, err := provider.GetDBVersion(ctx); err != nil || version != 56 {
+		t.Fatalf("version after Down = %d, want 56, err = %v", version, err)
+	}
 	var restored bool
 	if err := conn.QueryRowContext(ctx, `SELECT to_regclass('note_templates') IS NULL
 		AND to_regclass('school_portal_settings') IS NOT NULL
+		AND to_regclass('issued_notes') IS NOT NULL
 		AND NOT EXISTS (SELECT FROM information_schema.columns WHERE table_name='issued_notes' AND column_name='own_template_id')`).Scan(&restored); err != nil || !restored {
 		t.Fatalf("predecessor restored = %v, err = %v", restored, err)
 	}
@@ -47,7 +51,7 @@ func TestNoteTemplatesStayWithTheirSchool(t *testing.T) {
 		t.Fatalf("forced RLS = %v, err = %v", forced, err)
 	}
 	const insert = `INSERT INTO note_templates(tenant_id, name, docx, uploaded_by)
-		VALUES ($1,'Solicitud',convert_to(repeat('x',$3),'UTF8'),$2) RETURNING id::text`
+		VALUES ($1,'Solicitud ' || $3::int,convert_to(repeat('x',$3),'UTF8'),$2) RETURNING id::text`
 	add := func(school, tenant, uploader string, size int) (string, error) {
 		var id string
 		err := db.WithTenant(ctx, env.app, school, func(tx pgx.Tx) error {
@@ -111,10 +115,14 @@ func TestNoteTemplatesStayWithTheirSchool(t *testing.T) {
 	const issue = `INSERT INTO issued_notes(tenant_id, issued_by, template_id, own_template_id, year, number, issued_on, recipient, subject, docx)
 		VALUES ($1,$2,$3,$4,2026,1,'2026-03-01','QA','QA','frozen')`
 	wantPgError(t, change(env.tenantA, issue, 0, env.tenantA, both, id, id), "23503")
+	wantPgError(t, change(env.tenantB, issue, 0, env.tenantB, both, "solicitud", id), "23514")
 	if err := change(env.tenantB, issue, 1, env.tenantB, both, id, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.super.Exec(ctx, `DELETE FROM memberships WHERE tenant_id=$1 AND user_id=$2`, env.tenantB, both); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.super.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1,$2,'officer')`, env.tenantB, onlyB); err != nil {
 		t.Fatal(err)
 	}
 	const withdraw = `UPDATE note_templates SET withdrawn_at=now(), withdrawn_by=$2 WHERE id=$1`
