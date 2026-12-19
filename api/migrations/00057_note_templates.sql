@@ -43,6 +43,20 @@ CREATE POLICY note_templates_manage ON note_templates FOR UPDATE TO ce_app
         )
     );
 
+-- +goose StatementBegin
+CREATE FUNCTION reject_note_template_replacement_on_withdrawal() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Cannot replace a template during withdrawal' USING ERRCODE = '42501';
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER note_templates_separate_withdrawal
+    BEFORE UPDATE OF docx, uploaded_at, uploaded_by ON note_templates
+    FOR EACH ROW WHEN (NEW.withdrawn_at IS NOT NULL)
+    EXECUTE FUNCTION reject_note_template_replacement_on_withdrawal();
+
 ALTER TABLE issued_notes
     ADD COLUMN own_template_id uuid,
     ADD CONSTRAINT issued_notes_own_template_fk
@@ -53,3 +67,4 @@ ALTER TABLE issued_notes
 -- +goose Down
 ALTER TABLE issued_notes DROP COLUMN own_template_id;
 DROP TABLE note_templates;
+DROP FUNCTION reject_note_template_replacement_on_withdrawal();
