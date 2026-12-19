@@ -319,7 +319,7 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
             <Field {...form.field("subject")} label="Asunto" hint={hint} aria-required="true" readOnly={busy} />
             {names.map(name => (
               <Field key={JSON.stringify([template.id, revision, name])} {...form.field(freeKey(name))} label={name}
-                hint="Opcional · Máximo 2000 caracteres" readOnly={busy} />
+                hint="Opcional · Máximo 2000 caracteres" readOnly={busy || editing} />
             ))}
             <button type="submit" className="button button--primary button--block" disabled={busy || editing}
               aria-busy={busy || undefined}>Emitir nota</button>

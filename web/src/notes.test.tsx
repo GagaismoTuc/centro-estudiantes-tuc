@@ -83,7 +83,9 @@ test("R11 uploads an edited template name, shows both field groups and issues fr
 
 test("R11 replaces without leaking old values and withdraws only after confirmation", async () => {
   const sent = openNotes({
-    "GET /notes/templates": ok({ templates: [...catalog.templates, ownTemplate] }),
+    "GET /notes/templates": ok({ templates: [
+      ...catalog.templates, ownTemplate, { ...ownTemplate, id: "t2", name: "Otra" },
+    ] }),
     "PUT /notes/templates/t1": ok({ ...ownTemplate, systemFields: ["numero"] }),
     "DELETE /notes/templates/t1": ok(undefined, 204),
   });
@@ -96,7 +98,7 @@ test("R11 replaces without leaking old values and withdraws only after confirmat
   await screen.findByText("Campos del sistema: numero");
   expect(sentTo(sent, "PUT /notes/templates/t1")[0]?.body).toContain("Nueva.docx");
   expect(screen.getByLabelText<HTMLInputElement>("fehca").value).toBe("");
-  expect(select.options[3]?.value).toBe("t1");
+  expect(Array.from(select.options, option => option.value)).toEqual(["solicitud", "invitacion", "informe", "t1", "t2"]);
   fireEvent.click(screen.getByRole("button", { name: "Retirar plantilla" }));
   const dialog = screen.getByRole("dialog");
   expect(sentTo(sent, "DELETE /notes/templates/t1")).toHaveLength(0);
@@ -180,6 +182,49 @@ test("R11 a blank name focuses the marked input without uploading", async () => 
   expect(input.getAttribute("aria-invalid")).toBe("true");
   expect(document.activeElement).toBe(input);
   expect(sentTo(sent, "POST /notes/templates")).toHaveLength(0);
+});
+
+test("R5 a rejected replacement keeps the draft and supports a corrected file", async () => {
+  const sent = openNotes({
+    "GET /notes/templates": ok({ templates: [ownTemplate] }),
+    "PUT /notes/templates/t1": [fail(422, "invalid_template"), ok({ ...ownTemplate, freeFields: ["detalle"] })],
+  });
+  const draft = await screen.findByLabelText<HTMLInputElement>("fehca");
+  fill("fehca", "Borrador");
+  fireEvent.click(screen.getByText("Reemplazar archivo"));
+  const input = await chooseDocx("Primera.docx");
+  fireEvent.click(screen.getByText("Guardar reemplazo"));
+  await screen.findByText(/No se pudo leer la plantilla/);
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByLabelText<HTMLSelectElement>("Plantilla").value).toBe("t1");
+  expect(screen.queryByText("Plantilla guardada.")).toBeNull();
+  expect(draft.value).toBe("Borrador");
+  expect(draft.readOnly).toBe(true);
+  await chooseDocx("Corregida.docx");
+  fireEvent.click(screen.getByText("Guardar reemplazo"));
+  await screen.findByText("Plantilla guardada.");
+  expect(screen.getByLabelText<HTMLInputElement>("detalle").value).toBe("");
+  expect(sentTo(sent, "PUT /notes/templates/t1")[1]?.body).toContain("Corregida.docx");
+});
+
+test("R11 losing a replacement response blocks issuing from stale fields", async () => {
+  const sent = openNotes({ "GET /notes/templates": ok({ templates: [ownTemplate] }) });
+  await screen.findByText("Reemplazar archivo");
+  fill("fehca", "Borrador");
+  fireEvent.click(screen.getByText("Reemplazar archivo"));
+  await chooseDocx();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("connection lost"));
+  fireEvent.click(screen.getByText("Guardar reemplazo"));
+  const warning = await screen.findByText(/Se cortó la conexión/);
+  expect(screen.getByLabelText<HTMLInputElement>("fehca").value).toBe("Borrador");
+  expect(screen.getByLabelText<HTMLSelectElement>("Plantilla").disabled).toBe(true);
+  expect(screen.queryByText("Guardar reemplazo")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Emitir nota" }).disabled).toBe(true);
+  expect(warning.closest('[aria-live="polite"]')).toBe(document.activeElement);
+  expect(screen.getByRole("button", { name: "Recargar plantillas" })).toBeTruthy();
+  submit();
+  expect(sentTo(sent, "POST /notes")).toHaveLength(0);
 });
 
 test("R5 replacement does not validate a hidden name", async () => {

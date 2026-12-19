@@ -34,6 +34,7 @@ export function TemplateManager({ template, busy, setBusy, onDenied, onChange, o
   const [file, setFile] = useState<File>();
   const [name, setName] = useState("");
   const [status, setStatus] = useState<Status>(null);
+  const [uncertain, setUncertain] = useState(false);
   const mounted = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const edited = useRef(false);
@@ -58,10 +59,16 @@ export function TemplateManager({ template, busy, setBusy, onDenied, onChange, o
 
   function failed(code: string) {
     if (invalidatesPrivateData(code)) return onDenied(code);
-    const text = code === "network" && action
-      ? "Se cortó la conexión. Revisá las plantillas antes de volver a intentar el cambio."
-      : errorMessage(code);
-    setStatus({ tone: "error", text });
+    if (code === "network" && action) {
+      setUncertain(true);
+      onEditing(true);
+      setStatus({
+        tone: "error",
+        text: "Se cortó la conexión. El cambio podría haberse guardado. Copiá tu borrador antes de recargar la página para comprobarlo.",
+      });
+    } else {
+      setStatus({ tone: "error", text: errorMessage(code) });
+    }
     form.failed(code);
   }
 
@@ -139,7 +146,11 @@ export function TemplateManager({ template, busy, setBusy, onDenied, onChange, o
     <section className="template-manager" aria-labelledby="templates-title">
       <h3 id="templates-title">Plantillas</h3>
       <FormStatus {...form.statusProps} status={status} />
-      {action === "upload" || replacing ? (
+      {uncertain ? (
+        <button type="button" className="button button--secondary" onClick={() => window.location.reload()}>
+          Recargar plantillas
+        </button>
+      ) : action === "upload" || replacing ? (
         <form {...form.formProps} aria-labelledby="template-action" onSubmit={save}>
           <h4 id="template-action">{replacing ? `Reemplazar ${template.name}` : "Subir plantilla"}</h4>
           <Field {...form.field("file")} ref={fileInput} type="file" accept=".docx" label="Archivo DOCX"
