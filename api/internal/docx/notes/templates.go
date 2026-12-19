@@ -33,6 +33,7 @@ var genericTemplates = Catalog{
 var ErrTemplateNotFound = errors.New("notes: template not found")
 
 type Template struct {
+	Own                      bool
 	ID, Name                 string
 	SystemFields, FreeFields []string
 }
@@ -64,23 +65,39 @@ func (c Catalog) Render(templateID string, fields Fields, values map[string]stri
 			continue
 		}
 		document := []byte(item.Document)
-		if len(values) == 0 {
-			return docx.Fill(document, fields, nil)
-		}
-		names, err := docx.FieldNames(document)
+		merged, err := templateFields(document, fields, values)
 		if err != nil {
 			return nil, err
-		}
-		_, free := fields.Classify(names)
-		merged := make(Fields, len(fields)+len(free))
-		maps.Copy(merged, fields)
-		for _, name := range free {
-			if utf8.RuneCountInString(values[name]) > 2000 {
-				return nil, &FieldTooLong{Field: name}
-			}
-			merged[name] = values[name]
 		}
 		return docx.Fill(document, merged, nil)
 	}
 	return nil, ErrTemplateNotFound
+}
+
+func templateFields(document []byte, fields Fields, values map[string]string) (Fields, error) {
+	if len(values) == 0 {
+		return fields, nil
+	}
+	names, err := docx.FieldNames(document)
+	if err != nil {
+		return nil, err
+	}
+	_, free := fields.Classify(names)
+	merged := make(Fields, len(fields)+len(free))
+	maps.Copy(merged, fields)
+	for _, name := range free {
+		if utf8.RuneCountInString(values[name]) > 2000 {
+			return nil, &FieldTooLong{Field: name}
+		}
+		merged[name] = values[name]
+	}
+	return merged, nil
+}
+
+func renderOwnTemplate(document []byte, fields Fields, values map[string]string) ([]byte, error) {
+	merged, err := templateFields(document, fields, values)
+	if err != nil {
+		return nil, err
+	}
+	return docx.FillNote(document, merged)
 }
