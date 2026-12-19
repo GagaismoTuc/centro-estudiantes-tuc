@@ -59,16 +59,18 @@ export function Notes() {
   );
 }
 
-async function downloadDocx(issued: IssuedNote, mounted: { current: boolean }) {
+type NoteFormat = "docx" | "pdf";
+
+async function downloadNote(issued: IssuedNote, format: NoteFormat, mounted: { current: boolean }) {
   try {
-    const result = await downloadFile(`/notes/${encodeURIComponent(issued.id)}/docx`);
+    const result = await downloadFile(`/notes/${encodeURIComponent(issued.id)}/${format}`);
     if (!mounted.current) return;
     if (!result.ok) return result.code;
     const url = URL.createObjectURL(result.blob);
     try {
       const link = document.createElement("a");
       link.href = url;
-      link.download = `nota-${issued.number}-${issued.year}.docx`;
+      link.download = `nota-${issued.number}-${issued.year}.${format}`;
       link.click();
     } finally {
       URL.revokeObjectURL(url);
@@ -107,11 +109,11 @@ function NoteRegister({ onDenied }: AccessProps) {
     };
   }, []);
 
-  async function download(note: IssuedNote) {
+  async function download(note: IssuedNote, format: NoteFormat) {
     if (busy) return;
     setBusy(true);
     setStatus(null);
-    const code = await downloadDocx(note, mounted);
+    const code = await downloadNote(note, format, mounted);
     if (!mounted.current) return;
     setBusy(false);
     if (code) failed(code);
@@ -133,15 +135,18 @@ function NoteRegister({ onDenied }: AccessProps) {
               <p>Asunto: <bdi>{note.subject}</bdi></p>
               <p>Emitida por (ID de usuario): <bdi>{note.issuedBy}</bdi></p>
               <div className="panel__actions">
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  aria-label={`Descargar DOCX de la nota ${note.number}/${note.year}`}
-                  disabled={busy}
-                  onClick={() => void download(note)}
-                >
-                  Descargar DOCX
-                </button>
+                {(["docx", "pdf"] as const).map(format => (
+                  <button
+                    key={format}
+                    type="button"
+                    className="button button--secondary"
+                    aria-label={`Descargar ${format.toUpperCase()} de la nota ${note.number}/${note.year}`}
+                    disabled={busy}
+                    onClick={() => void download(note, format)}
+                  >
+                    Descargar {format.toUpperCase()}
+                  </button>
+                ))}
               </div>
             </li>
           ))}
@@ -239,11 +244,11 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
     setStatus({ tone: "ok", text: "La nota quedó emitida. Ya podés descargarla." });
   }
 
-  async function download() {
+  async function download(format: NoteFormat) {
     if (!issued || busy) return;
     setBusy(true);
     setStatus(null);
-    const code = await downloadDocx(issued, mounted);
+    const code = await downloadNote(issued, format, mounted);
     if (!mounted.current) return;
     setBusy(false);
     if (code) failed(code);
@@ -256,8 +261,11 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
         <>
           <h2 className="section-title">Nota N° {issued.number}/{issued.year}</h2>
           <div className="panel__actions">
-            <button ref={firstAction} type="button" className="button button--primary" disabled={busy} onClick={() => void download()}>
+            <button ref={firstAction} type="button" className="button button--primary" disabled={busy} onClick={() => void download("docx")}>
               Descargar DOCX
+            </button>
+            <button type="button" className="button button--secondary" disabled={busy} onClick={() => void download("pdf")}>
+              Descargar PDF
             </button>
             <button type="button" className="button button--secondary" disabled={busy} onClick={() => {
               setIssued(undefined);

@@ -1476,6 +1476,47 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NotFoundError" }
+  /notes/{id}/pdf:
+    get:
+      operationId: getNotePdf
+      summary: Convert the stored Note DOCX to PDF on demand
+      description: Officers, school admins and Veedors with a verified second factor.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Attachment `nota-{number}-{year}.pdf`.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            X-Content-Type-Options:
+              schema: { type: string, enum: [nosniff] }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Not a Note reader or second factor not verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+        "404":
+          description: Invalid UUID or no such Note in the active school.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundError" }
+        "503":
+          description: Conversion failed, timed out or exceeded the 32 MiB PDF response limit.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string, enum: [pdf_unavailable] }
   /contacts/headings:
     get:
       operationId: getContactHeadings

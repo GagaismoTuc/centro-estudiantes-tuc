@@ -426,6 +426,54 @@ test("an Officer opens Notes from Home, issues once and downloads the returned n
   }
 });
 
+test.each(["issue result", "register"])("R7 %s offers PDF and keeps DOCX usable after a 503", async (source) => {
+  const register = source === "register";
+  const item = register ? previous : note;
+  const suffix = register ? " de la nota 12/2025" : "";
+  const pdfPath = `GET /notes/${item.id}/pdf`;
+  const docxPath = `GET /notes/${item.id}/docx`;
+  const sent = openNotes({
+    "GET /notes": ok({ notes: register ? [previous] : [] }),
+    "POST /notes": ok(note, 201),
+    [pdfPath]: [fail(503, "pdf_unavailable"), ok("pdf")],
+    [docxPath]: ok("docx"),
+  });
+  if (!register) {
+    await screen.findByLabelText("Destinatario");
+    fill("Destinatario", note.recipient);
+    fill("Asunto", note.subject);
+    submit();
+  }
+  const docx = await screen.findByRole("button", { name: "Descargar DOCX" + suffix });
+  const pdf = within(docx.parentElement!).getByRole("button", { name: "Descargar PDF" + suffix });
+  fireEvent.click(pdf);
+  const message = await screen.findByText("No pudimos generar el PDF. Probá de nuevo en unos minutos.");
+  const announcement = message.closest('[aria-live="polite"]');
+  expect(announcement).toBeTruthy();
+  expect(document.activeElement).toBe(announcement);
+  expect(docx.hasAttribute("disabled")).toBe(false);
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:issued");
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    fireEvent.click(docx);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    fireEvent.click(pdf);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    expect(click.mock.contexts.map(link => (link as HTMLAnchorElement).download))
+      .toEqual([`nota-12-${item.year}.docx`, `nota-12-${item.year}.pdf`]);
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(sentTo(sent, pdfPath)).toHaveLength(2);
+    expect(sentTo(sent, docxPath)).toHaveLength(1);
+    expect(sentTo(sent, "POST /notes")).toHaveLength(register ? 0 : 1);
+    expect(message.isConnected).toBe(false);
+  } finally {
+    create.mockRestore();
+    revoke.mockRestore();
+    click.mockRestore();
+  }
+});
+
 const customTemplates = {
   templates: [
     { ...catalog.templates[0], freeFields: ["detalle"] },

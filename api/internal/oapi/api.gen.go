@@ -1983,13 +1983,13 @@ func (e GetFinanceReportPdf422JSONResponseBodyError) Valid() bool {
 
 // Defines values for GetFinanceReportPdf503JSONResponseBodyError.
 const (
-	PdfUnavailable GetFinanceReportPdf503JSONResponseBodyError = "pdf_unavailable"
+	GetFinanceReportPdf503JSONResponseBodyErrorPdfUnavailable GetFinanceReportPdf503JSONResponseBodyError = "pdf_unavailable"
 )
 
 // Valid indicates whether the value is a known member of the GetFinanceReportPdf503JSONResponseBodyError enum.
 func (e GetFinanceReportPdf503JSONResponseBodyError) Valid() bool {
 	switch e {
-	case PdfUnavailable:
+	case GetFinanceReportPdf503JSONResponseBodyErrorPdfUnavailable:
 		return true
 	default:
 		return false
@@ -2161,6 +2161,21 @@ func (e PutStudentCenterName422JSONResponseBodyError) Valid() bool {
 	case PutStudentCenterName422JSONResponseBodyErrorNameRequired:
 		return true
 	case PutStudentCenterName422JSONResponseBodyErrorNameTooLong:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetNotePdf503JSONResponseBodyError.
+const (
+	GetNotePdf503JSONResponseBodyErrorPdfUnavailable GetNotePdf503JSONResponseBodyError = "pdf_unavailable"
+)
+
+// Valid indicates whether the value is a known member of the GetNotePdf503JSONResponseBodyError enum.
+func (e GetNotePdf503JSONResponseBodyError) Valid() bool {
+	switch e {
+	case GetNotePdf503JSONResponseBodyErrorPdfUnavailable:
 		return true
 	default:
 		return false
@@ -4322,6 +4337,9 @@ type PutStudentCenterNameJSONBody struct {
 // PutStudentCenterName422JSONResponseBodyError defines parameters for PutStudentCenterName.
 type PutStudentCenterName422JSONResponseBodyError string
 
+// GetNotePdf503JSONResponseBodyError defines parameters for GetNotePdf.
+type GetNotePdf503JSONResponseBodyError string
+
 // GetPublicSchoolEventsParams defines parameters for GetPublicSchoolEvents.
 type GetPublicSchoolEventsParams struct {
 	SchoolYearId *string `form:"schoolYearId,omitempty" json:"schoolYearId,omitempty"`
@@ -4986,6 +5004,9 @@ type ServerInterface interface {
 	// GetNoteDocx Download the stored DOCX exactly as issued
 	// (GET /notes/{id}/docx)
 	GetNoteDocx(w http.ResponseWriter, r *http.Request, id string)
+	// GetNotePdf Convert the stored Note DOCX to PDF on demand
+	// (GET /notes/{id}/pdf)
+	GetNotePdf(w http.ResponseWriter, r *http.Request, id string)
 	// GetPublicSchool Read a school's public portal metadata without authentication
 	// (GET /public/schools/{slug})
 	GetPublicSchool(w http.ResponseWriter, r *http.Request, slug string)
@@ -7801,6 +7822,32 @@ func (siw *ServerInterfaceWrapper) GetNoteDocx(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetNotePdf operation middleware
+func (siw *ServerInterfaceWrapper) GetNotePdf(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotePdf(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPublicSchool operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicSchool(w http.ResponseWriter, r *http.Request) {
 
@@ -8714,6 +8761,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/pdf", wrapper.GetNotePdf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/contacts/headings", wrapper.GetContactHeadings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/contacts/headings", wrapper.PostContactHeading)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/contacts/headings/{id}", wrapper.DeleteContactHeading)
