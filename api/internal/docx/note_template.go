@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"io/fs"
 	"strings"
 )
 
@@ -47,7 +48,8 @@ func checkWordPackage(archive *zip.Reader) error {
 	seen := make(map[string]bool)
 	for _, part := range archive.File {
 		name := strings.ToLower(part.Name)
-		if seen[name] || strings.HasSuffix(name, "/vbaproject.bin") {
+		if !fs.ValidPath(strings.TrimSuffix(name, "/")) || strings.Contains(name, "\\") ||
+			seen[name] || strings.HasSuffix(name, "/vbaproject.bin") {
 			return ErrUnsupportedDocument
 		}
 		seen[name] = true
@@ -59,21 +61,23 @@ func checkWordPackage(archive *zip.Reader) error {
 	defer manifest.Close()
 	const wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
 	var types struct {
-		XMLName   xml.Name `xml:"http://schemas.openxmlformats.org/package/2006/content-types Types"`
-		Overrides []struct {
-			Name string `xml:"PartName,attr"`
-			Type string `xml:"ContentType,attr"`
-		} `xml:"Override"`
+		XMLName xml.Name `xml:"http://schemas.openxmlformats.org/package/2006/content-types Types"`
+		Parts   []struct {
+			XMLName xml.Name
+			Name    string `xml:"PartName,attr"`
+			Type    string `xml:"ContentType,attr"`
+		} `xml:",any"`
 	}
 	if err := xml.NewDecoder(manifest).Decode(&types); err != nil {
 		return ErrUnsupportedDocument
 	}
 	found := false
-	for _, part := range types.Overrides {
+	for _, part := range types.Parts {
 		if strings.Contains(strings.ToLower(part.Type), "macroenabled") || strings.EqualFold(part.Type, "application/vnd.ms-office.vbaProject") {
 			return ErrUnsupportedDocument
 		}
-		if part.Name == "/word/document.xml" && part.Type == wordType {
+		if part.XMLName.Local == "Override" && part.XMLName.Space == types.XMLName.Space &&
+			part.Name == "/word/document.xml" && part.Type == wordType {
 			found = true
 		}
 	}
