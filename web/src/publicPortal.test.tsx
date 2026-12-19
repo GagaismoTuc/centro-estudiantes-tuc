@@ -276,6 +276,37 @@ describe("public School portal (/escuela/:slug)", () => {
     expect(screen.getByRole("link", { name: "Rendición" }).getAttribute("aria-current")).toBe("page");
   });
 
+  test("R5 archived schedule without ciclo uses the event year for status and navigation", async () => {
+    const event = {
+      id: "e", schoolYearId: year2025.id, title: "Feria 2025",
+      startsOn: "2025-05-01", endsOn: "2025-05-01", category: "cultural",
+      status: "published", awardsPoints: false, hasSchedule: true,
+    };
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(fetch).mockImplementation(async input => {
+      if ((input as Request).url.endsWith("/schedule")) {
+        await pending;
+        return Response.json({ event, blocks: [] });
+      }
+      return Response.json({ ...school, schoolYears: [year2026, year2025] });
+    });
+    renderAt("/escuela/sur/eventos/e/cronograma");
+    await screen.findByText("Actualizando…");
+    const loadingStatus = screen.queryByText("Activo");
+    release();
+    await screen.findByText("Feria 2025");
+    expect(screen.queryByText("Activo")).toBeNull();
+    expect(loadingStatus).toBeNull();
+    expect(screen.getByText("Cerrado")).toBeTruthy();
+    expect((screen.getByLabelText("Ciclo lectivo") as HTMLSelectElement).value).toBe(year2025.id);
+    const nav = within(screen.getByRole("navigation", { name: "Portal público" }));
+    for (const [label, path] of [["Inicio", ""], ["Ranking", "/ranking"], ["Calendario", "/calendario"],
+      ["Cronogramas", "/cronogramas"], ["Rendición", "/rendicion"]] as const) {
+      expect(nav.getByText(label).getAttribute("href")).toBe("/escuela/sur" + path + "?ciclo=y-2025");
+    }
+  });
+
   test("R5 at 360 px keeps the archive across modules without filtering the continuous Fund", async () => {
     vi.stubGlobal("innerWidth", 360);
     const sent = mockApi({

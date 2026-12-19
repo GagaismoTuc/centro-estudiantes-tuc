@@ -94,6 +94,10 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
   const view = eventId ? "cronogramas" : portalView(pathname);
   const [state, setState] = useState<PortalState>({ status: "loading" });
   const search = usePathnameSelector(() => window.location.search);
+  const [scheduleYear, setScheduleYear] = useState<{ eventId: string; yearId: string } | null>(null);
+  const onScheduleYear = useCallback((yearId: string | null) => {
+    setScheduleYear(eventId && yearId ? { eventId, yearId } : null);
+  }, [eventId]);
   const hideReports = useCallback(() => {
     setState(current => current.status === "ready"
       ? { ...current, school: { ...current.school, publicAccountabilityEnabled: false } }
@@ -188,8 +192,10 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
   }
 
   const { school } = state;
-  const selectedYearId = initialYearId(school.schoolYears, search);
-  const selectedYear = school.schoolYears.find((y) => y.id === selectedYearId) ?? school.schoolYears[0] ?? null;
+  const selectedYearId = eventId
+    ? (scheduleYear?.eventId === eventId ? scheduleYear.yearId : "")
+    : initialYearId(school.schoolYears, search);
+  const selectedYear = school.schoolYears.find((y) => y.id === selectedYearId) ?? null;
   const encodedSlug = encodeURIComponent(slug);
   const yearQuery = selectedYear ? `?ciclo=${encodeURIComponent(selectedYear.id)}` : "";
   const homeHref = `/escuela/${encodedSlug}${yearQuery}`;
@@ -269,7 +275,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
           )}
         </nav>
 
-        <section className="panel" aria-labelledby={yearHeadingId}>
+        {(!eventId || selectedYear) && <section className="panel" aria-labelledby={yearHeadingId}>
           <h2 id={yearHeadingId}>Estado del ciclo</h2>
           {school.schoolYears.length === 0 ? (
             <p className="muted">Todavía no hay ciclos lectivos publicados para esta escuela.</p>
@@ -303,7 +309,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
               </>
             )
           )}
-        </section>
+        </section>}
 
         {view === "home" && (
           <>
@@ -349,7 +355,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
         {view === "calendario" && <PublicCalendar key={selectedYearId} slug={slug} schoolYear={selectedYear} />}
 
         {view === "cronogramas" && (eventId ? (
-          <PublicSchedule key={pathname} slug={slug} eventId={eventId} />
+          <PublicSchedule key={pathname} slug={slug} eventId={eventId} onYear={onScheduleYear} />
         ) : (
           <PublicCalendar key={selectedYearId} slug={slug} schoolYear={selectedYear} />
         ))}
