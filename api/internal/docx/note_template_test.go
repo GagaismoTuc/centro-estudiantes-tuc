@@ -119,6 +119,35 @@ func TestNoteTemplateRejectsCorruptImageBeforeIssue(t *testing.T) {
 	}
 }
 
+func TestNoteTemplateRejectsUnrenderableParagraphs(t *testing.T) {
+	const manifest = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+	const textbox = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:pict><v:shape id="box"><v:textbox><w:txbxContent><w:p><w:r><w:t>{{fecha}} {{fehca}}</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p></w:body></w:document>`
+	const alias = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><x:p><x:r><x:t>{{fecha}} {{fehca}}</x:t></x:r></x:p></w:body></w:document>`
+	standard := strings.ReplaceAll(alias, "x:", "w:")
+	foreign := strings.Replace(standard, "<w:r>", `<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:r><a:t>Logo</a:t></a:r></a:p><w:r>`, 1)
+	if err := docx.ValidateNoteTemplate(archive(t, map[string]string{"[Content_Types].xml": manifest, "word/document.xml": foreign})); err != nil {
+		t.Fatalf("unused alias or unrelated drawing rejected: %v", err)
+	}
+	for name, body := range map[string]string{
+		"nested text box":   textbox,
+		"aliased paragraph": alias,
+		"aliased text":      strings.ReplaceAll(standard, "w:t>", "x:t>"),
+		"default namespace": strings.Replace(strings.ReplaceAll(alias, "x:", ""), "xmlns:x=", "xmlns=", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := archive(t, map[string]string{"[Content_Types].xml": manifest, "word/document.xml": body})
+			if err := docx.Validate(data); err != nil {
+				t.Fatal(err)
+			}
+			if err := docx.ValidateNoteTemplate(data); err == nil {
+				names, namesErr := docx.FieldNames(data)
+				_, fillErr := docx.FillNote(data, map[string]string{"fecha": "A", "fehca": "B"})
+				t.Fatalf("accepted unsupported paragraph: fields=%v, discovery=%v, fill=%v", names, namesErr, fillErr)
+			}
+		})
+	}
+}
+
 func TestNoteTemplateDetectsWordByContent(t *testing.T) {
 	const contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
 	const manifest = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="` + contentType + `"/></Types>`

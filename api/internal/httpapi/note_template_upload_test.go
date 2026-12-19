@@ -130,6 +130,12 @@ func TestRejectNoteTemplateBeforeStorage(t *testing.T) {
 	}
 	corrupt[offset+2048] ^= 1
 	check("corrupt image", corrupt, 422, "invalid_template")
+	nested := wordParts("")
+	nested["word/document.xml"] = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:pict><v:shape id="box"><v:textbox><w:txbxContent><w:p><w:r><w:t>{{fecha}} {{fehca}}</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p></w:body></w:document>`
+	check("nested text box", templateFile(t, nested, -1), 422, "invalid_template")
+	alias := wordParts("")
+	alias["word/document.xml"] = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><x:p><x:r><x:t>{{fecha}} {{fehca}}</x:t></x:r></x:p></w:body></w:document>`
+	check("aliased paragraph", templateFile(t, alias, -1), 422, "invalid_template")
 	check("empty", nil, 422, "empty_file")
 	check("large", make([]byte, 10<<20+1), 413, "file_too_large")
 	check("doc", []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}, 415, "unsupported_media_type")

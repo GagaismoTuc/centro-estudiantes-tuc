@@ -2,6 +2,7 @@ package docx
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -103,11 +104,16 @@ func checkWordPackage(archive *zip.Reader) error {
 
 // #173: Word can split one marker across runs or cells, so validate the whole row.
 func checkNoteStory(r io.Reader) error {
-	decoder := xml.NewDecoder(r)
+	story, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	decoder := xml.NewDecoder(bytes.NewReader(story))
 	var text strings.Builder
 	var rowDepth int
-	var inText bool
+	var inText, inParagraph bool
 	for {
+		start := decoder.InputOffset()
 		token, err := decoder.Token()
 		if err == io.EOF {
 			return nil
@@ -120,7 +126,19 @@ func checkNoteStory(r io.Reader) error {
 			if v.Name.Space != wordNamespace {
 				continue
 			}
+			// #173: Fill reparses non-overlapping paragraph fragments with only the w prefix bound.
 			switch v.Name.Local {
+			case "p", "r", "t":
+				if !bytes.HasPrefix(story[start:], []byte("<w:")) {
+					return errors.New("unsupported Word paragraph prefix")
+				}
+			}
+			switch v.Name.Local {
+			case "p":
+				if inParagraph {
+					return errors.New("nested Word paragraph")
+				}
+				inParagraph = true
 			case "tr":
 				rowDepth++
 			case "t":
@@ -140,6 +158,7 @@ func checkNoteStory(r io.Reader) error {
 			case "tr":
 				rowDepth--
 			case "p":
+				inParagraph = false
 			default:
 				continue
 			}
