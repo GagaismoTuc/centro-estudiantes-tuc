@@ -119,6 +119,19 @@ func TestNoteTemplatesStayWithTheirSchool(t *testing.T) {
 	if err := change(env.tenantB, issue, 1, env.tenantB, both, id, id); err != nil {
 		t.Fatal(err)
 	}
+	local, err := add(env.tenantA, env.tenantA, both, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const reattribute = `UPDATE note_templates SET withdrawn_at=now(), withdrawn_by=$2, uploaded_by=$3 WHERE id=$1`
+	wantPgError(t, change(env.tenantA, reattribute, 0, local, both, onlyB), "42501")
+	var unchanged bool
+	if err := db.WithTenant(ctx, env.app, env.tenantA, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT uploaded_by=$2 AND withdrawn_at IS NULL AND withdrawn_by IS NULL
+			FROM note_templates WHERE id=$1`, local, both).Scan(&unchanged)
+	}); err != nil || !unchanged {
+		t.Fatalf("withdrawal rewrote provenance: %v", err)
+	}
 	if _, err := env.super.Exec(ctx, `DELETE FROM memberships WHERE tenant_id=$1 AND user_id=$2`, env.tenantB, both); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +140,9 @@ func TestNoteTemplatesStayWithTheirSchool(t *testing.T) {
 	}
 	const withdraw = `UPDATE note_templates SET withdrawn_at=now(), withdrawn_by=$2 WHERE id=$1`
 	if err := change(env.tenantB, withdraw, 1, id, onlyB); err != nil {
+		t.Fatal(err)
+	}
+	if err := change(env.tenantB, replace, 0, id, onlyB); err != nil {
 		t.Fatal(err)
 	}
 	var retained bool
