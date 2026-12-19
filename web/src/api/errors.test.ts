@@ -25,6 +25,12 @@ describe("errorMessage", () => {
     expect(message).not.toBe(errorMessage("something_unknown"));
   });
 
+  test("Note templates explain how to keep fields without repeating rows", () => {
+    expect(errorMessage("note_template_repeats")).toBe(
+      "Las notas no admiten filas ni párrafos repetibles. Quitá las marcas como {{#lista}} y {{/lista}}, conservá los campos como {{nombre}} y volvé a subir el archivo.",
+    );
+  });
+
   test("unknown codes and server errors fall back to a generic message", () => {
     expect(errorMessage("something_unknown")).toBe("Algo salió mal de nuestro lado. Probá de nuevo en un rato.");
   });

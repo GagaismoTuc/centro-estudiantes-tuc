@@ -16,3 +16,24 @@
   list-style: none;
   overflow-wrap: anywhere;
 }
+
+.template-manager {
+  margin-block-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.template-manager form,
+.template-manager .field,
+.issue-note,
+.issue-note .field {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.template-manager input,
+.issue-note select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}

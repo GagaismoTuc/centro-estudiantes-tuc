@@ -5,10 +5,11 @@ import { downloadFile } from "../api/download.ts";
 import { errorFields, errorMessage } from "../api/errors.ts";
 import type { components } from "../api/schema.gen.ts";
 import { hasRole, useMe, useSession } from "../auth/session.tsx";
-import { Field, FormStatus, SubmitButton, useFormErrors, type Status } from "../components/Form.tsx";
+import { Field, FormStatus, useFormErrors, type Status } from "../components/Form.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
 import { formatDate } from "../lib/datetime.ts";
 import { StudentCenterName } from "./StudentCenterName.tsx";
+import { TemplateManager } from "./TemplateManager.tsx";
 import "../notes.css";
 
 type Template = components["schemas"]["NoteTemplate"];
@@ -159,6 +160,17 @@ function NoteRegister({ onDenied }: AccessProps) {
 function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string) => void }) {
   const form = useFormErrors();
   const [templates, setTemplates] = useState<Template[]>();
+  const [editing, setEditing] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const templateSelect = useRef<HTMLSelectElement>(null);
+  const [templateError, setTemplateError] = useState("");
+  useLayoutEffect(() => {
+    if (templateError) templateSelect.current?.focus();
+  }, [templateError]);
+
+  useLayoutEffect(() => {
+    if (revision) templateSelect.current?.focus();
+  }, [revision]);
   const [selected, setSelected] = useState<string>();
   const template = templates?.find(item => item.id === selected) ?? templates?.[0];
   const names = template?.freeFields ?? [];
@@ -203,7 +215,8 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
 
   async function issue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || issued || !template) return;
+    if (busy || editing || issued || !template) return;
+    setTemplateError("");
     if (!form.validate({
       recipient: check("recipient"), subject: check("subject"),
       ...Object.fromEntries(names.map(name => [freeKey(name), checkFree])),
@@ -231,6 +244,12 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
     }
     if (!result.ok) {
       const { code, body } = result;
+      if (code === "docx_archive_limit" || code === "not_found") {
+        setTemplateError(code === "docx_archive_limit"
+          ? "La nota supera el límite al completarla. Acortá los campos o elegí otra plantilla."
+          : "Esta plantilla ya no está disponible. Elegí otra o actualizá la página.");
+        return;
+      }
       if (code === "field_too_long" && body && typeof body === "object" && "field" in body
         && typeof body.field === "string" && names.includes(body.field)) {
         form.validate({ [freeKey(body.field)]: () => freeLimit });
@@ -276,28 +295,48 @@ function IssueNote({ onIssued, onDenied }: AccessProps & { onIssued: (id: string
           </div>
         </>
       ) : templates && template ? (
-        <form {...form.formProps} onSubmit={(event) => void issue(event)} onInput={() => setStatus(null)}>
-          <h2 className="section-title">Nueva nota</h2>
-          <p>Al emitirla se asigna un número y se guarda una copia que no se puede modificar.</p>
-          <div className="field">
-            <label htmlFor="note-template">Plantilla</label>
-            <select id="note-template" name="templateId" disabled={busy} value={template.id}
-              onChange={event => {
-                setSelected(event.target.value);
-                setStatus(null);
-                form.clear();
-              }}>
-              {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </div>
-          <Field {...form.field("recipient")} label="Destinatario" hint={hint} aria-required="true" readOnly={busy} />
-          <Field {...form.field("subject")} label="Asunto" hint={hint} aria-required="true" readOnly={busy} />
-          {names.map(name => (
-            <Field key={JSON.stringify([template.id, name])} {...form.field(freeKey(name))} label={name}
-              hint="Opcional · Máximo 2000 caracteres" readOnly={busy} />
-          ))}
-          <SubmitButton pending={busy}>Emitir nota</SubmitButton>
-        </form>
+        <>
+          <form className="issue-note" aria-label="Nueva nota" {...form.formProps} onSubmit={(event) => void issue(event)} onInput={() => setStatus(null)}>
+            <h2 className="section-title">Nueva nota</h2>
+            <p>Al emitirla se asigna un número y se guarda una copia que no se puede modificar.</p>
+            <div className="field">
+              <label htmlFor="note-template">Plantilla</label>
+              <select ref={templateSelect} id="note-template" name="templateId" disabled={busy || editing} value={template.id}
+                aria-invalid={templateError ? true : undefined} aria-describedby={templateError ? "template-error" : undefined}
+                onChange={event => {
+                  setTemplateError("");
+                  setSelected(event.target.value);
+                  setStatus(null);
+                  form.clear();
+                }}>
+                {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+              <div id="template-error" className="field__error form-status" data-tone="error" aria-live="polite">
+                {templateError && <p>{templateError}</p>}
+              </div>
+            </div>
+            <Field {...form.field("recipient")} label="Destinatario" hint={hint} aria-required="true" readOnly={busy} />
+            <Field {...form.field("subject")} label="Asunto" hint={hint} aria-required="true" readOnly={busy} />
+            {names.map(name => (
+              <Field key={JSON.stringify([template.id, revision, name])} {...form.field(freeKey(name))} label={name}
+                hint="Opcional · Máximo 2000 caracteres" readOnly={busy || editing} />
+            ))}
+            <button type="submit" className="button button--primary button--block" disabled={busy || editing}
+              aria-busy={busy || undefined}>Emitir nota</button>
+          </form>
+          <TemplateManager key={template.id} template={template} busy={busy} setBusy={setBusy}
+            onDenied={onDenied} onEditing={setEditing} onChange={item => {
+              setTemplates(!item ? templates.filter(row => row.id !== template.id)
+                : templates.some(row => row.id === item.id)
+                  ? templates.map(row => row.id === item.id ? item : row)
+                  : [...templates, item]);
+              setSelected(item?.id);
+              setTemplateError("");
+              setRevision(value => value + 1);
+              form.clear();
+              setStatus({ tone: "ok", text: item ? "Plantilla guardada." : "Plantilla retirada." });
+            }} />
+        </>
       ) : !status && <p role="status">{templates ? "No hay plantillas disponibles." : "Cargando plantillas…"}</p>}
     </section>
   );

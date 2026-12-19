@@ -2145,6 +2145,7 @@ func (e PostNote400JSONResponseBody1Error) Valid() bool {
 
 // Defines values for PostNote422JSONResponseBodyError.
 const (
+	DocxArchiveLimit  PostNote422JSONResponseBodyError = "docx_archive_limit"
 	RecipientRequired PostNote422JSONResponseBodyError = "recipient_required"
 	RecipientTooLong  PostNote422JSONResponseBodyError = "recipient_too_long"
 	SubjectRequired   PostNote422JSONResponseBodyError = "subject_required"
@@ -2154,6 +2155,8 @@ const (
 // Valid indicates whether the value is a known member of the PostNote422JSONResponseBodyError enum.
 func (e PostNote422JSONResponseBodyError) Valid() bool {
 	switch e {
+	case DocxArchiveLimit:
+		return true
 	case RecipientRequired:
 		return true
 	case RecipientTooLong:
@@ -3409,9 +3412,12 @@ type NotFoundErrorError string
 
 // NoteTemplate defines model for NoteTemplate.
 type NoteTemplate struct {
-	FreeFields   []string `json:"freeFields"`
-	Id           string   `json:"id"`
-	Name         string   `json:"name"`
+	FreeFields []string `json:"freeFields"`
+	Id         string   `json:"id"`
+	Name       string   `json:"name"`
+
+	// Own Whether the Student center manages this template.
+	Own          bool     `json:"own"`
 	SystemFields []string `json:"systemFields"`
 }
 
@@ -4050,6 +4056,24 @@ type JsonBodyTooLarge = Error
 // MemberForbidden defines model for MemberForbidden.
 type MemberForbidden = Error
 
+// TemplateBadRequest defines model for TemplateBadRequest.
+type TemplateBadRequest = Error
+
+// TemplateForbidden defines model for TemplateForbidden.
+type TemplateForbidden = ForbiddenError
+
+// TemplateInvalid defines model for TemplateInvalid.
+type TemplateInvalid = Error
+
+// TemplateNotFound defines model for TemplateNotFound.
+type TemplateNotFound = Error
+
+// TemplateTooLarge defines model for TemplateTooLarge.
+type TemplateTooLarge = Error
+
+// TemplateUnsupported defines model for TemplateUnsupported.
+type TemplateUnsupported = Error
+
 // TooManyAttempts defines model for TooManyAttempts.
 type TooManyAttempts = Error
 
@@ -4404,6 +4428,17 @@ type PutStudentCenterNameJSONBody struct {
 // PutStudentCenterName422JSONResponseBodyError defines parameters for PutStudentCenterName.
 type PutStudentCenterName422JSONResponseBodyError string
 
+// PostNoteTemplateMultipartBody defines parameters for PostNoteTemplate.
+type PostNoteTemplateMultipartBody struct {
+	File openapi_types.File `json:"file"`
+	Name string             `json:"name"`
+}
+
+// PutNoteTemplateMultipartBody defines parameters for PutNoteTemplate.
+type PutNoteTemplateMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // GetNotePdf503JSONResponseBodyError defines parameters for GetNotePdf.
 type GetNotePdf503JSONResponseBodyError string
 
@@ -4640,6 +4675,12 @@ type PostNoteJSONRequestBody = IssueNoteRequest
 
 // PutStudentCenterNameJSONRequestBody defines body for PutStudentCenterName for application/json ContentType.
 type PutStudentCenterNameJSONRequestBody PutStudentCenterNameJSONBody
+
+// PostNoteTemplateMultipartRequestBody defines body for PostNoteTemplate for multipart/form-data ContentType.
+type PostNoteTemplateMultipartRequestBody PostNoteTemplateMultipartBody
+
+// PutNoteTemplateMultipartRequestBody defines body for PutNoteTemplate for multipart/form-data ContentType.
+type PutNoteTemplateMultipartRequestBody PutNoteTemplateMultipartBody
 
 // PatchRankingDisciplineJSONRequestBody defines body for PatchRankingDiscipline for application/json ContentType.
 type PatchRankingDisciplineJSONRequestBody = UpdateRankingDisciplineRequest
@@ -5074,9 +5115,21 @@ type ServerInterface interface {
 	// PutStudentCenterName Set the Student center name used for subsequently issued Notes
 	// (PUT /notes/student-center-name)
 	PutStudentCenterName(w http.ResponseWriter, r *http.Request)
-	// GetNoteTemplates List the generic Note templates and their distinct fields
+	// GetNoteTemplates List generic and active school Note templates and their distinct fields
 	// (GET /notes/templates)
 	GetNoteTemplates(w http.ResponseWriter, r *http.Request)
+	// PostNoteTemplate Upload a fillable DOCX for the current Student center
+	// (POST /notes/templates)
+	PostNoteTemplate(w http.ResponseWriter, r *http.Request)
+	// DeleteNoteTemplate Withdraw an active school template without changing issued Notes
+	// (DELETE /notes/templates/{templateId})
+	DeleteNoteTemplate(w http.ResponseWriter, r *http.Request, templateId string)
+	// PutNoteTemplate Replace an active school template file without changing its name or position
+	// (PUT /notes/templates/{templateId})
+	PutNoteTemplate(w http.ResponseWriter, r *http.Request, templateId string)
+	// GetNoteTemplate Download a generic or active school template as a DOCX attachment
+	// (GET /notes/templates/{templateId}/docx)
+	GetNoteTemplate(w http.ResponseWriter, r *http.Request, templateId string)
 	// GetNoteDocx Download the stored DOCX exactly as issued
 	// (GET /notes/{id}/docx)
 	GetNoteDocx(w http.ResponseWriter, r *http.Request, id string)
@@ -7907,6 +7960,98 @@ func (siw *ServerInterfaceWrapper) GetNoteTemplates(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// PostNoteTemplate operation middleware
+func (siw *ServerInterfaceWrapper) PostNoteTemplate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostNoteTemplate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNoteTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNoteTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNoteTemplate(w, r, templateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutNoteTemplate operation middleware
+func (siw *ServerInterfaceWrapper) PutNoteTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutNoteTemplate(w, r, templateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNoteTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetNoteTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNoteTemplate(w, r, templateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetNoteDocx operation middleware
 func (siw *ServerInterfaceWrapper) GetNoteDocx(w http.ResponseWriter, r *http.Request) {
 
@@ -8924,6 +9069,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/student-center-name", wrapper.GetStudentCenterName)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/notes/student-center-name", wrapper.PutStudentCenterName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates", wrapper.GetNoteTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes/templates", wrapper.PostNoteTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/templates/{templateId}/docx", wrapper.GetNoteTemplate)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/notes/templates/{templateId}", wrapper.DeleteNoteTemplate)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/notes/templates/{templateId}", wrapper.PutNoteTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes", wrapper.GetNotes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notes", wrapper.PostNote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notes/{id}/docx", wrapper.GetNoteDocx)

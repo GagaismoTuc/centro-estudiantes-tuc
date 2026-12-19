@@ -714,13 +714,56 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the generic Note templates and their distinct fields
+         * List generic and active school Note templates and their distinct fields
          * @description Officers with a verified second factor. System fields include the current Board's positions.
          */
         get: operations["getNoteTemplates"];
         put?: never;
+        /**
+         * Upload a fillable DOCX for the current Student center
+         * @description Current Officers with MFA only. The file is checked by content before it is stored. A blank name is rejected.
+         */
+        post: operations["postNoteTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/templates/{templateId}/docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        /** Download a generic or active school template as a DOCX attachment */
+        get: operations["getNoteTemplate"];
+        put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace an active school template file without changing its name or position */
+        put: operations["putNoteTemplate"];
+        post?: never;
+        /** Withdraw an active school template without changing issued Notes */
+        delete: operations["deleteNoteTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2418,6 +2461,8 @@ export interface components {
             name: string | null;
         };
         NoteTemplate: {
+            /** @description Whether the Student center manages this template. */
+            own: boolean;
             id: string;
             name: string;
             systemFields: string[];
@@ -3818,6 +3863,60 @@ export interface components {
         };
         /** @description Wrong, reused or unknown code (`invalid_code`). */
         InvalidMfaCode: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Malformed multipart request (bad_request). */
+        TemplateBadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Not a current Officer or MFA not verified. */
+        TemplateForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ForbiddenError"];
+            };
+        };
+        /** @description Missing, withdrawn or foreign template, or a generic template targeted for modification (not_found). */
+        TemplateNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description File exceeds 10 MiB (file_too_large). */
+        TemplateTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description File content is not a Word DOCX (unsupported_media_type). */
+        TemplateUnsupported: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Missing name (name_required), empty file (empty_file), archive over limits (docx_archive_limit), unsafe content (docx_unsafe_template), repeated blocks (note_template_repeats) or unfillable template (invalid_template). */
+        TemplateInvalid: {
             headers: {
                 [name: string]: unknown;
             };
@@ -5494,7 +5593,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Solicitud, Invitación and Informe, embedded without letterhead. */
+            /** @description Three embedded templates followed by active school templates in creation order. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5515,6 +5614,126 @@ export interface operations {
                     "application/json": components["schemas"]["ForbiddenError"];
                 };
             };
+        };
+    };
+    postNoteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    name: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored template with its detected system and free fields. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTemplate"];
+                };
+            };
+            400: components["responses"]["TemplateBadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TemplateForbidden"];
+            413: components["responses"]["TemplateTooLarge"];
+            415: components["responses"]["TemplateUnsupported"];
+            422: components["responses"]["TemplateInvalid"];
+        };
+    };
+    getNoteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original DOCX for an Officer with MFA. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TemplateForbidden"];
+            404: components["responses"]["TemplateNotFound"];
+        };
+    };
+    putNoteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Replacement with its detected system and free fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTemplate"];
+                };
+            };
+            400: components["responses"]["TemplateBadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TemplateForbidden"];
+            404: components["responses"]["TemplateNotFound"];
+            413: components["responses"]["TemplateTooLarge"];
+            415: components["responses"]["TemplateUnsupported"];
+            422: components["responses"]["TemplateInvalid"];
+        };
+    };
+    deleteNoteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Template withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TemplateForbidden"];
+            404: components["responses"]["TemplateNotFound"];
         };
     };
     getNotes: {
@@ -5607,7 +5826,7 @@ export interface operations {
                     "application/json": components["schemas"]["NotFoundError"];
                 };
             };
-            /** @description Missing, empty or overlong recipient or subject. */
+            /** @description Missing, empty or overlong recipient or subject, or the filled DOCX exceeds archive limits. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5615,7 +5834,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        error: "recipient_required" | "recipient_too_long" | "subject_required" | "subject_too_long";
+                        error: "recipient_required" | "recipient_too_long" | "subject_required" | "subject_too_long" | "docx_archive_limit";
                     };
                 };
             };

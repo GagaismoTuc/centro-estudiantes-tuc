@@ -90,22 +90,6 @@ func boardFields(ctx context.Context, tx pgx.Tx, tenant string) (Fields, error) 
 	return fields, nil
 }
 
-func (s *Store) ListTemplates(ctx context.Context, sess auth.Session) ([]Template, error) {
-	var out []Template
-	err := db.WithTenant(ctx, s.pool, sess.TenantID, func(tx pgx.Tx) error {
-		if err := s.checker.RequireOfficer(ctx, tx, sess); err != nil {
-			return err
-		}
-		fields, err := boardFields(ctx, tx, sess.TenantID)
-		if err != nil {
-			return err
-		}
-		out, err = s.catalog.List(fields)
-		return err
-	})
-	return out, err
-}
-
 type IssuedNote struct {
 	ID, TemplateID, IssuedBy string
 	Recipient, Subject       string
@@ -151,13 +135,22 @@ func (s *Store) Issue(ctx context.Context, sess auth.Session, templateID, recipi
 		}
 		fields.SetIssue(date, note.Number, recipient, subject)
 		data, err := s.catalog.Render(templateID, fields, freeFields)
+		var ownID *string
+		if errors.Is(err, ErrTemplateNotFound) {
+			source, loadErr := loadOwnTemplate(ctx, tx, sess.TenantID, templateID)
+			if loadErr != nil {
+				return loadErr
+			}
+			ownID = &templateID
+			data, err = renderOwnTemplate(source, fields, freeFields)
+		}
 		if err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `
-			INSERT INTO issued_notes (tenant_id, template_id, number, year, issued_on, recipient, subject, issued_by, docx)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			RETURNING id::text`, sess.TenantID, templateID, note.Number, date.Year(), date, recipient, subject, sess.UserID, data).Scan(&note.ID)
+			INSERT INTO issued_notes (tenant_id, template_id, number, year, issued_on, recipient, subject, issued_by, docx, own_template_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			RETURNING id::text`, sess.TenantID, templateID, note.Number, date.Year(), date, recipient, subject, sess.UserID, data, ownID).Scan(&note.ID)
 	})
 	if err != nil {
 		return IssuedNote{}, err

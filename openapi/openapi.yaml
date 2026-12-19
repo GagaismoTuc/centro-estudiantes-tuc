@@ -1371,11 +1371,11 @@ paths:
   /notes/templates:
     get:
       operationId: getNoteTemplates
-      summary: List the generic Note templates and their distinct fields
+      summary: List generic and active school Note templates and their distinct fields
       description: Officers with a verified second factor. System fields include the current Board's positions.
       responses:
         "200":
-          description: Solicitud, Invitación and Informe, embedded without letterhead.
+          description: Three embedded templates followed by active school templates in creation order.
           content:
             application/json:
               schema:
@@ -1391,6 +1391,92 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ForbiddenError" }
+    post:
+      operationId: postNoteTemplate
+      summary: Upload a fillable DOCX for the current Student center
+      description: Current Officers with MFA only. The file is checked by content before it is stored. A blank name is rejected.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, file]
+              properties:
+                name: { type: string, minLength: 1 }
+                file: { type: string, format: binary, maxLength: 10485760 }
+      responses:
+        "201":
+          description: Stored template with its detected system and free fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NoteTemplate" }
+        "400": { $ref: "#/components/responses/TemplateBadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TemplateForbidden" }
+        "413": { $ref: "#/components/responses/TemplateTooLarge" }
+        "415": { $ref: "#/components/responses/TemplateUnsupported" }
+        "422": { $ref: "#/components/responses/TemplateInvalid" }
+  /notes/templates/{templateId}/docx:
+    parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getNoteTemplate
+      summary: Download a generic or active school template as a DOCX attachment
+      responses:
+        "200":
+          description: Original DOCX for an Officer with MFA.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TemplateForbidden" }
+        "404": { $ref: "#/components/responses/TemplateNotFound" }
+  /notes/templates/{templateId}:
+    parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema: { type: string }
+    put:
+      operationId: putNoteTemplate
+      summary: Replace an active school template file without changing its name or position
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, maxLength: 10485760 }
+      responses:
+        "200":
+          description: Replacement with its detected system and free fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NoteTemplate" }
+        "400": { $ref: "#/components/responses/TemplateBadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TemplateForbidden" }
+        "404": { $ref: "#/components/responses/TemplateNotFound" }
+        "413": { $ref: "#/components/responses/TemplateTooLarge" }
+        "415": { $ref: "#/components/responses/TemplateUnsupported" }
+        "422": { $ref: "#/components/responses/TemplateInvalid" }
+    delete:
+      operationId: deleteNoteTemplate
+      summary: Withdraw an active school template without changing issued Notes
+      responses:
+        "204": { description: Template withdrawn. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TemplateForbidden" }
+        "404": { $ref: "#/components/responses/TemplateNotFound" }
   /notes:
     get:
       operationId: getNotes
@@ -1462,7 +1548,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotFoundError" }
         "422":
-          description: Missing, empty or overlong recipient or subject.
+          description: Missing, empty or overlong recipient or subject, or the filled DOCX exceeds archive limits.
           content:
             application/json:
               schema:
@@ -1471,7 +1557,7 @@ paths:
                 properties:
                   error:
                     type: string
-                    enum: [recipient_required, recipient_too_long, subject_required, subject_too_long]
+                    enum: [recipient_required, recipient_too_long, subject_required, subject_too_long, docx_archive_limit]
   /notes/{id}/docx:
     get:
       operationId: getNoteDocx
@@ -5595,6 +5681,36 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    TemplateBadRequest:
+      description: Malformed multipart request (bad_request).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TemplateForbidden:
+      description: Not a current Officer or MFA not verified.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ForbiddenError" }
+    TemplateNotFound:
+      description: Missing, withdrawn or foreign template, or a generic template targeted for modification (not_found).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TemplateTooLarge:
+      description: File exceeds 10 MiB (file_too_large).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TemplateUnsupported:
+      description: File content is not a Word DOCX (unsupported_media_type).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TemplateInvalid:
+      description: Missing name (name_required), empty file (empty_file), archive over limits (docx_archive_limit), unsafe content (docx_unsafe_template), repeated blocks (note_template_repeats) or unfillable template (invalid_template).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Unauthenticated:
       description: No valid session (`unauthenticated`).
       content:
@@ -5645,8 +5761,9 @@ components:
         name: { type: string, nullable: true, minLength: 1, maxLength: 120 }
     NoteTemplate:
       type: object
-      required: [id, name, systemFields, freeFields]
+      required: [id, name, systemFields, freeFields, own]
       properties:
+        own: { type: boolean, description: Whether the Student center manages this template. }
         id: { type: string }
         name: { type: string }
         systemFields:
