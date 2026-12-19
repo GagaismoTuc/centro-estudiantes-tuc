@@ -51,6 +51,8 @@ type acctReport struct {
 	Totals       []reportTotal `json:"totals"`
 	Dues         []acctDue     `json:"dues"`
 	Entries      []acctEntry   `json:"entries"`
+
+	PublicVisible bool `json:"publicVisible"`
 }
 
 type acctSummary struct {
@@ -60,6 +62,8 @@ type acctSummary struct {
 	Term        string    `json:"term"`
 	PublishedBy string    `json:"publishedBy"`
 	PublishedAt time.Time `json:"publishedAt"`
+
+	PublicVisible bool `json:"publicVisible"`
 }
 
 func newAcctFixture(t *testing.T) *reportFixture {

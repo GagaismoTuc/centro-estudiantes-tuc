@@ -68,6 +68,7 @@ type AccountabilityReport struct {
 	ID, From, To, Term, PublishedBy string
 	PublishedAt                     time.Time
 	Copy                            AccountabilityCopy
+	PublicVisible                   bool
 }
 
 // NewAccountabilityReport is what an Officer asks to publish.
@@ -175,13 +176,13 @@ func freeze(rep Report) AccountabilityCopy {
 func (s *Store) AccountabilityReports(ctx context.Context, sess auth.Session) (out []AccountabilityReport, err error) {
 	out = []AccountabilityReport{}
 	err = s.withMember(ctx, sess, false, func(tx pgx.Tx) error {
-		rows, e := tx.Query(ctx, `SELECT id::text, to_char(period_from,'YYYY-MM-DD'), to_char(period_to,'YYYY-MM-DD'), term, published_by_name, published_at
+		rows, e := tx.Query(ctx, `SELECT id::text, to_char(period_from,'YYYY-MM-DD'), to_char(period_to,'YYYY-MM-DD'), term, published_by_name, published_at, public_visible
 			FROM finance_accountability_reports WHERE tenant_id=$1 ORDER BY published_at DESC, id DESC`, sess.TenantID)
 		if e != nil {
 			return e
 		}
 		var r AccountabilityReport
-		_, e = pgx.ForEachRow(rows, []any{&r.ID, &r.From, &r.To, &r.Term, &r.PublishedBy, &r.PublishedAt}, func() error {
+		_, e = pgx.ForEachRow(rows, []any{&r.ID, &r.From, &r.To, &r.Term, &r.PublishedBy, &r.PublishedAt, &r.PublicVisible}, func() error {
 			out = append(out, r)
 			return nil
 		})
@@ -200,9 +201,9 @@ func (s *Store) AccountabilityReport(ctx context.Context, sess auth.Session, id 
 			return ErrNotFound
 		}
 		var copyJSON []byte
-		e := tx.QueryRow(ctx, `SELECT id::text, to_char(period_from,'YYYY-MM-DD'), to_char(period_to,'YYYY-MM-DD'), term, published_by_name, published_at, report
+		e := tx.QueryRow(ctx, `SELECT id::text, to_char(period_from,'YYYY-MM-DD'), to_char(period_to,'YYYY-MM-DD'), term, published_by_name, published_at, public_visible, report
 			FROM finance_accountability_reports WHERE tenant_id=$1 AND id=$2`, sess.TenantID, id).
-			Scan(&out.ID, &out.From, &out.To, &out.Term, &out.PublishedBy, &out.PublishedAt, &copyJSON)
+			Scan(&out.ID, &out.From, &out.To, &out.Term, &out.PublishedBy, &out.PublishedAt, &out.PublicVisible, &copyJSON)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

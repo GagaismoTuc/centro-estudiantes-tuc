@@ -39,12 +39,18 @@ export function BlockSummary({ block }: { block: Block }) {
   );
 }
 
-export function PublicSchedule({ slug, eventId }: { slug: string; eventId: string }) {
+export function PublicSchedule({ slug, eventId, onYear }: {
+  slug: string;
+  eventId: string;
+  onYear: (yearId: string | null) => void;
+}) {
   const [feed, setFeed] = useState<Result<Feed>>();
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [day, setDay] = useState("");
   const [shift, setShift] = useState("");
+
+  useEffect(() => () => onYear(null), [onYear]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,11 +58,12 @@ export function PublicSchedule({ slug, eventId }: { slug: string; eventId: strin
       params: { path: { slug, eventId } }, signal: controller.signal,
     })).then((result) => {
       if (controller.signal.aborted) return;
+      onYear(result.ok ? result.data.event.schoolYearId : null);
       setFeed(result);
       setLoading(false);
     });
     return () => controller.abort();
-  }, [slug, eventId, refresh]);
+  }, [slug, eventId, refresh, onYear]);
 
   const blocks = feed?.ok ? feed.data.blocks : [];
   const days = [...new Set(blocks.map((block) => block.day))].sort();

@@ -94,10 +94,14 @@ func (s *Store) GetPublicSchool(ctx context.Context, slug string) (PublicSchool,
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("portal: school years rows: %w", err)
 		}
+		var visible bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 `+visibleReportsSQL+`)`, school.ID).Scan(&visible); err != nil {
+			return err
+		}
 		out = PublicSchool{
 			Slug:                        school.Slug,
 			SchoolName:                  school.Name,
-			PublicAccountabilityEnabled: false,
+			PublicAccountabilityEnabled: visible,
 			SchoolYears:                 years,
 		}
 		return nil
