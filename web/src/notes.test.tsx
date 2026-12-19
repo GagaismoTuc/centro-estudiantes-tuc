@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import { fail, me, mockApi, ok, sentTo, type Reply } from "./test/api.ts";
 
 const officer = me({ role: "student", roles: ["student", "officer"], mfa: "satisfied" });
 const catalog = {
   templates: [
-    { id: "solicitud", name: "Solicitud", systemFields: ["destinatario", "asunto"], freeFields: [] },
-    { id: "invitacion", name: "Invitación", systemFields: ["destinatario", "asunto"], freeFields: [] },
-    { id: "informe", name: "Informe", systemFields: ["destinatario", "asunto"], freeFields: [] },
+    { id: "solicitud", name: "Solicitud", own: false, systemFields: ["destinatario", "asunto"], freeFields: [] },
+    { id: "invitacion", name: "Invitación", own: false, systemFields: ["destinatario", "asunto"], freeFields: [] },
+    { id: "informe", name: "Informe", own: false, systemFields: ["destinatario", "asunto"], freeFields: [] },
   ],
 };
 const note = {
@@ -36,6 +36,187 @@ function fill(label: string, value: string) {
 function submit() {
   fireEvent.click(screen.getByRole("button", { name: "Emitir nota" }));
 }
+
+const ownTemplate = { id: "t1", name: "Membrete", own: true, systemFields: ["fecha"], freeFields: ["fehca"] };
+
+async function chooseDocx(name = "Mi centro.docx") {
+  // #173: Use the same File and FormData implementation as Request; Node serializes jsdom files as empty blobs.
+  const { File: NodeFile } = await vi.importActual<{ File: typeof File }>("node:buffer");
+  const form = await new Response(new URLSearchParams()).formData();
+  vi.stubGlobal("FormData", form.constructor);
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const input = screen.getByLabelText<HTMLInputElement>("Archivo DOCX");
+  fireEvent.change(input, { target: { files: [new NodeFile(["example"], name)] } });
+  return input;
+}
+
+test("R11 uploads an edited template name, shows both field groups and issues from it", async () => {
+  const sent = openNotes({
+    "POST /notes/templates": ok(ownTemplate, 201),
+    "POST /notes": ok({ ...note, templateId: "t1" }, 201),
+  });
+  await screen.findByRole("button", { name: "Subir plantilla" });
+  expect(screen.queryByText("Retirar plantilla")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Subir plantilla" }));
+  await chooseDocx();
+  expect(screen.getByLabelText<HTMLInputElement>("Nombre de la plantilla").value).toBe("Mi centro");
+  fill("Nombre de la plantilla", "Membrete");
+  fireEvent.click(screen.getByRole("button", { name: "Guardar plantilla" }));
+  await screen.findByText("Campos del sistema: fecha");
+  expect(screen.getByText("Campos libres: fehca")).toBeTruthy();
+  const upload = sentTo(sent, "POST /notes/templates");
+  expect(upload).toHaveLength(1);
+  expect(upload[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/);
+  expect(upload[0]?.body).toContain("Membrete");
+  expect(upload[0]?.body).toContain("Mi centro.docx");
+  expect(upload[0]?.body).toContain("example");
+  expect(screen.getByLabelText<HTMLSelectElement>("Plantilla").value).toBe("t1");
+  fill("Destinatario", "Dirección");
+  fill("Asunto", "Pedido");
+  fill("fehca", "Prueba");
+  submit();
+  await screen.findByText("Nota N° 12/2026");
+  expect(sentTo(sent, "POST /notes")[0]?.body).toEqual({
+    templateId: "t1", recipient: "Dirección", subject: "Pedido", freeFields: { fehca: "Prueba" },
+  });
+});
+
+test("R11 replaces without leaking old values and withdraws only after confirmation", async () => {
+  const sent = openNotes({
+    "GET /notes/templates": ok({ templates: [...catalog.templates, ownTemplate] }),
+    "PUT /notes/templates/t1": ok({ ...ownTemplate, systemFields: ["numero"] }),
+    "DELETE /notes/templates/t1": ok(undefined, 204),
+  });
+  const select = await screen.findByLabelText<HTMLSelectElement>("Plantilla");
+  fireEvent.change(select, { target: { value: "t1" } });
+  fill("fehca", "Original");
+  fireEvent.click(screen.getByRole("button", { name: "Reemplazar archivo" }));
+  await chooseDocx("Nueva.docx");
+  fireEvent.click(screen.getByRole("button", { name: "Guardar reemplazo" }));
+  await screen.findByText("Campos del sistema: numero");
+  expect(sentTo(sent, "PUT /notes/templates/t1")[0]?.body).toContain("Nueva.docx");
+  expect(screen.getByLabelText<HTMLInputElement>("fehca").value).toBe("");
+  expect(select.options[3]?.value).toBe("t1");
+  fireEvent.click(screen.getByRole("button", { name: "Retirar plantilla" }));
+  const dialog = screen.getByRole("dialog");
+  expect(sentTo(sent, "DELETE /notes/templates/t1")).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Retirar" }));
+  await waitFor(() => expect(select.value).toBe("solicitud"));
+  expect(screen.queryByRole("option", { name: "Membrete" })).toBeNull();
+  expect(sentTo(sent, "DELETE /notes/templates/t1")).toHaveLength(1);
+});
+
+test("R11 upload rejection marks and focuses the file, leaving the catalog unchanged", async () => {
+  const sent = openNotes({ "POST /notes/templates": fail(422, "note_template_repeats") });
+  fireEvent.click(await screen.findByRole("button", { name: "Subir plantilla" }));
+  const file = await chooseDocx();
+  fireEvent.click(screen.getByRole("button", { name: "Guardar plantilla" }));
+  await waitFor(() => expect(file.getAttribute("aria-invalid")).toBe("true"));
+  expect(document.activeElement).toBe(file);
+  expect(file.getAttribute("aria-describedby")?.split(" ").map(id => document.getElementById(id)?.textContent).join(" ")).toContain("Quitá las marcas");
+  expect(screen.getByText(/Revisá el archivo marcado/).closest('[aria-live="polite"]')).toBeTruthy();
+  expect(sentTo(sent, "POST /notes/templates")).toHaveLength(1);
+  expect(screen.getAllByRole("option")).toHaveLength(3);
+});
+
+test("R11 an oversized issue focuses the selected template and keeps the draft", async () => {
+  openNotes({
+    "GET /notes/templates": ok({ templates: [ownTemplate] }),
+    "POST /notes": fail(422, "docx_archive_limit"),
+  });
+  const select = await screen.findByLabelText("Plantilla");
+  fill("Destinatario", "Dirección");
+  fill("Asunto", "Pedido");
+  submit();
+  await waitFor(() => expect(document.activeElement).toBe(select));
+  expect(select.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(select.getAttribute("aria-describedby")!)?.textContent).toContain("límite");
+  expect(screen.getByLabelText<HTMLInputElement>("Asunto").value).toBe("Pedido");
+});
+
+test.each(["solicitud", "t1"])("R7 downloads template %s as DOCX and releases the URL", async id => {
+  const path = `GET /notes/templates/${id}/docx`;
+  const sent = openNotes({
+    "GET /notes/templates": ok({ templates: [...catalog.templates, ownTemplate] }),
+    [path]: ok("template"),
+  });
+  const select = await screen.findByLabelText("Plantilla");
+  fireEvent.change(select, { target: { value: id } });
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:template");
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Descargar plantilla" }));
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:template"));
+    expect(click.mock.contexts[0]).toMatchObject({ download: "plantilla.docx", href: "blob:template" });
+    expect(sentTo(sent, path)).toHaveLength(1);
+  } finally {
+    click.mockRestore();
+    create.mockRestore();
+    revoke.mockRestore();
+  }
+});
+
+test("R8 a denied template download clears the catalog even when session refresh fails", async () => {
+  const sent = openNotes({
+    "GET /auth/me": [ok(officer), fail(503, "unavailable")],
+    "GET /notes/templates": ok({ templates: [ownTemplate] }),
+    "GET /notes/templates/t1/docx": fail(403, "forbidden"),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Descargar plantilla" }));
+  await screen.findByText("No tenés permiso para hacer esto.");
+  expect(screen.queryByText(/Membrete/)).toBeNull();
+  expect(screen.queryByText("Subir plantilla")).toBeNull();
+  expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+});
+
+test("R11 a blank name focuses the marked input without uploading", async () => {
+  const sent = openNotes();
+  fireEvent.click(await screen.findByRole("button", { name: "Subir plantilla" }));
+  await chooseDocx();
+  fill("Nombre de la plantilla", "   ");
+  fireEvent.click(screen.getByRole("button", { name: "Guardar plantilla" }));
+  const input = screen.getByLabelText("Nombre de la plantilla");
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(input);
+  expect(sentTo(sent, "POST /notes/templates")).toHaveLength(0);
+});
+
+test("R5 replacement does not validate a hidden name", async () => {
+  const sent = openNotes({
+    "GET /notes/templates": ok({ templates: [ownTemplate] }),
+    "PUT /notes/templates/t1": ok(ownTemplate),
+  });
+  fireEvent.click(await screen.findByText("Reemplazar archivo"));
+  await chooseDocx(".docx");
+  fireEvent.click(screen.getByText("Guardar reemplazo"));
+  await screen.findByText("Plantilla guardada.");
+  const put = sentTo(sent, "PUT /notes/templates/t1");
+  expect(put).toHaveLength(1);
+  expect(put[0]?.body).toContain("example");
+  expect(put[0]?.body).not.toContain('name="name"');
+});
+
+test("R11 invalid recipient gets focus after an archive error", async () => {
+  const sent = openNotes({
+    "POST /notes/templates": ok(ownTemplate, 201),
+    "POST /notes": fail(422, "docx_archive_limit"),
+  });
+  fireEvent.click(await screen.findByText("Subir plantilla"));
+  await chooseDocx();
+  fireEvent.click(screen.getByText("Guardar plantilla"));
+  await screen.findByText("Campos libres: fehca");
+  fill("Destinatario", "Dirección");
+  fill("Asunto", "Pedido");
+  submit();
+  await screen.findByText(/La nota supera el límite/);
+  fill("Destinatario", "");
+  submit();
+  const recipient = screen.getByLabelText("Destinatario");
+  expect(recipient.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(recipient);
+  expect(sentTo(sent, "POST /notes")).toHaveLength(1);
+});
 
 const centerLabel = "Nombre del centro de estudiantes";
 const saveCenter = () => screen.getByRole("button", { name: "Guardar nombre" });
@@ -227,6 +408,8 @@ test.each(["school_admin", "veedor"] as const)("%s opens read-only Notes and ret
   const download = await screen.findByRole("button", { name: "Descargar DOCX de la nota 12/2025" });
   expect(screen.getByRole("heading", { name: "Registro de notas" })).toBeTruthy();
   expect(screen.queryByText("Nueva nota")).toBeNull();
+  expect(screen.queryByText("Subir plantilla")).toBeNull();
+  expect(screen.queryByText("Descargar plantilla")).toBeNull();
   expect(await screen.findByText("C".repeat(120))).toBeTruthy();
   expect(screen.queryByLabelText(centerLabel)).toBeNull();
   expect(screen.queryByRole("button", { name: "Guardar nombre" })).toBeNull();
