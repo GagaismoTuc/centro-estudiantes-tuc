@@ -5,26 +5,12 @@ import { errorMessage } from "../api/errors.ts";
 import { canReadNotes, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { PageTitle, type Task, useDocumentTitle } from "../components/Page.tsx";
-import { formatLongDate, fromLocalInput } from "../lib/datetime.ts";
+import { type Task, useDocumentTitle } from "../components/Page.tsx";
 import { Link } from "../lib/router.tsx";
-import { illustrations, Schoolyard, Wave } from "./Patio.tsx";
+import { HomeFeature } from "./HomeFeature.tsx";
+import { illustrations } from "./Patio.tsx";
 import "./patio.css";
-
-declare const __PATIO_PREVIEW__: {
-  title: string;
-  startsOn: string;
-  startTime: string;
-  endTime: string;
-  location: string;
-  description: string;
-} | undefined;
-
-function eventDate(day: string) {
-  const instant = fromLocalInput(day + "T12:00");
-  const weekday = new Date(instant).toLocaleDateString("es-AR", { weekday: "long", timeZone: "UTC" });
-  return weekday.charAt(0).toUpperCase() + weekday.slice(1) + " " + formatLongDate(instant);
-}
+import "./home-feature.css";
 
 function VerifyEmailBanner({ email }: { email: string }) {
   const [status, setStatus] = useState<Status>(null);
@@ -65,7 +51,7 @@ export function Home() {
   const me = useMe();
   const officer = hasRole(me, "officer");
   const admin = hasRole(me, "school_admin");
-  const fair = (officer || admin) && typeof __PATIO_PREVIEW__ !== "undefined" ? __PATIO_PREVIEW__ : null;
+  const viewer = JSON.stringify([me.userId, me.tenantId, me.role, me.roles, me.mfa]);
   const shortcuts: Omit<Task, "icon">[] = [];
   if (admin) {
     shortcuts.push({ title: "Padrón", text: "Cargá el padrón y entregá códigos de acceso.", to: "/padron" });
@@ -109,29 +95,17 @@ export function Home() {
         )}
       </p>
       <div className="patio">
-        <div className="patio__feature">
-          <div className="patio__copy">
-            {shortcuts.map(({ title, text, to }) => (
-              <Link key={to} to={to} className="patio__shortcut" aria-label={title} aria-describedby={to.slice(1)}>
-                <strong>{title}</strong>
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M3 17 17 3M4 3h13v13" stroke="currentColor" strokeWidth="2.5" fill="none" />
-                </svg>
-                <span className="visually-hidden" id={to.slice(1)}>{text}</span>
-              </Link>
-            ))}
-            <PageTitle>{fair ? fair.title : "¡Hola!"}</PageTitle>
-            {fair && (
-              <>
-                <time dateTime={fair.startsOn}>{eventDate(fair.startsOn)}</time>
-                <p className="patio__when">{fair.startTime} a {fair.endTime} <span>{fair.location}</span></p>
-                <p className="patio__invite">{fair.description}</p>
-              </>
-            )}
-          </div>
-          <Schoolyard />
-          <Wave />
-        </div>
+        <HomeFeature key={viewer} hasCalendarShortcut={officer || admin}>
+          {shortcuts.map(({ title, text, to }) => (
+            <Link key={to} to={to} className="patio__shortcut" aria-label={title} aria-describedby={to.slice(1)}>
+              <strong>{title}</strong>
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 17 17 3M4 3h13v13" stroke="currentColor" strokeWidth="2.5" fill="none" />
+              </svg>
+              <span className="visually-hidden" id={to.slice(1)}>{text}</span>
+            </Link>
+          ))}
+        </HomeFeature>
 
         {!me.emailVerified && <VerifyEmailBanner email={me.email} />}
 
