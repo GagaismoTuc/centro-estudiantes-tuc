@@ -210,6 +210,54 @@ describe("school name", () => {
 });
 
 describe("Inicio", () => {
+  const fair = {
+    title: "Feria del libro", startsOn: "2027-01-05", startTime: "10:00", endTime: "12:00",
+    location: "Patio central", description: "Traé un libro para intercambiar con otros cursos.",
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("the local preview features the fair and keeps one calendar and four illustrated destinations", async () => {
+    vi.stubGlobal("__PATIO_PREVIEW__", fair);
+    mockApi({ "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })) });
+    renderAt("/");
+    const main = within(await screen.findByRole("main"));
+    expect(main.getByRole("heading", { level: 1 }).textContent).toBe(fair.title);
+    expect(main.getByText("Martes 5 de enero de 2027").getAttribute("datetime")).toBe(fair.startsOn);
+    expect(main.getByText("10:00 a 12:00")).toBeTruthy();
+    expect(main.getByText(fair.location)).toBeTruthy();
+    expect(main.getByText(fair.description)).toBeTruthy();
+    expect(main.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+      "/calendario", "/eleccion", "/caja", "/notas", "/ranking",
+    ]);
+    for (const name of ["Elección", "Caja", "Notas", "Ranking"]) {
+      expect(main.getByRole("link", { name }).querySelector('svg[aria-hidden="true"][viewBox="0 0 160 108"]')).toBeTruthy();
+    }
+    fireEvent.click(main.getByRole("link", { name: "Calendario" }));
+    await expectPath("/calendario");
+  });
+
+  test("the fair is absent without calendar access even in preview", async () => {
+    vi.stubGlobal("__PATIO_PREVIEW__", fair);
+    mockApi({ "GET /auth/me": ok(me()) });
+    renderAt("/");
+    const main = within(await screen.findByRole("main"));
+    expect(main.getByRole("heading", { level: 1 }).textContent).toBe("¡Hola!");
+    expect(main.queryByText(fair.title)).toBeNull();
+    expect(main.queryByRole("link", { name: "Calendario" })).toBeNull();
+  });
+
+  test("outside preview administrators get a greeting and Padrón before Calendario", async () => {
+    mockApi({ "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied" })) });
+    renderAt("/");
+    const main = within(await screen.findByRole("main"));
+    expect(main.getByRole("heading", { level: 1 }).textContent).toBe("¡Hola!");
+    expect(main.queryByText(fair.title)).toBeNull();
+    expect(main.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+      "/padron", "/calendario", "/eleccion", "/caja", "/notas", "/ranking",
+    ]);
+  });
+
   test("shows role, modules and, for an unverified email, sends a verification link", async () => {
     const sent = mockApi({
       "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied", emailVerified: false })),

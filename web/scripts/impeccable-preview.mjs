@@ -1,4 +1,5 @@
-// Local, read-only simulation. From web/: node scripts/impeccable-preview.mjs [port] [school_admin]
+// Local, read-only simulation. From web/: node scripts/impeccable-preview.mjs [port] [officer|school_admin|guest]
+// For /ingresar, start a separate instance: node scripts/impeccable-preview.mjs 5200 guest
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
@@ -7,24 +8,9 @@ import { build } from "vite";
 const host = "127.0.0.1";
 const port = Number(process.argv[2] ?? 5198);
 const role = process.argv[3] ?? "officer";
-if (!Number.isInteger(port) || port < 1 || port > 65535 || !["officer", "school_admin"].includes(role)) {
-  throw new Error("Uso: node scripts/impeccable-preview.mjs [puerto] [officer|school_admin]");
+if (!Number.isInteger(port) || port < 1 || port > 65535 || !["officer", "school_admin", "guest"].includes(role)) {
+  throw new Error("Uso: node scripts/impeccable-preview.mjs [puerto] [officer|school_admin|guest]");
 }
-
-// Keep the entire build in memory. No dev server, proxy, filesystem routes or project config.
-const root = resolve(import.meta.dirname, "..");
-const { output } = await build({
-  root,
-  configFile: false,
-  envDir: false,
-  logLevel: "error",
-  css: { postcss: { plugins: [] } },
-  build: { write: false, copyPublicDir: false, assetsInlineLimit: 0 },
-});
-const assets = new Map(output.map((file) => ["/" + file.fileName, file.type === "chunk" ? file.code : file.source]));
-assets.set("/theme.js", await readFile(resolve(root, "public/theme.js")));
-const html = assets.get("/index.html").toString();
-const types = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2" };
 
 const schoolName = "Escuela del Parque · Simulación";
 const me = {
@@ -47,6 +33,23 @@ const publicEvents = [
   startTime: "10:00", endTime: "12:00", status: "published", cancellationReason: null,
   awardsPoints: id === "books", stageId: id === "books" ? "collection" : null, hasSchedule: false,
 }));
+
+// Keep the entire build in memory. No dev server, proxy, filesystem routes or project config.
+const root = resolve(import.meta.dirname, "..");
+const { output } = await build({
+  root,
+  define: { __PATIO_PREVIEW__: JSON.stringify(publicEvents.find(event => event.id === "fair")) },
+  configFile: false,
+  envDir: false,
+  logLevel: "error",
+  css: { postcss: { plugins: [] } },
+  build: { write: false, copyPublicDir: false, assetsInlineLimit: 0 },
+});
+const assets = new Map(output.map((file) => ["/" + file.fileName, file.type === "chunk" ? file.code : file.source]));
+assets.set("/theme.js", await readFile(resolve(root, "public/theme.js")));
+const html = assets.get("/index.html").toString();
+const types = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2" };
+
 const events = publicEvents.map(({ hasSchedule, ...event }) => ({
   ...event, scheduleEnabled: hasSchedule, hasBudget: false, budgetId: null, createdAt, updatedAt: createdAt,
 }));
@@ -99,6 +102,7 @@ const replies = new Map([
   [portal + "/events", { schoolYearId, events: publicEvents }],
   [portal + "/ranking", { schoolYearId, standings, stages: [stage] }],
   ["/api/auth/me", me],
+  ["/api/electoral-commission", { commission: null, isMember: false, canDesignate: false }],
   ["/api/school-years", { schoolYears: [{ ...publicYear, createdAt }], canManage: true }],
   ["/api/events", { ...management, events }],
   ["/api/courses", { schoolYearId, courses, canManage: true }],
@@ -145,14 +149,17 @@ createServer((req, res) => {
     return json(405, { error: "preview_read_only" });
   }
   const path = req.url.split("?")[0];
+  if (role === "guest" && path.startsWith("/api/") && path !== portal && !path.startsWith(portal + "/")) {
+    return json(401, { error: "unauthenticated" });
+  }
   if (replies.has(path)) return json(200, replies.get(path));
   if (path === "/api" || path.startsWith("/api/")) return json(404, { error: "not_found" });
-  if (assets.has(path)) {
+  if (path !== "/index.html" && assets.has(path)) {
     res.setHeader("Content-Type", types[path.split(".").at(-1)] ?? "application/octet-stream");
     return res.end(assets.get(path));
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.end(path === "/ingresar"
+  res.end(role === "guest" || path === "/ingresar"
     ? html.replace("<body>", "<body><aside>Simulación local · No ingreses datos reales.</aside>")
     : html);
 }).listen(port, host, () => console.log(`Simulación local de solo lectura (${role}): http://${host}:${port}/`));
