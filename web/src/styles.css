@@ -276,11 +276,11 @@ form {
 }
 
 input:where([type="text"], [type="email"], [type="password"], [type="tel"], [type="number"], [type="time"], [type="date"], [type="datetime-local"], :not([type])),
-select,
-textarea {
+textarea,
+select {
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--field-height, 2.875rem);
+  min-block-size: 2.875rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--input-border);
   border-radius: var(--radius);
@@ -289,6 +289,10 @@ textarea {
   font: inherit;
   font-size: max(1rem, 1em); /* ≥16px: no iOS zoom on focus */
   transition: border-color 150ms ease;
+
+  @media (pointer: coarse) {
+    min-block-size: 3.25rem;
+  }
 }
 textarea {
   min-block-size: 5rem;
@@ -301,11 +305,6 @@ input:user-invalid {
   font-family: var(--font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-@media (pointer: coarse) {
-  :root {
-    --field-height: 3.25rem;
-  }
 }
 
 .form-status:empty {
