@@ -18,6 +18,20 @@ async function expectPath(path: string) {
 }
 
 describe("route guard", () => {
+  test("a session load failure announces the context and retry returns to the requested page", async () => {
+    const sent = mockApi({ "GET /auth/me": [fail(500, "internal_error"), ok(me())] });
+    renderAt("/seguridad");
+    await screen.findByRole("heading", { name: "No pudimos cargar la página" });
+    const alert = screen.queryByRole("alert");
+    expect(alert?.textContent).toContain("No pudimos verificar tu sesión.");
+    expect(document.activeElement).toBe(alert);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await screen.findByRole("heading", { name: "Seguridad" });
+    expect(window.location.pathname).toBe("/seguridad");
+    expect(sentTo(sent, "GET /auth/me")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("signed-out access to an app route redirects to /ingresar", async () => {
     mockApi({});
     renderAt("/");

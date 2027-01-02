@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centro de estudiantes · Sistema digital</title>
+<style>
+:root {
+  --page: light-dark(#fafafa, #0a0a0a);
+  --surface: light-dark(#ffffff, #141414);
+  --surface-2: light-dark(#f4f4f5, #1f1f1f);
+  --border: light-dark(#e7e7e7, #2a2a2a);
+  --input-border: light-dark(#8c8c8c, #737373);
+  --text: light-dark(#0a0a0a, #ededed);
+  --muted: light-dark(#6b6b6b, #a1a1a1);
+  --primary: light-dark(#0a0a0a, #ededed);
+  --on-primary: light-dark(#ffffff, #0a0a0a);
+  --accent: light-dark(#2563eb, #60a5fa);
+  --danger: light-dark(#b42318, #fda29b);
+  --danger-bg: light-dark(#fef3f2, #2a1211);
+  --ok: light-dark(#157f3d, #75e0a7);
+  --ok-bg: light-dark(#effaf3, #0d2116);
+  --backdrop: rgb(0 0 0 / 0.5);
+  --radius: 10px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.4)), 0 8px 24px light-dark(rgb(0 0 0 / 0.04), transparent);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: var(--page); color: var(--text); }
+main { max-width: 1440px; margin: auto; padding: 2rem; }
+h1 { font-size: 1.625rem; line-height: 1.2; letter-spacing: -0.02em; }
+h1, h2 { font-weight: 600; }
+h2 { font-size: 1rem; margin: 2rem 0 .5rem; }
+code, small { font: .8125rem ui-monospace, monospace; }
+ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); padding: 0; gap: .5rem; }
+li, .row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.light, .dark { width: 2rem; height: 2rem; border: 1px solid var(--border); background: var(--sample); }
+.light { color-scheme: light; }
+.dark, section { color-scheme: dark; }
+section, article { padding: 1rem; background: var(--surface); color: var(--text); margin-block: 1rem; border-radius: var(--radius); box-shadow: var(--shadow); }
+:is(article, section) h2 { margin-top: 0; }
+button, input { font: inherit; padding: .5rem 1rem; border-radius: var(--radius); min-height: 2.75rem; max-width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); }
+button { font-size: .9375rem; font-weight: 500; background: var(--primary); color: var(--on-primary); border-color: var(--primary); cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+button.secondary { background: var(--surface); border-color: var(--border); color: var(--text); box-shadow: 0 1px 1px rgb(0 0 0 / 0.03); }
+.secondary:hover { background: var(--surface-2); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease; }
+  button:active { transform: scale(.97); }
+}
+p { padding: .5rem; border-radius: var(--radius-sm); color: var(--ok); background: var(--ok-bg); }
+section p { color: var(--danger); background: var(--danger-bg); }
+</style>
+</head>
+<body>
+<main>
+<h1>Centro de estudiantes · Sistema digital</h1>
+<h2>Color · claro / oscuro</h2>
+<ul>
+  <li style="--sample:var(--page)"><span class="light"></span><span class="dark"></span><code>--page</code></li>
+  <li style="--sample:var(--surface)"><span class="light"></span><span class="dark"></span><code>--surface</code></li>
+  <li style="--sample:var(--surface-2)"><span class="light"></span><span class="dark"></span><code>--surface-2</code></li>
+  <li style="--sample:var(--border)"><span class="light"></span><span class="dark"></span><code>--border</code></li>
+  <li style="--sample:var(--input-border)"><span class="light"></span><span class="dark"></span><code>--input-border</code></li>
+  <li style="--sample:var(--text)"><span class="light"></span><span class="dark"></span><code>--text</code></li>
+  <li style="--sample:var(--muted)"><span class="light"></span><span class="dark"></span><code>--muted</code></li>
+  <li style="--sample:var(--primary)"><span class="light"></span><span class="dark"></span><code>--primary</code></li>
+  <li style="--sample:var(--on-primary)"><span class="light"></span><span class="dark"></span><code>--on-primary</code></li>
+  <li style="--sample:var(--accent)"><span class="light"></span><span class="dark"></span><code>--accent</code></li>
+  <li style="--sample:var(--danger)"><span class="light"></span><span class="dark"></span><code>--danger</code></li>
+  <li style="--sample:var(--danger-bg)"><span class="light"></span><span class="dark"></span><code>--danger-bg</code></li>
+  <li style="--sample:var(--ok)"><span class="light"></span><span class="dark"></span><code>--ok</code></li>
+  <li style="--sample:var(--ok-bg)"><span class="light"></span><span class="dark"></span><code>--ok-bg</code></li>
+  <li style="--sample:var(--backdrop)"><span class="light"></span><span class="dark"></span><code>--backdrop</code></li>
+</ul>
+<h2>Tipografía y espaciado</h2>
+Título 1,625 rem · Sección y cuerpo 1 rem · Botón 0,9375 rem · <small>Dato 0,8125 rem</small>
+<br>Separación 0,5 rem · Relleno 1 rem · Panel elevado 10 px · Mensaje 8 px
+<h2>Probá el foco y la presión de los botones</h2>
+<small>Color 150 ms · Presión 160 ms sin reducción de movimiento</small>
+<article>
+<h2>Cuotas</h2>
+<form class="row" onsubmit="return false">
+<label for="query">Concepto</label>
+<input id="query" value="Cuota de marzo">
+<button type="reset" class="secondary">Restablecer</button>
+</form>
+<p>Pago registrado.</p>
+</article>
+<section>
+<h2>Mis cuotas</h2>
+<p>No pudimos cargar tus cuotas.</p>
+<button type="button" onclick="this.previousElementSibling.textContent='Todavía no tenés cuotas asignadas.'">Reintentar</button>
+</section>
+</main>
+</body>
+</html>
