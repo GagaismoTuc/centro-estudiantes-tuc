@@ -1,0 +1,256 @@
+.shell:has(.patio) {
+  --edge: max(6vw, (100vw - 1300px) / 2);
+  grid-template-columns: minmax(0, 1fr);
+
+  & > .sidebar, .topbar__school, .topbar .chip {
+    display: none;
+  }
+
+  .shell__body {
+    display: grid;
+    grid-template-columns: var(--edge) auto minmax(0, 1fr) auto var(--edge);
+    grid-template-rows: auto 1fr;
+    background: var(--peach);
+    color: var(--plum);
+    font: var(--size-body)/1.45 var(--font-sans);
+    overflow-wrap: anywhere;
+  }
+
+  .topbar, .content {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    gap: 0;
+    padding: 0;
+  }
+
+  .topbar {
+    grid-row: 1;
+    position: static;
+    z-index: auto;
+    background: none;
+    border: 0;
+    padding-block: 1.5rem;
+  }
+
+  .topbar__brand {
+    grid-area: 1 / 2;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    background: var(--navy);
+    color: var(--cream);
+    font-size: 1rem;
+    padding: .7rem 1.4rem .7rem .9rem;
+    clip-path: polygon(0 2%, 100% 0, 97% 100%, 1% 97%);
+  }
+
+  .topbar__menu {
+    grid-area: 1 / 4;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .8rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.125rem;
+    font-weight: bold;
+
+    &::before { content: 'Menú'; }
+    svg { width: 1.8rem; height: 1.8rem; }
+  }
+
+  .content {
+    grid-row: 1 / 3;
+    grid-template-rows: subgrid;
+    inline-size: 100%;
+  }
+
+  .patio__school {
+    grid-area: 1 / 3;
+    align-self: center;
+    margin: 1.5rem clamp(1rem, 3vw, 3rem);
+    color: inherit;
+    font-size: .95rem;
+
+    bdi {
+      margin: 0;
+      font: bold 1.45rem/1.25 var(--font-sans);
+      letter-spacing: normal;
+      color: inherit;
+    }
+  }
+
+  :is(.topbar__menu, .patio a):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .topbar__menu:hover, .patio a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: .18em;
+  }
+}
+
+.patio {
+  grid-area: 2 / 1 / 3 / -1;
+  background: var(--butter);
+
+  .banner { margin: 1rem var(--edge); background: var(--surface); }
+
+  .patio__feature {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    min-height: min(54vh, 580px);
+    padding: 3rem var(--edge) 5rem;
+    background: var(--peach);
+  }
+
+  .patio__copy { width: 47%; }
+
+  .patio__shortcut, .patio__task {
+    display: flex;
+    align-items: center;
+    min-height: var(--target);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .patio__shortcut {
+    width: fit-content;
+    gap: .65rem;
+    font-size: 1.2rem;
+
+    svg { width: 1.25rem; }
+    strong {
+      background: var(--art-butter);
+      color: var(--art-ink);
+      padding: 0 .25em;
+      transform: rotate(-2deg);
+    }
+  }
+
+  h1 {
+    font-size: clamp(2.65rem, 5.45vw, 5rem);
+    line-height: 1.1;
+    margin: .18em 0 .3em;
+  }
+
+  time { font-size: clamp(1.2rem, 1.75vw, 1.65rem); font-weight: bold; }
+  .patio__when, .patio__invite { font-size: clamp(1rem, 1.4vw, 1.25rem); }
+  .patio__when {
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    flex-wrap: wrap;
+    margin: .25em 0 1em;
+
+    span::before { content: '·'; margin-right: .55em; font-weight: bold; }
+  }
+  .patio__invite { max-width: 33ch; text-wrap: pretty; }
+
+  .patio__scene {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: min(56%, 910px);
+    z-index: -1;
+    max-height: 100%;
+  }
+
+  .patio__wave {
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    width: 100%;
+    height: 2.8rem;
+    fill: var(--butter);
+    pointer-events: none;
+  }
+
+  .patio__dock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 2rem var(--edge) 3rem;
+  }
+
+  .patio__task {
+    flex-direction: column;
+    text-align: center;
+    padding: .5rem 0;
+
+    strong { font-size: clamp(1.5rem, 2vw, 2rem); line-height: 1.2; }
+    span { max-width: 24ch; margin-top: .4rem; text-wrap: balance; font-size: 1.1rem; }
+  }
+  .patio__object { width: min(100%, 11rem); margin-bottom: .6rem; }
+}
+
+@media (max-width: 60rem) {
+  .shell:has(.patio) {
+    --edge: 4vw;
+    .topbar__brand { font-size: .9rem; }
+  }
+  .patio {
+    .patio__feature { min-height: 0; }
+    .patio__task span { font-size: 1rem; }
+  }
+}
+
+@media (max-width: 46rem) {
+  .shell:has(.patio) {
+    --edge: 6vw;
+    .shell__body {
+      grid-template-columns: var(--edge) minmax(0, 1fr) 1rem auto var(--edge);
+      grid-template-rows: auto auto 1fr;
+    }
+    .topbar { padding-block: 1rem 0; }
+    .topbar__menu::before { content: none; }
+    .topbar__brand {
+      justify-self: start;
+      font-size: .85rem;
+      padding: .5rem 1rem .5rem .55rem;
+    }
+    .topbar .brand-mark { inline-size: 1.85rem; block-size: 1.85rem; }
+    .content { grid-row: 1 / 4; }
+    .patio__school {
+      grid-area: 2 / 2 / 3 / 5;
+      margin: .9rem 0 0;
+      font-size: var(--size-small);
+      bdi { font-size: var(--size-section); }
+    }
+  }
+
+  .patio {
+    grid-row: 3;
+    .patio__feature { display: block; padding: 1.15rem 0 0; }
+    .patio__copy { padding: 0 var(--edge); width: auto; }
+    .patio__shortcut { font-size: 1rem; }
+    h1 { font-size: clamp(2.4rem, 11.7vw, 3.6rem); margin: .08em 0 .2em; }
+    time { font-size: 1.125rem; }
+    .patio__when { margin: .15rem 0 .5rem; gap: .4em; }
+    .patio__scene {
+      display: block;
+      position: static;
+      margin: -.25rem 0 0 auto;
+      width: 100%;
+      height: min(56vw, 20rem);
+      max-width: 36rem;
+    }
+    .patio__wave { height: 1.2rem; }
+    .patio__dock {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding: 0 var(--edge) 1rem;
+      gap: .45rem 1rem;
+    }
+    .patio__object { width: 6.2rem; max-width: 100%; margin-bottom: .25rem; }
+    .patio__task strong { font-size: 1.3rem; }
+    .patio__task span { font-size: .925rem; line-height: 1.3; margin-top: .25rem; }
+  }
+}

@@ -4,17 +4,27 @@ import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
 import { canReadNotes, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
-import { Icon, type IconName } from "../components/Icon.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { Icon } from "../components/Icon.tsx";
+import { PageTitle, type Task, useDocumentTitle } from "../components/Page.tsx";
+import { formatLongDate, fromLocalInput } from "../lib/datetime.ts";
 import { Link } from "../lib/router.tsx";
+import { illustrations, Schoolyard, Wave } from "./Patio.tsx";
+import "./patio.css";
 
-type Module = { title: string; text: string; icon: IconName };
+declare const __PATIO_PREVIEW__: {
+  title: string;
+  startsOn: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  description: string;
+} | undefined;
 
-// Finance and elections are for anyone in a school (/eleccion sends users without one home).
-const schoolModules: (Module & { to: string })[] = [
-  { title: "Finanzas", text: "Ingresos y gastos del centro, con comprobantes.", icon: "wallet", to: "/caja" },
-  { title: "Elecciones", text: "Votación desde el celular, con voto secreto.", icon: "ballot", to: "/eleccion" },
-];
+function eventDate(day: string) {
+  const instant = fromLocalInput(day + "T12:00");
+  const weekday = new Date(instant).toLocaleDateString("es-AR", { weekday: "long", timeZone: "UTC" });
+  return weekday.charAt(0).toUpperCase() + weekday.slice(1) + " " + formatLongDate(instant);
+}
 
 function VerifyEmailBanner({ email }: { email: string }) {
   const [status, setStatus] = useState<Status>(null);
@@ -53,116 +63,104 @@ function VerifyEmailBanner({ email }: { email: string }) {
 export function Home() {
   useDocumentTitle("Inicio");
   const me = useMe();
+  const officer = hasRole(me, "officer");
+  const admin = hasRole(me, "school_admin");
+  const fair = (officer || admin) && typeof __PATIO_PREVIEW__ !== "undefined" ? __PATIO_PREVIEW__ : null;
+  const shortcuts: Omit<Task, "icon">[] = [];
+  if (admin) {
+    shortcuts.push({ title: "Padrón", text: "Cargá el padrón y entregá códigos de acceso.", to: "/padron" });
+  }
+  if (officer || admin) {
+    shortcuts.push({ title: "Calendario", text: "Revisá las actividades y los avisos del ciclo.", to: "/calendario" });
+  }
+  const tasks: (Task & { icon: keyof typeof illustrations })[] = [];
+  if (me.role !== null) {
+    tasks.push(
+      { title: "Elección", text: "Consultá el estado de la elección.", icon: "ballot", to: "/eleccion" },
+      {
+        title: "Caja",
+        text: officer ? "Registrá ingresos y gastos del centro." : "Consultá las rendiciones de cuentas del centro.",
+        icon: "wallet",
+        to: "/caja",
+      },
+    );
+  }
+  if (canReadNotes(me)) {
+    tasks.push({
+      title: "Notas",
+      text: officer ? "Prepará notas y descargalas en Word." : "Consultá el registro y descargá las notas en Word.",
+      icon: "note",
+      to: "/notas",
+    });
+  }
+  if (officer || admin) {
+    tasks.push({ title: "Ranking", text: "Revisá los puntos por curso y etapa.", icon: "trophy", to: "/ranking" });
+  }
+
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Inicio">¡Hola!</PageTitle>
-          <p className="page-header__school">
-            {me.tenantName !== null && me.role ? (
-              <>
-                <bdi>{me.tenantName}</bdi> · {roleLabels(me)}
-              </>
-            ) : (
-              "Sin escuela"
-            )}
-          </p>
-        </div>
-      </header>
-
-      {!me.emailVerified && <VerifyEmailBanner email={me.email} />}
-
-      {me.role === null && (
-        <section className="banner" aria-labelledby="no-school-title">
-          <Icon name="alert" />
-          <div className="banner__body">
-            <h2 id="no-school-title">Todavía no estás en ninguna escuela</h2>
-            <p>Si tu escuela te dio un código de acceso, canjealo para sumarte.</p>
-          </div>
-          <Link className="button button--primary" to="/alta">
-            Canjear código
-          </Link>
-        </section>
-      )}
-
-      <section aria-labelledby="modules-title">
-        <h2 id="modules-title" className="section-title">
-          Módulos
-        </h2>
-        <ul className="cards">
-          {hasRole(me, "school_admin") && (
-            <li>
-              <Link to="/padron" className="card card--link">
-                <span className="card__icon">
-                  <Icon name="users" />
-                </span>
-                <span className="card__title">Padrón</span>
-                <span className="card__text">Cargá el padrón y entregá los códigos de acceso.</span>
-                <span className="card__cta">
-                  Abrir <Icon name="arrow" />
-                </span>
+      <p className="patio__school page-header__school">
+        {me.tenantName !== null && me.role ? (
+          <>
+            <bdi>{me.tenantName}</bdi><span className="visually-hidden"> · </span>{roleLabels(me)}
+          </>
+        ) : (
+          "Sin escuela"
+        )}
+      </p>
+      <div className="patio">
+        <div className="patio__feature">
+          <div className="patio__copy">
+            {shortcuts.map(({ title, text, to }) => (
+              <Link key={to} to={to} className="patio__shortcut" aria-label={title} aria-describedby={to.slice(1)}>
+                <strong>{title}</strong>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 17 17 3M4 3h13v13" stroke="currentColor" strokeWidth="2.5" fill="none" />
+                </svg>
+                <span className="visually-hidden" id={to.slice(1)}>{text}</span>
               </Link>
-            </li>
-          )}
-          {(hasRole(me, "officer") || hasRole(me, "school_admin")) && (
-            <>
-              <li>
-                <Link to="/calendario" className="card card--link">
-                  <span className="card__icon">
-                    <Icon name="calendar" />
-                  </span>
-                  <span className="card__title">Calendario</span>
-                  <span className="card__text">Actividades del ciclo lectivo, publicación y avisos.</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
-              <li>
-                <Link to="/ranking" className="card card--link">
-                  <span className="card__icon">
-                    <Icon name="trophy" />
-                  </span>
-                  <span className="card__title">Ranking</span>
-                  <span className="card__text">Cursos, etapas, puntos y tabla intercursos.</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
-            </>
-          )}
-          {me.role !== null &&
-            schoolModules.map((module) => (
-              <li key={module.title}>
-                <Link to={module.to} className="card card--link">
-                  <span className="card__icon">
-                    <Icon name={module.icon} />
-                  </span>
-                  <span className="card__title">{module.title}</span>
-                  <span className="card__text">{module.text}</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
             ))}
-          {canReadNotes(me) && (
-            <li>
-              <Link to="/notas" className="card card--link">
-                <span className="card__icon"><Icon name="note" /></span>
-                <span className="card__title">Notas</span>
-                <span className="card__text">
-                  {hasRole(me, "officer")
-                    ? "Prepará solicitudes, invitaciones e informes y descargalos en Word."
-                    : "Consultá el registro y descargá las notas en Word."}
-                </span>
-                <span className="card__cta">Abrir <Icon name="arrow" /></span>
+            <PageTitle>{fair ? fair.title : "¡Hola!"}</PageTitle>
+            {fair && (
+              <>
+                <time dateTime={fair.startsOn}>{eventDate(fair.startsOn)}</time>
+                <p className="patio__when">{fair.startTime} a {fair.endTime} <span>{fair.location}</span></p>
+                <p className="patio__invite">{fair.description}</p>
+              </>
+            )}
+          </div>
+          <Schoolyard />
+          <Wave />
+        </div>
+
+        {!me.emailVerified && <VerifyEmailBanner email={me.email} />}
+
+        {me.role === null && (
+          <section className="banner" aria-labelledby="no-school-title">
+            <Icon name="alert" />
+            <div className="banner__body">
+              <h2 id="no-school-title">Todavía no estás en ninguna escuela</h2>
+              <p>Si tu escuela te dio un código de acceso, canjealo para sumarte.</p>
+            </div>
+            <Link className="button button--primary" to="/alta">
+              Canjear código
+            </Link>
+          </section>
+        )}
+
+        {tasks.length > 0 && (
+          <section className="patio__dock" aria-labelledby="modules-title">
+            <h2 id="modules-title" className="visually-hidden">Accesos rápidos</h2>
+            {tasks.map(({ title, text, icon, to }) => (
+              <Link key={to} to={to} className="patio__task" aria-label={title} aria-describedby={icon}>
+                {illustrations[icon]}
+                <strong>{title}</strong>
+                <span id={icon}>{text}</span>
               </Link>
-            </li>
-          )}
-        </ul>
-      </section>
+            ))}
+          </section>
+        )}
+      </div>
     </>
   );
 }

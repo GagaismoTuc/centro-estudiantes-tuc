@@ -15,6 +15,7 @@ import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { Field, FormStatus, useFormErrors, type Status } from "../components/Form.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import {
   calculateDueAmount,
   calculatePricePerPerson,
@@ -739,14 +740,11 @@ export function Calculator() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Comisión directiva">Calculadora</PageTitle>
-          <p className="page-header__school">
-            Cálculos rápidos para organizar actividades y ventas. Los datos no se guardan ni tocan la caja.
-          </p>
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Comisión directiva"
+        title="Calculadora"
+        description="Cálculos rápidos para organizar actividades y ventas. Los datos no se guardan ni tocan la caja."
+      />
       <p><Link to="/presupuestos">Presupuestos de evento</Link></p>
       <div className="calc-grid">
         <PricePerPersonCard />

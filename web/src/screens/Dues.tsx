@@ -14,6 +14,7 @@ import {
   type DueSummary,
   type MyDue,
 } from "../api/dues.ts";
+import type { MoneyResult } from "../api/money.ts";
 import { errorMessage, type ErrorContext } from "../api/errors.ts";
 import { canReadDues, hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -235,6 +236,63 @@ function ExemptForm({ member, busy, form, onSubmit, onCancel }: ExemptFormProps)
   );
 }
 
+function useDueList<T>(enabled: boolean, request: () => Promise<MoneyResult<T[]>>, onFailure: (code: string) => void) {
+  const [data, setData] = useState<T[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const version = useRef(0);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    const current = ++version.current;
+    setError(null);
+    const result = await request();
+    if (version.current !== current) return;
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      onFailure(result.code);
+      setError(errorMessage(result.code));
+    }
+  }, [enabled, request, onFailure]);
+
+  useEffect(() => {
+    void reload();
+    return () => {
+      version.current++;
+    };
+  }, [reload]);
+
+  return { data, error, reload };
+}
+
+function ListFeedback({ list, label, busy }: {
+  list: { data: unknown[] | null; error: string | null; reload: () => Promise<void> };
+  label: string;
+  busy: boolean;
+}) {
+  if (!list.error) return list.data === null ? <p role="status">Cargando…</p> : null;
+  return (
+    <>
+      <div className="form-status" data-tone="error" role="alert">
+        <p>No pudimos {list.data ? "actualizar" : "cargar"} {label}. {list.error}</p>
+      </div>
+      <div className="panel__actions">
+        <button
+          type="button"
+          className="button button--secondary"
+          disabled={busy}
+          onClick={(event) => {
+            event.currentTarget.closest("section")?.focus();
+            void list.reload();
+          }}
+        >
+          Reintentar cargar {label}
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function Dues() {
   const me = useMe();
   const { refresh } = useSession();
@@ -243,8 +301,14 @@ export function Dues() {
   const showMine = hasRole(me, "student") || isOfficer;
   useDocumentTitle(canReadFull ? "Cuotas" : "Mis cuotas");
 
-  const [dues, setDues] = useState<DueSummary[] | null>(null);
-  const [mine, setMine] = useState<MyDue[] | null>(null);
+  const refreshIfNeeded = useCallback((code: string) => {
+    if (code === "mfa_required" || code === "unauthenticated") void refresh();
+  }, [refresh]);
+
+  const fullList = useDueList(canReadFull, listDues, refreshIfNeeded);
+  const personalList = useDueList(showMine, listMyDues, refreshIfNeeded);
+  const dues = fullList.data;
+  const mine = personalList.data;
   const [detail, setDetail] = useState<DueDetail | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<DueSummary | null>(null);
@@ -264,31 +328,16 @@ export function Dues() {
 
   const failed = useCallback(
     (code: string, targetForm?: ReturnType<typeof useFormErrors>, context?: ErrorContext) => {
-      if (code === "mfa_required" || code === "unauthenticated") void refresh();
+      refreshIfNeeded(code);
       setStatus({ tone: "error", text: errorMessage(code, context) });
       targetForm?.failed(code);
     },
-    [refresh],
+    [refreshIfNeeded],
   );
 
-  const load = useCallback(async () => {
-    const [fullResult, mineResult] = await Promise.all([
-      canReadFull ? listDues() : Promise.resolve(null),
-      showMine ? listMyDues() : Promise.resolve(null),
-    ]);
-    if (fullResult) {
-      if (fullResult.ok) setDues(fullResult.data);
-      else failed(fullResult.code);
-    }
-    if (mineResult) {
-      if (mineResult.ok) setMine(mineResult.data);
-      else failed(mineResult.code);
-    }
-  }, [canReadFull, showMine, failed]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  async function load() {
+    await Promise.all([fullList.reload(), personalList.reload()]);
+  }
 
   async function handleCreate(values: { name: string; amountCents: string; dueDate: string }) {
     if (pending.current) return;
@@ -474,11 +523,10 @@ export function Dues() {
       )}
 
       {canReadFull && (
-        <section className="panel">
+        <section className="panel" tabIndex={-1} aria-label="Listado de cuotas">
           <h2>Listado de cuotas</h2>
-          {dues === null ? (
-            <p>Cargando…</p>
-          ) : dues.length === 0 ? (
+          <ListFeedback list={fullList} label="el listado de cuotas" busy={busy} />
+          {dues === null ? null : dues.length === 0 ? (
             <p>Todavía no hay cuotas.</p>
           ) : (
             <ul className="plain-list">
@@ -668,11 +716,10 @@ export function Dues() {
       )}
 
       {showMine && (
-        <section className="panel">
+        <section className="panel" tabIndex={-1} aria-label="Mis cuotas">
           {canReadFull && <h2>Mis cuotas</h2>}
-          {mine === null ? (
-            <p>Cargando…</p>
-          ) : mine.length === 0 ? (
+          <ListFeedback list={personalList} label="tus cuotas" busy={busy} />
+          {mine === null ? null : mine.length === 0 ? (
             <p>Todavía no tenés cuotas asignadas.</p>
           ) : (
             <ul className="plain-list">

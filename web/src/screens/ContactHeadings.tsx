@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { FormStatus, SubmitButton, type Status } from "../components/Form.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { Link } from "../lib/router.tsx";
 
 type Heading = components["schemas"]["ContactHeading"];
@@ -190,19 +191,15 @@ export function ContactHeadings() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Contactos">Rubros</PageTitle>
-          <p className="page-header__school">
-            Organizá los rubros del directorio. Si un rubro ya tiene contactos, archivalo en lugar de borrarlo.
-          </p>
-        </div>
-        <div className="page-actions">
-          <Link className="button button--secondary" to="/contactos">
-            Volver a contactos
-          </Link>
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Contactos"
+        title="Rubros"
+        description="Organizá los rubros del directorio. Si un rubro ya tiene contactos, archivalo en lugar de borrarlo."
+      >
+        <Link className="button button--secondary" to="/contactos">
+          Volver a contactos
+        </Link>
+      </SchoolPageHeader>
 
       <FormStatus status={status} ref={statusRef} />
 
