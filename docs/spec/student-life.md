@@ -73,6 +73,13 @@ Extend the platform with four cohesive student-life modules — **Inter-course r
 33. As a community member on the public portal, I want to view upcoming and past published (and cancelled) Events for a School year and filter them by category, so that I can plan my participation easily.
 34. As a community member, I want each Calendar Event to indicate whether it awards ranking points and link directly to its Ranking stage or Schedule when present, so that I can navigate seamlessly between calendar, schedule and standings.
 
+#### Featured Calendar Event on Inicio (target behavior for #216)
+
+- **Selection:** An authorized Calendar organizer can feature one Event per School and active School year or clear the choice. Only published, ongoing or upcoming Events visible to the viewer in that School and year qualify. A valid choice takes precedence. Clearing it, ending, cancellation, removal or loss of visibility restores automatic selection for that viewer without exposing restricted details.
+- **Automatic order:** Prefer the ongoing Event that started most recently; otherwise choose the next to start. Break equal starts by title, then ID. Use Tucumán local time. Without an end time, an Event remains eligible through its last day.
+- **Presentation:** Update the illustration, background accents, title, date, time, venue and action together. Use original, locally bundled category vectors: books for `Feria del libro`, generic sports art for `Deportiva` unless the organizer selects the optional `Fútbol` sport (pitch and ball), and neutral School art for an unknown category. Keep the logo, typography, navigation, permissions and shortcut positions unchanged.
+- **Action:** `Ver fixture` opens the Event's Schedule only if it exists and the viewer can see it. Otherwise `Ver calendario` opens the Calendar. With no eligible Event, show neutral School art and `Ver calendario` without stale dates or invented activities. Keep essential information readable without artwork or color cues and actions keyboard-accessible on mobile and desktop in both themes.
+
 ### Event schedules (Semana del Estudiante and other events)
 
 35. As an Officer, I want to enable a Schedule on any Calendar Event (single-day or multi-day, such as the Semana del Estudiante or school anniversary), so that the schedule capability works for every major event without special-casing one name.
