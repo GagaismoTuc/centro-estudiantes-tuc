@@ -1,0 +1,39 @@
+.patio .patio__feature {
+  --scene-color: var(--art-lilac);
+  background: linear-gradient(var(--peach), color-mix(in srgb, var(--peach), var(--scene-color) 17%));
+
+  &[data-accent="books"] { --scene-color: var(--art-orange); }
+  &[data-accent="football"] { --scene-color: #45b797; }
+  &[data-accent="sports"] { --scene-color: var(--art-butter); }
+  &[data-accent="solidarity"] { --scene-color: var(--art-berry); }
+  &[data-accent="kite"] { --scene-color: var(--art-rose); }
+
+  .patio__copy {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .patio__details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+    font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+
+    p { margin: 0; }
+  }
+
+  .patio__action {
+    margin-top: 1rem;
+    font-size: 1rem;
+
+    &:hover { text-decoration: underline; text-underline-offset: .2em; }
+  }
+
+  @media (width > 46rem) {
+    .patio__scene { width: min(51%, 910px); }
+  }
+
+  @media (width <= 46rem) {
+    .patio__scene { height: auto; margin-top: .75rem; }
+  }
+}
