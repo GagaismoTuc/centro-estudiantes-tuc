@@ -121,6 +121,14 @@ a {
   white-space: nowrap !important;
 }
 
+.auth__links > :is(a, .text-button),
+:is(.page-header, .content) > a:not([class]),
+.content > p > a:only-child:not([class], [download]) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
 .skip-link {
   position: absolute;
   inset-block-start: 0.5rem;
@@ -267,24 +275,12 @@ form {
   font-size: 0.8125rem;
 }
 
-input:where([type="text"], [type="email"], [type="password"], [type="tel"], [type="date"], [type="datetime-local"], :not([type])),
+input:where([type="text"], [type="email"], [type="password"], [type="tel"], [type="number"], [type="time"], [type="date"], [type="datetime-local"], :not([type])),
+select,
 textarea {
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 2.875rem;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--input-border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: max(1rem, 1em); /* ≥16px: no iOS zoom on focus */
-  transition: border-color 150ms ease;
-}
-select {
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: 2.875rem;
+  min-block-size: var(--field-height, 2.875rem);
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--input-border);
   border-radius: var(--radius);
@@ -307,9 +303,8 @@ input:user-invalid {
   text-transform: uppercase;
 }
 @media (pointer: coarse) {
-  input:where([type="text"], [type="email"], [type="password"], [type="tel"], [type="date"], [type="datetime-local"], :not([type])),
-  select {
-    min-block-size: 3.25rem;
+  :root {
+    --field-height: 3.25rem;
   }
 }
 
@@ -532,6 +527,7 @@ input:user-invalid {
   position: sticky;
   inset-block-start: 0;
   block-size: 100svh;
+  overflow-y: auto;
   border-inline-end: 1px solid var(--border);
   background: var(--surface);
 }
@@ -539,9 +535,8 @@ input:user-invalid {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  block-size: 100%;
+  min-block-size: 100%;
   padding: 1rem 0.75rem;
-  overflow-y: auto;
 }
 .sidebar__brand {
   display: flex;
@@ -871,7 +866,6 @@ input:user-invalid {
   cursor: not-allowed;
 }
 
-/* Always three in a row (never 2 + 1); compact on narrow phones. */
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -902,15 +896,20 @@ input:user-invalid {
 }
 @media (max-width: 30rem) {
   .stats {
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
   }
   .stats > div {
-    align-content: space-between;
-    padding: 0.625rem 0.625rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.875rem;
   }
   .stats dt {
-    font-size: 0.625rem;
-    letter-spacing: 0.04em;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    overflow-wrap: anywhere;
   }
   .stats dd {
     font-size: 1.25rem;
@@ -1274,6 +1273,13 @@ input[type="search"] {
   color: var(--text);
   scroll-snap-align: start;
   scrollbar-width: none;
+}
+.drawer__sheet .sidebar__brand {
+  padding-inline-end: 3.25rem;
+  overflow-wrap: anywhere;
+}
+.drawer__sheet .nav__item {
+  min-block-size: 2.75rem;
 }
 .drawer__close {
   position: absolute;
