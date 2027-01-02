@@ -1,9 +1,9 @@
-import { useEffect, useRef, type JSX } from "react";
+import { useLayoutEffect, useRef, type JSX } from "react";
 import { errorMessage } from "./api/errors.ts";
 import { canReadNotes, hasRole, homeFor, SessionProvider, useSession } from "./auth/session.tsx";
 import { AppShell } from "./components/AppShell.tsx";
 import { AuthLayout } from "./components/AuthLayout.tsx";
-import { PageTitle, useDocumentTitle } from "./components/Page.tsx";
+import { useDocumentTitle } from "./components/Page.tsx";
 import { captureFragmentToken } from "./lib/fragment.ts";
 import { destinationFor, readNext, safeNext, withNext } from "./lib/next.ts";
 import { Redirect, usePathname, usePathnameSelector } from "./lib/router.tsx";
@@ -139,13 +139,15 @@ function Routes() {
 function SessionError({ code }: { code: string }) {
   useDocumentTitle("No pudimos cargar la página");
   const message = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     message.current?.focus();
   }, []);
   const { refresh } = useSession();
   return (
     <AuthLayout>
-      <PageTitle>No pudimos cargar la página</PageTitle>
+      <div className="page-title">
+        <h1>No pudimos cargar la página</h1>
+      </div>
       <p className="lead" role="alert" tabIndex={-1} ref={message}>
         No pudimos verificar tu sesión. <span>{errorMessage(code)}</span>
       </p>
