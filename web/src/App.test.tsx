@@ -186,7 +186,7 @@ describe("school name", () => {
     const sidebar = await screen.findByRole("complementary", { name: "Barra lateral" });
     const name = within(sidebar).getByText("Escuela Demo Tucumán");
     expect(name.tagName).toBe("BDI");
-    expect(within(sidebar).getByText("Centro de Estudiantes")).toBeTruthy();
+    expect(within(sidebar).getByText("Centro de Estudiantes").textContent).toBe("Centro de Estudiantes Tuc");
     expect(within(topbar()).getByText("Escuela Demo Tucumán").tagName).toBe("BDI");
   });
 
@@ -219,7 +219,8 @@ describe("Inicio", () => {
     const main = await screen.findByRole("main");
     await within(main).findByRole("heading", { name: "¡Hola!" });
     expect(byText(main, "Escuela Demo Tucum\u00e1n \u00b7 Administrador de la escuela")).toBeTruthy();
-    expect(within(main).getByRole("link", { name: /Padrón/ })).toBeTruthy();
+    expect(within(main).getAllByRole("link")[0]).toBe(within(main).getByRole("link", { name: /Padrón/ }));
+    expect(within(main).getByRole("link", { name: /Padrón/ }).getAttribute("href")).toBe("/padron");
     expect(within(main).getByRole("link", { name: /Notas/ }).getAttribute("href")).toBe("/notas");
 
     const banner = within(main).getByRole("region", { name: "Verificá tu mail" });
@@ -256,25 +257,26 @@ describe("Inicio", () => {
     expect(screen.queryByText(/Escuela Demo/)).toBeNull();
   });
 
-  test("R4 (#134) Finanzas and Elecciones link to their screens for anyone in a school", async () => {
+  test("R4 (#134) Caja and Elección link to their screens for anyone in a school", async () => {
     mockApi({ "GET /auth/me": ok(me()) });
     renderAt("/");
     const main = await screen.findByRole("main");
     await within(main).findByRole("heading", { name: "¡Hola!" });
-    expect(within(main).getByRole("link", { name: /Finanzas/ }).getAttribute("href")).toBe("/caja");
-    expect(within(main).getByRole("link", { name: /Elecciones/ }).getAttribute("href")).toBe("/eleccion");
+    expect(within(main).getByRole("link", { name: /Caja/ }).getAttribute("href")).toBe("/caja");
+    expect(within(main).getByRole("link", { name: /Elección/ }).getAttribute("href")).toBe("/eleccion");
+    expect(within(main).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/eleccion", "/caja"]);
     expect(within(main).queryByText("Notas")).toBeNull();
     expect(within(main).queryByText("Próximamente")).toBeNull();
   });
 
-  test("R4 (#134) without a school Finanzas and Elecciones are not offered", async () => {
+  test("R4 (#134) without a school Caja and Elección are not offered", async () => {
     mockApi({ "GET /auth/me": ok(me({ tenantId: null, tenantName: null, role: null })) });
     renderAt("/");
     const main = await screen.findByRole("main");
     await within(main).findByRole("heading", { name: "¡Hola!" });
-    expect(within(main).queryByRole("link", { name: /Finanzas/ })).toBeNull();
-    expect(within(main).queryByRole("link", { name: /Elecciones/ })).toBeNull();
-    expect(within(main).queryByText("Finanzas")).toBeNull();
+    expect(within(main).queryByRole("link", { name: /Caja/ })).toBeNull();
+    expect(within(main).queryByRole("link", { name: /Elección/ })).toBeNull();
+    expect(within(main).queryByText("Caja")).toBeNull();
   });
 
   test("an API outage on start shows a retry message instead of a blank page", async () => {

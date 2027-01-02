@@ -27,9 +27,8 @@
   gap: 0.5rem;
   padding: 0.85rem 1rem;
   border: 1px solid var(--ok);
-  border-left: 4px solid var(--ok);
   border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  background: var(--ok-bg);
 }
 
 .ranking-champion-banner__label {
@@ -59,7 +58,6 @@
   gap: 0.75rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--border);
-  border-left: 4px solid var(--course-color, var(--border));
   border-radius: 0.5rem;
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -67,8 +65,15 @@
 
 .ranking-board__item[data-top="1"] {
   border-color: var(--accent);
-  border-left-width: 5px;
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.ranking-board__item[data-top="1"] .ranking-board__rank {
+  width: fit-content;
+  padding: 0.125rem 0.5rem;
+  background: var(--sun);
+  color: var(--navy);
+  text-align: center;
 }
 
 .ranking-board__item[data-top="2"],
@@ -323,7 +328,7 @@
 
 .ranking-breakdown__stage[data-highlighted="true"] {
   border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .ranking-breakdown__group {
@@ -365,8 +370,7 @@
 .ranking-notice {
   margin: 0;
   padding: 0.75rem 0.9rem;
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
+  border: 1px solid var(--accent);
   border-radius: 0.5rem;
   background: var(--surface-2);
 }

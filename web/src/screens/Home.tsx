@@ -4,17 +4,9 @@ import { apiClient } from "../api/client.ts";
 import { errorMessage } from "../api/errors.ts";
 import { canReadNotes, hasRole, roleLabels, useMe } from "../auth/session.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
-import { Icon, type IconName } from "../components/Icon.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { Icon } from "../components/Icon.tsx";
+import { PageTitle, TaskList, type Task, useDocumentTitle } from "../components/Page.tsx";
 import { Link } from "../lib/router.tsx";
-
-type Module = { title: string; text: string; icon: IconName };
-
-// Finance and elections are for anyone in a school (/eleccion sends users without one home).
-const schoolModules: (Module & { to: string })[] = [
-  { title: "Finanzas", text: "Ingresos y gastos del centro, con comprobantes.", icon: "wallet", to: "/caja" },
-  { title: "Elecciones", text: "Votación desde el celular, con voto secreto.", icon: "ballot", to: "/eleccion" },
-];
 
 function VerifyEmailBanner({ email }: { email: string }) {
   const [status, setStatus] = useState<Status>(null);
@@ -53,15 +45,47 @@ function VerifyEmailBanner({ email }: { email: string }) {
 export function Home() {
   useDocumentTitle("Inicio");
   const me = useMe();
+  const officer = hasRole(me, "officer");
+  const admin = hasRole(me, "school_admin");
+  const tasks: Task[] = [];
+  if (admin) {
+    tasks.push({ title: "Padrón", text: "Cargá el padrón y entregá códigos de acceso.", icon: "users", to: "/padron" });
+  }
+  if (officer || admin) {
+    tasks.push({ title: "Calendario", text: "Revisá las actividades y los avisos del ciclo.", icon: "calendar", to: "/calendario" });
+  }
+  if (me.role !== null) {
+    tasks.push(
+      { title: "Elección", text: "Consultá el estado de la elección.", icon: "ballot", to: "/eleccion" },
+      {
+        title: "Caja",
+        text: officer ? "Registrá ingresos y gastos del centro." : "Consultá las rendiciones de cuentas del centro.",
+        icon: "wallet",
+        to: "/caja",
+      },
+    );
+  }
+  if (canReadNotes(me)) {
+    tasks.push({
+      title: "Notas",
+      text: officer ? "Prepará notas y descargalas en Word." : "Consultá el registro y descargá las notas en Word.",
+      icon: "note",
+      to: "/notas",
+    });
+  }
+  if (officer || admin) {
+    tasks.push({ title: "Ranking", text: "Revisá los puntos por curso y etapa.", icon: "trophy", to: "/ranking" });
+  }
+
   return (
     <>
-      <header className="page-header">
+      <header className="page-header home-header">
         <div>
-          <PageTitle eyebrow="Inicio">¡Hola!</PageTitle>
+          <PageTitle>¡Hola!</PageTitle>
           <p className="page-header__school">
             {me.tenantName !== null && me.role ? (
               <>
-                <bdi>{me.tenantName}</bdi> · {roleLabels(me)}
+                <bdi>{me.tenantName}</bdi><span className="visually-hidden"> · </span>{roleLabels(me)}
               </>
             ) : (
               "Sin escuela"
@@ -85,84 +109,12 @@ export function Home() {
         </section>
       )}
 
-      <section aria-labelledby="modules-title">
-        <h2 id="modules-title" className="section-title">
-          Módulos
-        </h2>
-        <ul className="cards">
-          {hasRole(me, "school_admin") && (
-            <li>
-              <Link to="/padron" className="card card--link">
-                <span className="card__icon">
-                  <Icon name="users" />
-                </span>
-                <span className="card__title">Padrón</span>
-                <span className="card__text">Cargá el padrón y entregá los códigos de acceso.</span>
-                <span className="card__cta">
-                  Abrir <Icon name="arrow" />
-                </span>
-              </Link>
-            </li>
-          )}
-          {(hasRole(me, "officer") || hasRole(me, "school_admin")) && (
-            <>
-              <li>
-                <Link to="/calendario" className="card card--link">
-                  <span className="card__icon">
-                    <Icon name="calendar" />
-                  </span>
-                  <span className="card__title">Calendario</span>
-                  <span className="card__text">Actividades del ciclo lectivo, publicación y avisos.</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
-              <li>
-                <Link to="/ranking" className="card card--link">
-                  <span className="card__icon">
-                    <Icon name="trophy" />
-                  </span>
-                  <span className="card__title">Ranking</span>
-                  <span className="card__text">Cursos, etapas, puntos y tabla intercursos.</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
-            </>
-          )}
-          {me.role !== null &&
-            schoolModules.map((module) => (
-              <li key={module.title}>
-                <Link to={module.to} className="card card--link">
-                  <span className="card__icon">
-                    <Icon name={module.icon} />
-                  </span>
-                  <span className="card__title">{module.title}</span>
-                  <span className="card__text">{module.text}</span>
-                  <span className="card__cta">
-                    Abrir <Icon name="arrow" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          {canReadNotes(me) && (
-            <li>
-              <Link to="/notas" className="card card--link">
-                <span className="card__icon"><Icon name="note" /></span>
-                <span className="card__title">Notas</span>
-                <span className="card__text">
-                  {hasRole(me, "officer")
-                    ? "Prepará solicitudes, invitaciones e informes y descargalos en Word."
-                    : "Consultá el registro y descargá las notas en Word."}
-                </span>
-                <span className="card__cta">Abrir <Icon name="arrow" /></span>
-              </Link>
-            </li>
-          )}
-        </ul>
-      </section>
+      {tasks.length > 0 && (
+        <section aria-labelledby="modules-title">
+          <h2 id="modules-title" className="section-title">Accesos rápidos</h2>
+          <TaskList tasks={tasks} />
+        </section>
+      )}
     </>
   );
 }

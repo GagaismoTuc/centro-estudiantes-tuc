@@ -102,7 +102,9 @@ describe("public School portal (/escuela/:slug)", () => {
 
     const select = (await screen.findByLabelText("Ciclo lectivo")) as HTMLSelectElement;
     expect(select.value).toBe("y-2026");
-    expect(screen.getByText(/Ciclo lectivo vigente/i)).toBeTruthy();
+    expect(select.selectedOptions[0]?.textContent).toBe("2026 (Vigente)");
+    expect(screen.getByText("Activo")).toBeTruthy();
+    expect(screen.queryByText(/Ciclo lectivo vigente/i)).toBeNull();
 
     fireEvent.change(select, { target: { value: "y-2025" } });
     await waitFor(() => expect(window.location.search).toBe("?ciclo=y-2025"));
@@ -159,6 +161,17 @@ describe("public School portal (/escuela/:slug)", () => {
     renderAt("/escuela/con-rendicion");
     expect(await screen.findByRole("heading", { level: 1, name: "Colegio Transparente" })).toBeTruthy();
     const sections = screen.getByRole("region", { name: "Secciones del portal" });
+    expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+      "#contenido",
+      "/escuela/con-rendicion?ciclo=y-2026",
+      "/escuela/con-rendicion/calendario?ciclo=y-2026",
+      "/escuela/con-rendicion/cronogramas?ciclo=y-2026",
+      "/escuela/con-rendicion/rendicion?ciclo=y-2026",
+      "/escuela/con-rendicion/ranking?ciclo=y-2026",
+    ]);
+    expect(screen.getAllByRole("region").indexOf(sections)).toBeLessThan(
+      screen.getAllByRole("region").indexOf(screen.getByRole("region", { name: "Ranking intercursos" })),
+    );
     expect(within(sections).getByRole("heading", { name: "Ranking" })).toBeTruthy();
     expect(within(sections).getByRole("heading", { name: "Calendario" })).toBeTruthy();
     expect(within(sections).getByRole("heading", { name: "Cronogramas" })).toBeTruthy();
