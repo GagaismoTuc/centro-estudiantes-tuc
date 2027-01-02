@@ -202,6 +202,8 @@ const replies = new Map([
   ["/api/finance/categories", categories],
   ["/api/finance/balance", { balanceCents }],
   ["/api/finance/entries", transactions],
+  ["/api/finance/entries/entry-materials/receipts", []],
+  ["/api/finance/entries/entry-sales/receipts", []],
   ["/api/finance/dues/mine", []],
   ["/api/finance/dues", [due]],
   ["/api/finance/dues/library", {
