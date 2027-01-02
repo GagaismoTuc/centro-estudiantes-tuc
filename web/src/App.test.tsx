@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import themeScript from "../public/theme.js?raw";
 import { App } from "./App.tsx";
+import type { components } from "./api/schema.gen.ts";
 import { guardLeave } from "./lib/router.tsx";
 import { THEME_KEY } from "./lib/theme.ts";
 import css from "./styles.css?raw";
@@ -218,47 +219,142 @@ describe("school name", () => {
 
 describe("Inicio", () => {
   const fair = {
-    title: "Feria del libro", startsOn: "2027-01-05", startTime: "10:00", endTime: "12:00",
-    location: "Patio central", description: "Traé un libro para intercambiar con otros cursos.",
-  };
+    id: "fair", title: "Feria del libro", category: "cultural", sport: null, hasSchedule: false,
+    startsOn: "2027-01-05", endsOn: "2027-01-05", startTime: "10:00", endTime: "12:00", location: "Patio central",
+  } satisfies components["schemas"]["FeaturedEvent"];
+  const cup = {
+    id: "cup", title: "Torneo de fútbol", category: "deportiva", sport: "football", hasSchedule: true,
+    startsOn: "2027-03-10", endsOn: "2027-03-10", startTime: "15:30", endTime: null, location: "Cancha norte",
+  } satisfies components["schemas"]["FeaturedEvent"];
 
-  afterEach(() => vi.unstubAllGlobals());
+  function expectScene(scene: string) {
+    const scenes = screen.getByRole("main").querySelectorAll("svg[data-scene]");
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0]?.getAttribute("data-scene")).toBe(scene);
+    expect(scenes[0]?.getAttribute("aria-hidden")).toBe("true");
+  }
 
-  test("the local preview features the fair and keeps one calendar and four illustrated destinations", async () => {
-    vi.stubGlobal("__PATIO_PREVIEW__", fair);
-    mockApi({ "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })) });
+  function expectAction(name: string, path: string) {
+    const link = within(screen.getByRole("main")).getByRole("link", { name });
+    expect(link.getAttribute("href")).toBe(path);
+    expect(link.tabIndex).toBe(0);
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    return link;
+  }
+
+  test("the fair, football fixture and empty calendar replace one another on return to Inicio", async () => {
+    const sent = mockApi({
+      "GET /auth/me": ok(me({ role: "officer", mfa: "satisfied" })),
+      "GET /featured-event": [
+        ok({ privateCalendar: true, event: fair }),
+        ok({ privateCalendar: true, event: cup }),
+        ok({ privateCalendar: true }),
+      ],
+      "GET /school-years": ok({ schoolYears: [], canManage: false }),
+    });
     renderAt("/");
-    const main = within(await screen.findByRole("main"));
-    expect(main.getByRole("heading", { level: 1 }).textContent).toBe(fair.title);
+    await screen.findByRole("heading", { level: 1, name: fair.title });
+    const main = within(screen.getByRole("main"));
+    expectScene("books");
     expect(main.getByText("Martes 5 de enero de 2027").getAttribute("datetime")).toBe(fair.startsOn);
-    expect(main.getByText("10:00 a 12:00")).toBeTruthy();
+    expect(main.getByText(/10:00 a 12:00/)).toBeTruthy();
     expect(main.getByText(fair.location)).toBeTruthy();
-    expect(main.getByText(fair.description)).toBeTruthy();
     expect(main.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
-      "/calendario", "/eleccion", "/caja", "/notas", "/ranking",
+      "/calendario", "/calendario", "/eleccion", "/caja", "/notas", "/ranking",
     ]);
     for (const name of ["Elección", "Caja", "Notas", "Ranking"]) {
       expect(main.getByRole("link", { name }).querySelector('svg[aria-hidden="true"][viewBox="0 0 160 108"]')).toBeTruthy();
     }
-    fireEvent.click(main.getByRole("link", { name: "Calendario" }));
-    await expectPath("/calendario");
+
+    async function revisit(link: HTMLElement) {
+      fireEvent.click(link);
+      await expectPath("/calendario");
+      const nav = screen.getByRole("navigation", { name: "Principal" });
+      fireEvent.click(within(nav).getByRole("link", { name: "Inicio" }));
+      await expectPath("/");
+    }
+
+    await revisit(expectAction("Ver calendario", "/calendario"));
+    await screen.findByRole("heading", { level: 1, name: cup.title });
+    expectScene("football");
+    const home = screen.getByRole("main");
+    expect(home.textContent).toMatch(/10 de marzo de 2027/);
+    expect(home.textContent).toContain("15:30");
+    expect(home.textContent).toContain(cup.location);
+    expect(home.textContent).not.toMatch(/Feria del libro|enero|10:00|12:00|Patio central|Ver calendario/);
+    expectAction("Ver fixture", "/eventos/cup/cronograma");
+
+    await revisit(expectAction("Calendario", "/calendario"));
+    await waitFor(() => expect(sentTo(sent, "GET /featured-event")).toHaveLength(3));
+    await screen.findByRole("heading", { level: 1, name: "¡Hola!" });
+    expectScene("school");
+    expect(screen.getByRole("main").textContent).not.toMatch(/Torneo|marzo|15:30|Cancha norte|Ver fixture/);
+    expectAction("Calendario", "/calendario");
   });
 
-  test("the fair is absent without calendar access even in preview", async () => {
-    vi.stubGlobal("__PATIO_PREVIEW__", fair);
-    mockApi({ "GET /auth/me": ok(me()) });
+  test("a football title without the sport marker keeps generic sports artwork", async () => {
+    mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /featured-event": ok({ privateCalendar: false, publicSlug: "sur", event: { ...cup, sport: null } }),
+    });
     renderAt("/");
-    const main = within(await screen.findByRole("main"));
+    await screen.findByRole("heading", { level: 1, name: cup.title });
+    expectScene("sports");
+  });
+
+  test.each([
+    [true, "Ver fixture", "/escuela/sur/eventos/cup/cronograma"],
+    [false, "Ver calendario", "/escuela/sur/calendario"],
+  ] as const)("students use only their school's public destination (visible schedule: %s)", async (hasSchedule, label, path) => {
+    mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /featured-event": ok({ privateCalendar: false, publicSlug: "sur", event: { ...cup, hasSchedule } }),
+    });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: cup.title });
+    expectScene("football");
+    expectAction(label, path);
+    expect(within(screen.getByRole("main")).getAllByRole("link").map(link => link.getAttribute("href")))
+      .toEqual([path, "/eleccion", "/caja"]);
+  });
+
+  test.each([
+    [me(), { privateCalendar: false, publicSlug: "norte" }, "/escuela/norte/calendario"],
+    [me({ role: "veedor", mfa: "satisfied" }), { privateCalendar: true }, "/calendario"],
+  ] as const)("an empty calendar still offers one authorized link for $0.role", async (viewer, destination, path) => {
+    mockApi({ "GET /auth/me": ok(viewer), "GET /featured-event": ok(destination) });
+    renderAt("/");
+    await screen.findByRole("link", { name: "Ver calendario" });
+    expectAction("Ver calendario", path);
+    expectScene("school");
+    const main = within(screen.getByRole("main"));
     expect(main.getByRole("heading", { level: 1 }).textContent).toBe("¡Hola!");
+    expect(main.getAllByRole("link", { name: /calendario|fixture/i })).toHaveLength(1);
+  });
+
+  test.each([
+    ["no destination", ok({ privateCalendar: false })],
+    ["failed request", fail(500, "internal_error")],
+  ] as const)("a student keeps a neutral Inicio and working shortcuts with %s", async (_, reply) => {
+    const sent = mockApi({ "GET /auth/me": ok(me()), "GET /featured-event": reply });
+    renderAt("/");
+    await waitFor(() => expect(sentTo(sent, "GET /featured-event")).toHaveLength(1));
+    await screen.findByRole("heading", { level: 1, name: "¡Hola!" });
+    expectScene("school");
+    const main = within(screen.getByRole("main"));
     expect(main.queryByText(fair.title)).toBeNull();
-    expect(main.queryByRole("link", { name: "Calendario" })).toBeNull();
+    expect(main.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/eleccion", "/caja"]);
   });
 
-  test("outside preview administrators get a greeting and Padrón before Calendario", async () => {
-    mockApi({ "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied" })) });
+  test("administrators get a greeting and Padrón before a single Calendario when no event is eligible", async () => {
+    mockApi({
+      "GET /auth/me": ok(me({ role: "school_admin", mfa: "satisfied" })),
+      "GET /featured-event": ok({ privateCalendar: true }),
+    });
     renderAt("/");
-    const main = within(await screen.findByRole("main"));
-    expect(main.getByRole("heading", { level: 1 }).textContent).toBe("¡Hola!");
+    await screen.findByRole("heading", { level: 1, name: "¡Hola!" });
+    const main = within(screen.getByRole("main"));
     expect(main.queryByText(fair.title)).toBeNull();
     expect(main.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
       "/padron", "/calendario", "/eleccion", "/caja", "/notas", "/ranking",
@@ -303,11 +399,13 @@ describe("Inicio", () => {
     expect(screen.queryByRole("button", { name: "Reenviar" })).toBeNull();
   });
 
-  test("without a school the greeting says so and no school name is shown", async () => {
-    mockApi({ "GET /auth/me": ok(me({ tenantId: null, tenantName: null, role: null })) });
+  test("without a school the greeting says so and skips the featured event request", async () => {
+    const sent = mockApi({ "GET /auth/me": ok(me({ tenantId: null, tenantName: null, role: null })) });
     renderAt("/");
     const main = await screen.findByRole("main");
     await within(main).findByRole("heading", { name: "¡Hola!" });
+    expect(sentTo(sent, "GET /featured-event")).toHaveLength(0);
+    expect(within(main).queryByRole("link", { name: /calendario|fixture/i })).toBeNull();
     expect(byText(main, "Sin escuela")).toBeTruthy();
     expect(screen.queryByText(/Escuela Demo/)).toBeNull();
   });
