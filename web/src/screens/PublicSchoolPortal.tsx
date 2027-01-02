@@ -310,7 +310,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
         </nav>
 
         {(view === "ranking" || (view === "home" && selectedYear)) && (
-          <PublicRanking key={selectedYearId} slug={slug} schoolYear={selectedYear} />
+          <PublicRanking key={`${view}:${selectedYearId}`} slug={slug} schoolYear={selectedYear} />
         )}
 
         {view === "calendario" && <PublicCalendar key={selectedYearId} slug={slug} schoolYear={selectedYear} />}

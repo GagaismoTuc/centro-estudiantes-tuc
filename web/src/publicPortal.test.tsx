@@ -130,6 +130,30 @@ describe("public School portal (/escuela/:slug)", () => {
     expect(sentTo(sent, "GET /auth/me")).toHaveLength(0);
   });
 
+  test("refetches a failed ranking when navigating from Inicio to Ranking in the same cycle", async () => {
+    const ranking = "GET /public/schools/demo/ranking";
+    const sent = mockApi({
+      "GET /public/schools/demo": ok({
+        slug: "demo",
+        schoolName: "Escuela Demo",
+        publicAccountabilityEnabled: false,
+        schoolYears: [year2026],
+      }),
+      [ranking]: [fail(503, "internal_error"), ok({ schoolYearId: year2026.id, standings: [], stages: [] })],
+    });
+    renderAt("/escuela/demo?ciclo=y-2026");
+    await screen.findByRole("alert");
+    const nav = within(screen.getByRole("navigation", { name: "Portal público" }));
+    fireEvent.click(nav.getByRole("link", { name: /^Ranking/ }));
+
+    expect(window.location.pathname).toBe("/escuela/demo/ranking");
+    expect(window.location.search).toBe("?ciclo=y-2026");
+    await waitFor(() => expect(sentTo(sent, ranking)).toHaveLength(2));
+    await screen.findByText("Todavía no hay cursos con puntaje en este ciclo lectivo.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sentTo(sent, "GET /auth/me")).toHaveLength(0);
+  });
+
   test("handles empty schoolYears cleanly and renders Rendición only when enabled", async () => {
     mockApi({
       "GET /public/schools/sin-ciclos": ok({
