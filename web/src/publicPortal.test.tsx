@@ -102,7 +102,9 @@ describe("public School portal (/escuela/:slug)", () => {
 
     const select = (await screen.findByLabelText("Ciclo lectivo")) as HTMLSelectElement;
     expect(select.value).toBe("y-2026");
-    expect(screen.getByText(/Ciclo lectivo vigente/i)).toBeTruthy();
+    expect(select.selectedOptions[0]?.textContent).toBe("2026 (Vigente)");
+    expect(screen.getByText("Activo")).toBeTruthy();
+    expect(screen.queryByText(/Ciclo lectivo vigente/i)).toBeNull();
 
     fireEvent.change(select, { target: { value: "y-2025" } });
     await waitFor(() => expect(window.location.search).toBe("?ciclo=y-2025"));
@@ -125,6 +127,30 @@ describe("public School portal (/escuela/:slug)", () => {
     renderAt("/escuela/comercio-1?ciclo=y-2025");
     const preselected = (await screen.findAllByLabelText("Ciclo lectivo")).at(-1) as HTMLSelectElement;
     expect(preselected.value).toBe("y-2025");
+    expect(sentTo(sent, "GET /auth/me")).toHaveLength(0);
+  });
+
+  test("refetches a failed ranking when navigating from Inicio to Ranking in the same cycle", async () => {
+    const ranking = "GET /public/schools/demo/ranking";
+    const sent = mockApi({
+      "GET /public/schools/demo": ok({
+        slug: "demo",
+        schoolName: "Escuela Demo",
+        publicAccountabilityEnabled: false,
+        schoolYears: [year2026],
+      }),
+      [ranking]: [fail(503, "internal_error"), ok({ schoolYearId: year2026.id, standings: [], stages: [] })],
+    });
+    renderAt("/escuela/demo?ciclo=y-2026");
+    await screen.findByRole("alert");
+    const nav = within(screen.getByRole("navigation", { name: "Portal público" }));
+    fireEvent.click(nav.getByRole("link", { name: /^Ranking/ }));
+
+    expect(window.location.pathname).toBe("/escuela/demo/ranking");
+    expect(window.location.search).toBe("?ciclo=y-2026");
+    await waitFor(() => expect(sentTo(sent, ranking)).toHaveLength(2));
+    await screen.findByText("Todavía no hay cursos con puntaje en este ciclo lectivo.");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(sentTo(sent, "GET /auth/me")).toHaveLength(0);
   });
 
@@ -159,6 +185,17 @@ describe("public School portal (/escuela/:slug)", () => {
     renderAt("/escuela/con-rendicion");
     expect(await screen.findByRole("heading", { level: 1, name: "Colegio Transparente" })).toBeTruthy();
     const sections = screen.getByRole("region", { name: "Secciones del portal" });
+    expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+      "#contenido",
+      "/escuela/con-rendicion?ciclo=y-2026",
+      "/escuela/con-rendicion/calendario?ciclo=y-2026",
+      "/escuela/con-rendicion/cronogramas?ciclo=y-2026",
+      "/escuela/con-rendicion/rendicion?ciclo=y-2026",
+      "/escuela/con-rendicion/ranking?ciclo=y-2026",
+    ]);
+    expect(screen.getAllByRole("region").indexOf(sections)).toBeLessThan(
+      screen.getAllByRole("region").indexOf(screen.getByRole("region", { name: "Ranking intercursos" })),
+    );
     expect(within(sections).getByRole("heading", { name: "Ranking" })).toBeTruthy();
     expect(within(sections).getByRole("heading", { name: "Calendario" })).toBeTruthy();
     expect(within(sections).getByRole("heading", { name: "Cronogramas" })).toBeTruthy();
