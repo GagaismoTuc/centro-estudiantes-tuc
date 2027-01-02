@@ -7,6 +7,7 @@ import { BrandMark, PageTitle, TaskList, type Task, useDocumentTitle, Wordmark }
 import { ThemeSwitch } from "../components/ThemeSwitch.tsx";
 import { formatDate } from "../lib/datetime.ts";
 import { Link, navigate, usePathname, usePathnameSelector } from "../lib/router.tsx";
+import { illustrations } from "./Patio.tsx";
 import { PublicAccountability } from "./PublicAccountability.tsx";
 import { PublicCalendar } from "./PublicCalendar.tsx";
 import { PublicSchedule } from "./PublicSchedule.tsx";
@@ -215,6 +216,17 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
       title: "Calendario",
       text: "Consultá las fechas de las actividades y los avisos.",
       icon: "calendar",
+      illustration: (
+        <svg className="patio__object" viewBox="0 0 160 108" aria-hidden="true">
+          <path fill="var(--art-lilac)" d="M9 84q69-21 145 8l-32 12-97-7z" />
+          <path fill="var(--art-ink)" d="M29 20l99-9 13 77-113 9z" />
+          <path fill="var(--art-paper)" d="M34 35l92-6 8 54-100 9z" />
+          <path fill="var(--art-berry)" d="M25 18l101-9 5 21-104 9z" />
+          <path stroke="var(--art-ink)" strokeWidth="8" d="M49 6l2 19m49-23 2 19" />
+          <path stroke="var(--art-lilac)" strokeWidth="10" strokeDasharray="13 11" d="M48 53l69-6M49 74l69-6" />
+          <circle fill="var(--art-orange)" cx="80" cy="71" r="11" />
+        </svg>
+      ),
       to: calendarHref,
       view: "calendario",
     },
@@ -222,6 +234,17 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
       title: "Cronogramas",
       text: "Elegí un evento para ver horarios, espacios y cruces.",
       icon: "clock",
+      illustration: (
+        <svg className="patio__object" viewBox="0 0 160 108" aria-hidden="true">
+          <path fill="var(--art-orange)" d="M14 98q53-22 135-9l-29 15-94-2z" />
+          <path stroke="var(--art-ink)" strokeWidth="10" d="M53 76L43 96m60-22 13 17" />
+          <circle fill="var(--art-berry)" cx="80" cy="51" r="43" />
+          <circle fill="var(--art-butter)" cx="77" cy="49" r="34" />
+          <path fill="var(--art-lilac)" d="M20 36Q23-2 54 7zm82-30q29-11 34 23z" />
+          <path fill="none" stroke="var(--art-ink)" strokeWidth="7" d="M62 40l15 11 17-24" />
+          <circle fill="var(--art-orange)" cx="77" cy="51" r="6" />
+        </svg>
+      ),
       to: scheduleHref,
       view: "cronogramas",
     },
@@ -231,6 +254,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
       title: "Rendición",
       text: "Revisá los resúmenes de caja que publicó la comisión directiva.",
       icon: "wallet",
+      illustration: illustrations.wallet,
       to: reportsHref,
       view: "rendicion",
     });
@@ -239,6 +263,7 @@ function LoadedSchoolPortal({ slug }: { slug: string }) {
     title: "Ranking",
     text: "Mirá las posiciones y los puntos de cada curso.",
     icon: "trophy",
+      illustration: illustrations.trophy,
     to: rankingHref,
     view: "ranking",
   });

@@ -46,16 +46,16 @@ export function Wordmark() {
   return <span className="wordmark">Centro de Estudiantes <span>Tuc</span></span>;
 }
 
-export type Task = { title: string; text: string; icon: IconName; to: string };
+export type Task = { title: string; text: string; icon: IconName; to: string; illustration?: ReactNode };
 
 export function TaskList({ tasks }: { tasks: Task[] }) {
   const id = useId();
   return (
     <ul className="tasks">
-      {tasks.map(({ title, text, icon, to }, index) => (
+      {tasks.map(({ title, text, icon, to, illustration }, index) => (
         <li key={to}>
           <Link className="task" to={to} aria-label={title} aria-describedby={`${id}-${index}`}>
-            <Icon name={icon} />
+            {illustration ?? <Icon name={icon} />}
             <div>
               <h3>{title}</h3>
               <p id={`${id}-${index}`}>{text}</p>
