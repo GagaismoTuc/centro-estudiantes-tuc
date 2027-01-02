@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import themeScript from "../public/theme.js?raw";
@@ -227,6 +227,12 @@ describe("Inicio", () => {
     startsOn: "2027-03-10", endsOn: "2027-03-10", startTime: "15:30", endTime: null, location: "Cancha norte",
   } satisfies components["schemas"]["FeaturedEvent"];
 
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-05T13:00:00Z"));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   function expectScene(scene: string) {
     const scenes = screen.getByRole("main").querySelectorAll("svg[data-scene]");
     expect(scenes).toHaveLength(1);
@@ -291,6 +297,58 @@ describe("Inicio", () => {
     expectScene("school");
     expect(screen.getByRole("main").textContent).not.toMatch(/Torneo|marzo|15:30|Cancha norte|Ver fixture/);
     expectAction("Calendario", "/calendario");
+  });
+
+  test.each([
+    ["17:00", "2027-03-10T19:59:59Z"],
+    [null, "2027-03-11T02:59:59Z"],
+  ] as const)("open Inicio replaces the fixture at the local end (%s) without navigation", async (endTime, now) => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(now));
+    const destination = { privateCalendar: false, publicSlug: "sur" };
+    const sent = mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /featured-event": [
+        ok({ ...destination, event: { ...cup, endTime } }),
+        ok({ ...destination, event: { ...fair, startsOn: "2027-03-12", endsOn: "2027-03-12" } }),
+      ],
+    });
+    await act(async () => { renderAt("/"); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expectAction("Ver fixture", "/escuela/sur/eventos/cup/cronograma");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(sentTo(sent, "GET /featured-event")).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 1, name: fair.title })).toBeTruthy();
+    expectScene("books");
+    expectAction("Ver calendario", "/escuela/sur/calendario");
+    expect(screen.getByRole("main").textContent).not.toMatch(/Torneo|Cancha norte|Ver fixture/);
+  });
+
+  test("returning to a visible tab refreshes the student's school and drops an unavailable fixture", async () => {
+    const sent = mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /featured-event": [
+        ok({ privateCalendar: false, publicSlug: "sur", event: cup }),
+        ok({ privateCalendar: false }),
+      ],
+    });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: cup.title });
+    expectAction("Ver fixture", "/escuela/sur/eventos/cup/cronograma");
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      await screen.findByRole("heading", { level: 1, name: "¡Hola!" });
+      expect(sentTo(sent, "GET /featured-event")).toHaveLength(2);
+      expectScene("school");
+      expect(screen.getByRole("main").textContent).not.toMatch(/Torneo|Cancha norte|Ver fixture|Calendario/i);
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   test("a football title without the sport marker keeps generic sports artwork", async () => {

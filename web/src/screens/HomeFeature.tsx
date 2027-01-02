@@ -51,13 +51,68 @@ export function HomeFeature({ children, hasCalendarShortcut }: { children: React
 
   useEffect(() => {
     if (!member) return;
-    const controller = new AbortController();
-    void call(apiClient.GET("/featured-event", { signal: controller.signal, cache: "no-store" })).then(result => {
-      if (controller.signal.aborted) return;
-      if (result.ok) setData(result.data);
-      else setFailed(true);
-    });
-    return () => controller.abort();
+    let request: AbortController | undefined;
+    let timer: number | undefined;
+    let expiresAt = Infinity;
+
+    function schedule(at: number) {
+      window.clearTimeout(timer);
+      if (!Number.isFinite(at)) return;
+      const delay = Math.min(2_147_483_647, Math.max(0, at - Date.now()));
+      timer = window.setTimeout(() => {
+        if (Date.now() < at) schedule(at);
+        else void refresh();
+      }, delay);
+    }
+
+    async function refresh() {
+      request?.abort();
+      request = new AbortController();
+      const { signal } = request;
+      if (expiresAt <= Date.now()) {
+        setData(undefined);
+        expiresAt = Infinity;
+        window.clearTimeout(timer);
+      } else {
+        schedule(expiresAt);
+      }
+
+      const result = await call(apiClient.GET("/featured-event", { signal, cache: "no-store" }));
+      if (signal.aborted) return;
+      setFailed(!result.ok);
+      if (!result.ok) {
+        window.clearTimeout(timer);
+        expiresAt = Infinity;
+        setData(undefined);
+        return;
+      }
+
+      const { event } = result.data;
+      expiresAt = event?.endsOn
+        ? Date.parse(fromLocalInput(`${event.endsOn}T${event.endTime ?? "00:00"}`)) + (event.endTime ? 0 : 86_400_000)
+        : Infinity;
+      const now = Date.now();
+      if (expiresAt <= now) {
+        const { privateCalendar, publicSlug } = result.data;
+        setData(publicSlug ? { privateCalendar, publicSlug } : { privateCalendar });
+        schedule(now + 60_000);
+        return;
+      }
+      setData(result.data);
+      const startsAt = event?.startsOn ? Date.parse(fromLocalInput(`${event.startsOn}T${event.startTime ?? "00:00"}`)) : 0;
+      schedule(startsAt > now ? Math.min(startsAt, expiresAt) : expiresAt);
+    }
+
+    function onVisibility() {
+      if (document.visibilityState === "visible") void refresh();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    void refresh();
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearTimeout(timer);
+      request?.abort();
+    };
   }, [member]);
 
   const privateAccess = me.mfa === "satisfied" && (hasCalendarShortcut || hasRole(me, "veedor"));
