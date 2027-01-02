@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, onTestFinished, describe, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import type { components } from "./api/schema.gen.ts";
-import { emulateDialog, fail, me, mockApi, ok, sentTo } from "./test/api.ts";
+import { emulateDialog, fail, me, mockApi, noContent, ok, sentTo } from "./test/api.ts";
 
 type CalendarEvent = components["schemas"]["CalendarEvent"];
 type SchoolYear = components["schemas"]["SchoolYear"];
@@ -308,6 +308,135 @@ describe("Authenticated Calendar management (/calendario)", () => {
     expect(within(main).queryByText("Próximamente")).toBeNull();
   });
 
+  const fair = makeEvent({
+    id: "fair", title: "Feria del libro", category: "cultural", status: "published", startsOn: "2099-05-01", endsOn: "2099-05-01",
+  });
+  const cup = makeEvent({ id: "cup", title: "Copa escolar", status: "published", startsOn: "2099-06-01", endsOn: "2099-06-01" });
+  const featuredLabel = "Evento destacado en Inicio";
+  const saveFeatured = "Guardar selección";
+  const eventList = (...events: CalendarEvent[]) => ok({ schoolYearId: activeYear.id, events, canManage: true });
+
+  test("an officer features an eligible event, replaces it and returns to automatic selection", async () => {
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /events": [
+        eventList(fair, cup, makeEvent({ id: "draft" }), makeEvent({ ...cup, id: "off", status: "cancelled" }),
+          makeEvent({ ...fair, id: "past", startsOn: "2020-01-01", endsOn: "2020-01-01" })),
+        eventList(fair, { ...cup, featured: true }),
+        eventList({ ...fair, featured: true }, cup),
+        eventList(fair, cup),
+      ],
+      "PUT /featured-event": noContent(),
+    });
+    renderCalendario();
+    const picker = await screen.findByRole("combobox", { name: featuredLabel });
+    expect(within(picker).getByRole("option", { name: "Automática", selected: true })).toBeTruthy();
+    expect(within(picker).getAllByRole("option")).toHaveLength(3);
+    expect(within(picker).getByRole("option", { name: /Copa escolar/ })).toBeTruthy();
+    expect(within(picker).getByRole("option", { name: /Feria del libro/ })).toBeTruthy();
+    for (const [value, message] of [["cup", /Destacamos «Copa escolar»/], ["fair", /Destacamos «Feria del libro»/], ["", /Volvimos a la selección automática/]] as const) {
+      change(featuredLabel, value);
+      fireEvent.click(screen.getByRole("button", { name: saveFeatured }));
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect((screen.getByLabelText(featuredLabel) as HTMLSelectElement).value).toBe(value);
+    }
+    expect(sentTo(sent, "PUT /featured-event").map((r) => r.body)).toEqual([
+      { schoolYearId: "sy-2026", eventId: "cup" },
+      { schoolYearId: "sy-2026", eventId: "fair" },
+      { schoolYearId: "sy-2026", eventId: null },
+    ]);
+  });
+
+  test("a fallback school admin sees the saved pick and keeps it when a replacement becomes unavailable", async () => {
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /auth/me": ok(adminMe),
+      "GET /events": eventList(fair, { ...cup, featured: true }),
+      "PUT /featured-event": fail(404, "not_found"),
+    });
+    renderCalendario();
+    const picker = await screen.findByRole("combobox", { name: featuredLabel });
+    expect(within(picker).getByRole("option", { name: /Copa escolar/, selected: true })).toBeTruthy();
+    change(featuredLabel, "fair");
+    fireEvent.click(screen.getByRole("button", { name: saveFeatured }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("No encontramos lo que buscabas.");
+    expect(document.activeElement).toBe(alert);
+    expect((screen.getByLabelText(featuredLabel) as HTMLSelectElement).value).toBe("cup");
+    expect(sentTo(sent, "PUT /featured-event").map((r) => r.body)).toEqual([{ schoolYearId: "sy-2026", eventId: "fair" }]);
+  });
+
+  test.each(["school_admin", "veedor"] as const)("a read-only %s cannot feature events or set a sport", async (role) => {
+    const sent = mockApi({
+      "GET /auth/me": ok(me({ role, mfa: "satisfied" })),
+      "GET /school-years": ok({ schoolYears: [activeYear], canManage: false }),
+      "GET /events": ok({ schoolYearId: activeYear.id, events: [cup], canManage: false }),
+    });
+    renderCalendario();
+    expect(await screen.findByText(cup.title)).toBeTruthy();
+    expect(screen.queryByLabelText(featuredLabel)).toBeNull();
+    expect(screen.queryByRole("button", { name: saveFeatured })).toBeNull();
+    expect(screen.queryByLabelText("Deporte (opcional)")).toBeNull();
+    expect(sentTo(sent, "PUT /featured-event")).toHaveLength(0);
+  });
+
+  const sportLabel = "Deporte (opcional)";
+  test.each(["", "football"] as const)("creating a sports event uses generic artwork unless explicitly marked '%s'", async (sport) => {
+    const created = makeEvent({ title: "Torneo de fútbol", sport: sport || null });
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /events": [eventList(), eventList(created)],
+      "POST /events": ok(created, 201),
+    });
+    renderCalendario();
+    const form = within(await screen.findByRole("region", { name: "Nuevo evento" }));
+    const selector = form.getByLabelText(sportLabel) as HTMLSelectElement;
+    expect(selector.value).toBe("");
+    expect(within(selector).getByRole("option", { name: "Fútbol", selected: false })).toBeTruthy();
+    if (sport) change(sportLabel, sport);
+    change("Título", created.title);
+    change("Fecha de inicio", created.startsOn);
+    change("Fecha de fin", created.endsOn);
+    fireEvent.click(form.getByRole("button", { name: "Crear evento" }));
+    expect(await screen.findByText(created.title)).toBeTruthy();
+    const posted = sentTo(sent, "POST /events");
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.body).toMatchObject({ category: "deportiva", title: created.title, schoolYearId: "sy-2026" });
+    if (sport) expect(posted[0]?.body).toMatchObject({ sport: "football" });
+    else expect(posted[0]?.body).not.toHaveProperty("sport");
+    expect((screen.getByLabelText(sportLabel) as HTMLSelectElement).value).toBe("");
+  });
+
+  test.each([
+    [null, "deportiva", "football"],
+    ["football", "deportiva", null],
+    ["football", "cultural", null],
+  ] as const)("editing sport %s under category %s sends %s", async (sport, category, next) => {
+    const original = makeEvent({ title: "Jornada escolar", sport });
+    const edited = { ...original, category, sport: next };
+    const sent = mockApi({
+      ...scheduleRoutes,
+      "GET /events": [eventList(original), eventList(edited)],
+      "PATCH /events/ev-1": ok(edited),
+    });
+    renderCalendario();
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    const form = within(await screen.findByRole("region", { name: "Editar evento" }));
+    expect((form.getByLabelText(sportLabel) as HTMLSelectElement).value).toBe(sport ?? "");
+    if (category === "deportiva") change(sportLabel, next ?? "");
+    else {
+      fireEvent.change(form.getByLabelText("Categoría"), { target: { value: category } });
+      expect(form.queryByLabelText(sportLabel)).toBeNull();
+    }
+    fireEvent.click(form.getByRole("button", { name: "Guardar cambios" }));
+    expect(await screen.findByText(/Actualizamos el evento «Jornada escolar»/)).toBeTruthy();
+    expect(sentTo(sent, "PATCH /events/ev-1").map((r) => r.body)).toEqual([expect.objectContaining({ category, sport: next })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    const reopened = within(await screen.findByRole("region", { name: "Editar evento" }));
+    if (category === "deportiva") expect((reopened.getByLabelText(sportLabel) as HTMLSelectElement).value).toBe(next ?? "");
+    else expect(reopened.queryByLabelText(sportLabel)).toBeNull();
+  });
+
   test("lists all statuses and filters by status and fixed category", async () => {
     const events: CalendarEvent[] = [
       makeEvent({ id: "ev-draft", title: "Peña estudiantil", category: "cultural", status: "draft", awardsPoints: false }),
@@ -525,6 +654,9 @@ describe("Authenticated Calendar management (/calendario)", () => {
 
     expect(await screen.findByText("Acto de cierre 2025")).toBeTruthy();
     expect(screen.getByText(/Solo lectura/i)).toBeTruthy();
+    expect(screen.queryByLabelText(featuredLabel)).toBeNull();
+    expect(screen.queryByRole("button", { name: saveFeatured })).toBeNull();
+    expect(screen.queryByLabelText(sportLabel)).toBeNull();
     expect(screen.queryByRole("button", { name: "Crear evento" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancelar evento" })).toBeNull();

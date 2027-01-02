@@ -34,6 +34,8 @@ type calendarEventJSON struct {
 	Status             string    `json:"status"`
 	CancellationReason *string   `json:"cancellationReason"`
 	ScheduleEnabled    bool      `json:"scheduleEnabled"`
+	Featured           bool      `json:"featured"`
+	Sport              *string   `json:"sport"`
 	HasBudget          bool      `json:"hasBudget"`
 	BudgetID           *string   `json:"budgetId"`
 	StageID            *string   `json:"stageId"`

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/auth"
 	"github.com/GagaismoTuc/centro-estudiantes-tuc/api/internal/oapi"
@@ -40,6 +41,8 @@ func writeEventError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_range")
 	case errors.Is(err, events.ErrInvalidTime):
 		writeError(w, http.StatusUnprocessableEntity, "invalid_time")
+	case errors.Is(err, events.ErrInvalidSport):
+		writeError(w, http.StatusUnprocessableEntity, "invalid_sport")
 	case errors.Is(err, events.ErrInvalidCategory):
 		writeError(w, http.StatusUnprocessableEntity, "invalid_category")
 	case errors.Is(err, events.ErrInvalidLocation):
@@ -72,6 +75,8 @@ func oapiCalendarEvent(ev events.Event) oapi.CalendarEvent {
 		Status:             oapi.EventStatus(ev.Status),
 		CancellationReason: ev.CancellationReason,
 		ScheduleEnabled:    ev.ScheduleEnabled,
+		Sport:              ev.Sport,
+		Featured:           &ev.Featured,
 		HasBudget:          ev.HasBudget,
 		BudgetId:           ev.BudgetID,
 		StageId:            ev.StageID,
@@ -125,11 +130,50 @@ func decodeEventJSON(w http.ResponseWriter, r *http.Request, dst any, allowEmpty
 		return nil, false
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &fields); err != nil || fields == nil {
+	if err := json.Unmarshal(trimmed, &fields); err != nil || fields == nil || !validFeaturedKeys(trimmed, dst) {
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return nil, false
 	}
 	return fields, true
+}
+
+func validFeaturedKeys(body []byte, dst any) bool {
+	var exact []string
+	switch dst.(type) {
+	case *oapi.CreateEventRequest, *oapi.UpdateEventRequest:
+		exact = []string{"sport"}
+	case *oapi.PutFeaturedEventJSONRequestBody:
+		exact = []string{"schoolYearId", "eventId"}
+	default:
+		return true
+	}
+
+	// #216: A struct folds key case and a map loses duplicates, so inspect decoded keys before trusting either.
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if _, err := dec.Token(); err != nil {
+		return false
+	}
+	seen := make(map[string]bool)
+	for dec.More() {
+		token, err := dec.Token()
+		key, ok := token.(string)
+		if err != nil || !ok {
+			return false
+		}
+		for _, name := range exact {
+			if strings.EqualFold(key, name) {
+				if key != name || seen[name] {
+					return false
+				}
+				seen[name] = true
+			}
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func hasJSONNull(fields map[string]json.RawMessage, key string) bool {
@@ -185,6 +229,7 @@ func (s *server) PostEvent(w http.ResponseWriter, r *http.Request) {
 		Location:        req.Location,
 		Description:     req.Description,
 		Category:        string(req.Category),
+		Sport:           req.Sport,
 		AwardsPoints:    req.AwardsPoints != nil && *req.AwardsPoints,
 		ScheduleEnabled: req.ScheduleEnabled != nil && *req.ScheduleEnabled,
 	})
@@ -224,6 +269,7 @@ func (s *server) PatchEvent(w http.ResponseWriter, r *http.Request, id string) {
 	_, hasEndTime := fields["endTime"]
 	_, hasLocation := fields["location"]
 	_, hasDescription := fields["description"]
+	_, hasSport := fields["sport"]
 	updated, err := s.events.Update(r.Context(), sess, id, events.UpdateInput{
 		Title:           req.Title,
 		StartsOn:        req.StartsOn,
@@ -237,6 +283,8 @@ func (s *server) PatchEvent(w http.ResponseWriter, r *http.Request, id string) {
 		Description:     req.Description,
 		HasDescription:  hasDescription,
 		Category:        category,
+		Sport:           req.Sport,
+		HasSport:        hasSport,
 		AwardsPoints:    req.AwardsPoints,
 		ScheduleEnabled: req.ScheduleEnabled,
 	})

@@ -117,6 +117,7 @@ const messages: Record<string, string> = {
   invalid_time: "Revisá el horario: usá formato HH:MM y asegurate de que el fin no sea anterior al inicio.",
   invalid_location: "El lugar puede tener hasta 200 caracteres.",
   invalid_description: "La descripción puede tener hasta 2000 caracteres.",
+  invalid_sport: "Solo podés elegir un deporte en la categoría Deportiva. Elegí uno válido.",
   invalid_status: "Elegí un estado de evento válido.",
   invalid_cancellation_reason: "El motivo de cancelación puede tener hasta 500 caracteres.",
   course_exists: "Ya existe un curso con ese nombre en el ciclo lectivo.",

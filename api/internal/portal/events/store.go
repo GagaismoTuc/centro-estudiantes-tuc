@@ -43,6 +43,7 @@ var (
 	ErrInvalidTitle              = errors.New("events: invalid title")
 	ErrInvalidRange              = errors.New("events: invalid date range")
 	ErrInvalidTime               = errors.New("events: invalid time")
+	ErrInvalidSport              = errors.New("events: invalid sport")
 	ErrInvalidCategory           = errors.New("events: invalid category")
 	ErrInvalidLocation           = errors.New("events: invalid location")
 	ErrInvalidDescription        = errors.New("events: invalid description")
@@ -69,6 +70,8 @@ type Event struct {
 	AwardsPoints       bool
 	Status             string
 	CancellationReason *string
+	Sport              *string
+	Featured           bool
 	ScheduleEnabled    bool
 	HasBudget          bool
 	BudgetID           *string
@@ -99,6 +102,7 @@ type CreateInput struct {
 	Location        *string
 	Description     *string
 	Category        string
+	Sport           *string
 	AwardsPoints    bool
 	ScheduleEnabled bool
 }
@@ -116,6 +120,8 @@ type UpdateInput struct {
 	Description     *string
 	HasDescription  bool
 	Category        *string
+	Sport           *string
+	HasSport        bool
 	AwardsPoints    *bool
 	ScheduleEnabled *bool
 }
@@ -192,6 +198,10 @@ func validCategory(c string) bool {
 	default:
 		return false
 	}
+}
+
+func validSport(category string, sport *string) bool {
+	return sport == nil || category == CategoryDeportiva && *sport == "football"
 }
 
 func validStatus(st string) bool {
@@ -310,6 +320,8 @@ const eventSelectCols = `
 	e.status,
 	e.cancellation_reason,
 	e.schedule_enabled,
+	e.sport,
+	e.featured,
 	eb.id IS NOT NULL,
 	eb.id::text,
 	(SELECT rs.id::text FROM ranking_stages rs WHERE rs.tenant_id = e.tenant_id AND rs.event_id = e.id ORDER BY rs.sort_order ASC, rs.id ASC LIMIT 1),
@@ -333,6 +345,8 @@ func scanEvent(row pgx.Row) (Event, error) {
 		&ev.Status,
 		&ev.CancellationReason,
 		&ev.ScheduleEnabled,
+		&ev.Sport,
+		&ev.Featured,
 		&ev.HasBudget,
 		&ev.BudgetID,
 		&ev.StageID,
@@ -556,18 +570,21 @@ func (s *Store) Create(ctx context.Context, sess auth.Session, in CreateInput) (
 		}
 
 		now := s.now().UTC().Truncate(time.Microsecond)
+		if !validSport(in.Category, in.Sport) {
+			return ErrInvalidSport
+		}
 		var createdID string
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO events (
 				tenant_id, school_year_id, title, starts_on, ends_on,
 				start_time, end_time, location, description, category,
-				awards_points, status, schedule_enabled, created_at, updated_at
+				awards_points, status, schedule_enabled, created_at, updated_at, sport
 			)
-			VALUES ($1, $2, $3, $4::date, $5::date, $6::time, $7::time, $8, $9, $10, $11, 'draft', $12, $13, $13)
+			VALUES ($1, $2, $3, $4::date, $5::date, $6::time, $7::time, $8, $9, $10, $11, 'draft', $12, $13, $13, $14)
 			RETURNING id::text`,
 			sess.TenantID, schoolYearID, title, startsOn, endsOn,
 			startTime, endTime, location, description, in.Category,
-			in.AwardsPoints, in.ScheduleEnabled, now,
+			in.AwardsPoints, in.ScheduleEnabled, now, in.Sport,
 		).Scan(&createdID); err != nil {
 			return err
 		}
@@ -590,13 +607,13 @@ func (s *Store) Update(ctx context.Context, sess auth.Session, id string, in Upd
 		}
 		var (
 			schoolYearID, curTitle, curStarts, curEnds, curCategory, curStatus string
-			curStartTime, curEndTime, curLocation, curDescription              *string
+			curStartTime, curEndTime, curLocation, curDescription, curSport    *string
 			curAwardsPoints, curScheduleEnabled                                bool
 		)
 		err := tx.QueryRow(ctx, `
 			SELECT school_year_id::text, title, starts_on::text, ends_on::text,
 			       to_char(start_time, 'HH24:MI'), to_char(end_time, 'HH24:MI'),
-			       location, description, category, awards_points, status, schedule_enabled
+			       location, description, category, awards_points, status, schedule_enabled, sport
 			FROM events
 			WHERE tenant_id = $1 AND id = $2
 			FOR UPDATE`,
@@ -604,7 +621,7 @@ func (s *Store) Update(ctx context.Context, sess auth.Session, id string, in Upd
 		).Scan(
 			&schoolYearID, &curTitle, &curStarts, &curEnds,
 			&curStartTime, &curEndTime,
-			&curLocation, &curDescription, &curCategory, &curAwardsPoints, &curStatus, &curScheduleEnabled,
+			&curLocation, &curDescription, &curCategory, &curAwardsPoints, &curStatus, &curScheduleEnabled, &curSport,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -643,6 +660,14 @@ func (s *Store) Update(ctx context.Context, sess auth.Session, id string, in Upd
 		if in.Category != nil {
 			curCategory = *in.Category
 		}
+		if in.HasSport {
+			curSport = in.Sport
+		} else if curCategory != CategoryDeportiva {
+			curSport = nil
+		}
+		if !validSport(curCategory, curSport) {
+			return ErrInvalidSport
+		}
 		if in.AwardsPoints != nil {
 			curAwardsPoints = *in.AwardsPoints
 		}
@@ -671,11 +696,12 @@ func (s *Store) Update(ctx context.Context, sess auth.Session, id string, in Upd
 			    category = $10,
 			    awards_points = $11,
 			    schedule_enabled = $12,
-			    updated_at = $13
+			    updated_at = $13,
+			    sport = $14
 			WHERE tenant_id = $1 AND id = $2`,
 			sess.TenantID, id, title, startsOn, endsOn,
 			startTime, endTime, location, description, curCategory,
-			curAwardsPoints, curScheduleEnabled, now,
+			curAwardsPoints, curScheduleEnabled, now, curSport,
 		); err != nil {
 			return err
 		}
@@ -764,7 +790,7 @@ func (s *Store) Cancel(ctx context.Context, sess auth.Session, id string, reason
 		now := s.now().UTC().Truncate(time.Microsecond)
 		if _, err := tx.Exec(ctx, `
 			UPDATE events
-			SET status = 'cancelled', cancellation_reason = $3, updated_at = $4
+			SET status = 'cancelled', featured = false, cancellation_reason = $3, updated_at = $4
 			WHERE tenant_id = $1 AND id = $2`,
 			sess.TenantID, id, normReason, now,
 		); err != nil {
