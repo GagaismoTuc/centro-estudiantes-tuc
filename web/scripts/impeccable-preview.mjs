@@ -12,21 +12,6 @@ if (!Number.isInteger(port) || port < 1 || port > 65535 || !["officer", "school_
   throw new Error("Uso: node scripts/impeccable-preview.mjs [puerto] [officer|school_admin|guest]");
 }
 
-// Keep the entire build in memory. No dev server, proxy, filesystem routes or project config.
-const root = resolve(import.meta.dirname, "..");
-const { output } = await build({
-  root,
-  configFile: false,
-  envDir: false,
-  logLevel: "error",
-  css: { postcss: { plugins: [] } },
-  build: { write: false, copyPublicDir: false, assetsInlineLimit: 0 },
-});
-const assets = new Map(output.map((file) => ["/" + file.fileName, file.type === "chunk" ? file.code : file.source]));
-assets.set("/theme.js", await readFile(resolve(root, "public/theme.js")));
-const html = assets.get("/index.html").toString();
-const types = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2" };
-
 const schoolName = "Escuela del Parque · Simulación";
 const me = {
   userId: "demo", email: "centro@example.invalid", emailVerified: true,
@@ -48,6 +33,23 @@ const publicEvents = [
   startTime: "10:00", endTime: "12:00", status: "published", cancellationReason: null,
   awardsPoints: id === "books", stageId: id === "books" ? "collection" : null, hasSchedule: false,
 }));
+
+// Keep the entire build in memory. No dev server, proxy, filesystem routes or project config.
+const root = resolve(import.meta.dirname, "..");
+const { output } = await build({
+  root,
+  define: { __PATIO_PREVIEW__: JSON.stringify(publicEvents.find(event => event.id === "fair")) },
+  configFile: false,
+  envDir: false,
+  logLevel: "error",
+  css: { postcss: { plugins: [] } },
+  build: { write: false, copyPublicDir: false, assetsInlineLimit: 0 },
+});
+const assets = new Map(output.map((file) => ["/" + file.fileName, file.type === "chunk" ? file.code : file.source]));
+assets.set("/theme.js", await readFile(resolve(root, "public/theme.js")));
+const html = assets.get("/index.html").toString();
+const types = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "font/woff2" };
+
 const events = publicEvents.map(({ hasSchedule, ...event }) => ({
   ...event, scheduleEnabled: hasSchedule, hasBudget: false, budgetId: null, createdAt, updatedAt: createdAt,
 }));
