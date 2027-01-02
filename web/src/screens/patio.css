@@ -1,8 +1,5 @@
 .shell:has(.patio) {
   --edge: max(6vw, (100vw - 1300px) / 2);
-  --peach: light-dark(#ffdfc9, #351e33);
-  --butter: light-dark(#ffe790, #231523);
-  --plum: light-dark(#361731, #fff6e8);
   grid-template-columns: minmax(0, 1fr);
 
   & > .sidebar, .topbar__school, .topbar .chip {
@@ -15,7 +12,7 @@
     grid-template-rows: auto 1fr;
     background: var(--peach);
     color: var(--plum);
-    font: 1rem/1.45 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font: var(--size-body)/1.45 var(--font-sans);
     overflow-wrap: anywhere;
   }
 
@@ -82,14 +79,14 @@
 
     bdi {
       margin: 0;
-      font: bold 1.45rem/1.25 'Trebuchet MS', 'Segoe UI', sans-serif;
+      font: bold 1.45rem/1.25 var(--font-sans);
       letter-spacing: normal;
       color: inherit;
     }
   }
 
   :is(.topbar__menu, .patio a):focus-visible {
-    outline: 3px solid var(--plum);
+    outline: 3px solid var(--focus);
     outline-offset: 3px;
   }
 
@@ -100,18 +97,10 @@
 }
 
 .patio {
-  --art-ink: #361731;
-  --art-orange: #fa572e;
-  --art-butter: #ffe790;
-  --art-lilac: #bc9aed;
-  --art-rose: #ff89af;
-  --art-berry: #cc3261;
-  --art-paper: #fff6e8;
-  --art-peach: #ffdfc9;
   grid-area: 2 / 1 / 3 / -1;
   background: var(--butter);
 
-  .banner { margin: 1rem var(--edge); }
+  .banner { margin: 1rem var(--edge); background: var(--surface); }
 
   .patio__feature {
     position: relative;
@@ -128,7 +117,7 @@
   .patio__shortcut, .patio__task {
     display: flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--target);
     color: inherit;
     text-decoration: none;
   }
@@ -233,8 +222,8 @@
     .patio__school {
       grid-area: 2 / 2 / 3 / 5;
       margin: .9rem 0 0;
-      font-size: .875rem;
-      bdi { font-size: 1.25rem; }
+      font-size: var(--size-small);
+      bdi { font-size: var(--size-section); }
     }
   }
 

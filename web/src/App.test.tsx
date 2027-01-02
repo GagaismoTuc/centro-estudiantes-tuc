@@ -163,6 +163,13 @@ describe("T6a advisories: theme", () => {
   });
 });
 
+test("printing recovery codes shows only the recovery area without its actions", () => {
+  const print = css.match(/@media print\s*\{(?:[^{}]|\{[^{}]*\})*\}/g)?.find((block) => block.includes(".print-area"));
+  expect(print).toMatch(/:where\(body:has\(\.print-area\)\) \*\s*\{\s*visibility: hidden;/);
+  expect(print).toMatch(/\.print-area,\s*\.print-area \*\s*\{\s*visibility: visible;/);
+  expect(print).toMatch(/\.print-area \.secret__actions\s*\{\s*display: none;/);
+});
+
 describe("document referrer policy", () => {
   test("web/index.html sets strict-origin referrer policy", () => {
     const doc = new DOMParser().parseFromString(indexHtml, "text/html");
