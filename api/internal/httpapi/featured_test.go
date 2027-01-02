@@ -21,6 +21,36 @@ func (f *fixture) highlight(t *testing.T, token, id string) oapi.FeaturedEventRe
 	return res
 }
 
+func TestFeaturedAutomaticExcludesDraftAndCancelled(t *testing.T) {
+	ctx := integration(t)
+	f := newFixture(t, ctx)
+	_, student := f.signIn(t, ctx, "student")
+	_, officer, _, _ := f.signInMFA(t, ctx, "officer")
+	if err := portal.SetSchoolSlug(ctx, tdb.Super, f.tenant, "featured-eligibility"); err != nil {
+		t.Fatal(err)
+	}
+	decodeSchoolYear(t, f.do("POST", "/api/school-years", `{"name":"2026"}`, eventsIP, officer, nil), 201)
+	post := func(path, body string, status int) calendarEventJSON {
+		t.Helper()
+		return decodeCalendarEvent(t, f.do("POST", "/api/events"+path, body, eventsIP, officer, nil), status)
+	}
+	const neutral = `{"privateCalendar":false,"publicSlug":"featured-eligibility"}`
+	early := post("", `{"title":"Early","location":"Hall","category":"cultural","startsOn":"2026-11-14","endsOn":"2026-11-14"}`, 201)
+	wantResponse(t, f.do("GET", featuredPath, "", eventsIP, student, nil), 200, neutral)
+	post("/"+early.ID+"/publish", "", 200)
+	f.highlight(t, student, early.ID)
+	post("/"+early.ID+"/cancel", `{"cancellationReason":"Unavailable"}`, 200)
+	wantResponse(t, f.do("GET", featuredPath, "", eventsIP, student, nil), 200, neutral)
+
+	post("", `{"title":"Draft","category":"cultural","startsOn":"2026-11-15","endsOn":"2026-11-15"}`, 201)
+	fallback := post("", `{"title":"Fallback","category":"cultural","startsOn":"2026-11-16","endsOn":"2026-11-16"}`, 201)
+	post("/"+fallback.ID+"/publish", "", 200)
+	res := f.highlight(t, student, fallback.ID)
+	if res.PrivateCalendar || res.PublicSlug == nil || *res.PublicSlug != "featured-eligibility" || res.Event.Title != fallback.Title || res.Event.StartsOn != fallback.StartsOn || res.Event.Location != nil {
+		t.Fatalf("unexpected public fallback: %+v", res.Event)
+	}
+}
+
 func TestFeaturedVisibilityAndSelection(t *testing.T) {
 	ctx := integration(t)
 	f := newFixture(t, ctx)
@@ -81,22 +111,44 @@ func TestFeaturedVisibilityAndSelection(t *testing.T) {
 	if res := f.highlight(t, observer, cup.ID); !res.PrivateCalendar || res.PublicSlug != nil || res.Event.HasSchedule {
 		t.Fatal("expected private calendar without empty fixture")
 	}
-	decodeScheduleStrict[scheduleBlockJSON](t, call("POST", path+"/schedule/blocks", `{"day":"2026-11-15","startTime":"09:00","title":"Final","participantMode":"all"}`), 201)
+	block := decodeScheduleStrict[scheduleBlockJSON](t, call("POST", path+"/schedule/blocks", `{"day":"2026-11-15","startTime":"09:00","title":"Final","participantMode":"all"}`), 201)
 	res := f.highlight(t, student, cup.ID)
 	ev := res.Event
 	if res.PrivateCalendar || res.PublicSlug == nil || *res.PublicSlug != "featured-school" || !ev.HasSchedule || ev.Sport == nil || *ev.Sport != "football" || ev.Location == nil || *ev.Location != "Patio" || ev.Title != cup.Title || ev.StartsOn != cup.StartsOn || ev.EndsOn != cup.EndsOn || ev.Category != "deportiva" {
 		t.Fatalf("unexpected public highlight: %+v", ev)
+	}
+	schedulePath := "/api/public/schools/" + *res.PublicSlug + "/events/" + ev.Id + "/schedule"
+	schedule := decodeScheduleStrict[publicEventScheduleJSON](t, f.do("GET", schedulePath, "", eventsIP, "", nil), 200)
+	if schedule.Event.ID != cup.ID || len(schedule.Blocks) != 1 || schedule.Blocks[0].ID != block.ID || schedule.Blocks[0].Title != "Final" {
+		t.Fatal("highlight did not lead to the published fixture")
 	}
 	wantResponse(t, f.do("GET", "/api/events", "", eventsIP, student, nil), 403, forbiddenBody)
 	decodeCalendarEvent(t, call("PATCH", path, `{"scheduleEnabled":false}`), 200)
 	if f.highlight(t, student, cup.ID).Event.HasSchedule {
 		t.Fatal("disabled schedule visible")
 	}
+	wantResponse(t, f.do("GET", schedulePath, "", eventsIP, "", nil), 404, `{"error":"not_found"}`)
 	other := newFixture(t, ctx)
 	_, officer, _, _ := other.signInMFA(t, ctx, "officer")
 	otherYear := decodeSchoolYear(t, other.do("POST", "/api/school-years", `{"name":"2026"}`, eventsIP, officer, nil), 201)
-	wantResponse(t, other.do("PUT", featuredPath, fmt.Sprintf(`{"schoolYearId":%q,"eventId":%q}`, otherYear.ID, cup.ID), eventsIP, officer, nil), 404, `{"error":"not_found"}`)
+	otherPick := func(id string) *httptest.ResponseRecorder {
+		return other.do("PUT", featuredPath, fmt.Sprintf(`{"schoolYearId":%q,"eventId":%q}`, otherYear.ID, id), eventsIP, officer, nil)
+	}
+	wantResponse(t, otherPick(cup.ID), 404, `{"error":"not_found"}`)
 	other.highlight(t, officer, "")
+	otherPublish := func(day string) string {
+		t.Helper()
+		body := fmt.Sprintf(`{"title":"Other","category":"cultural","startsOn":%q,"endsOn":%q}`, day, day)
+		draft := decodeCalendarEvent(t, other.do("POST", "/api/events", body, eventsIP, officer, nil), 201)
+		return decodeCalendarEvent(t, other.do("POST", "/api/events/"+draft.ID+"/publish", "", eventsIP, officer, nil), 200).ID
+	}
+	first := otherPublish("2026-11-14")
+	manual := otherPublish("2026-11-16")
+	other.highlight(t, officer, first)
+	wantResponse(t, otherPick(manual), 204, "")
+	wantResponse(t, otherPick(cup.ID), 404, `{"error":"not_found"}`)
+	other.highlight(t, officer, manual)
+	f.highlight(t, student, cup.ID)
 	clear := func() *httptest.ResponseRecorder {
 		return f.do("PUT", featuredPath, fmt.Sprintf(`{"schoolYearId":%q,"eventId":null}`, sy.ID), eventsIP, manager, nil)
 	}
