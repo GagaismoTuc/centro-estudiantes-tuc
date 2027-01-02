@@ -1,0 +1,50 @@
+name: Home browser QA
+
+on:
+  push:
+    branches: [qa/featured-event-216-browser]
+
+permissions:
+  contents: read
+
+jobs:
+  home:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Check synthetic Home scenes in Chrome
+        run: |
+          mkdir "$RUNNER_TEMP/home-qa"
+          npm install --prefix "$RUNNER_TEMP/home-qa" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund playwright-core@1.58.2
+          node .github/scripts/home-qa.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: synthetic-home
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/home-qa/books-mobile-light.png
+            ${{ runner.temp }}/home-qa/books-mobile-dark.png
+            ${{ runner.temp }}/home-qa/books-desktop-light.png
+            ${{ runner.temp }}/home-qa/books-desktop-dark.png
+            ${{ runner.temp }}/home-qa/football-mobile-light.png
+            ${{ runner.temp }}/home-qa/football-mobile-dark.png
+            ${{ runner.temp }}/home-qa/football-desktop-light.png
+            ${{ runner.temp }}/home-qa/football-desktop-dark.png
+            ${{ runner.temp }}/home-qa/school-mobile-light.png
+            ${{ runner.temp }}/home-qa/school-mobile-dark.png
+            ${{ runner.temp }}/home-qa/school-desktop-light.png
+            ${{ runner.temp }}/home-qa/school-desktop-dark.png
