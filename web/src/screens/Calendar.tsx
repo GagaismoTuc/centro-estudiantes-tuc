@@ -11,6 +11,7 @@ import { useDocumentTitle } from "../components/Page.tsx";
 import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { EVENT_CATEGORIES, EVENT_STATUS_LABELS, eventCategoryLabel, formatEventDateRange, formatEventTimeRange, type EventCategory, type EventStatus } from "../lib/events.ts";
 import { Link } from "../lib/router.tsx";
+import { FeaturedEventControls } from "./FeaturedEventControls.tsx";
 
 type CalendarEvent = components["schemas"]["CalendarEvent"];
 type CalendarEventsResponse = components["schemas"]["CalendarEventsResponse"];
@@ -20,6 +21,7 @@ type SchoolYearsResponse = components["schemas"]["SchoolYearsResponse"];
 type EventFormValues = {
   title: string;
   category: EventCategory;
+  sport: "football" | null;
   startsOn: string;
   endsOn: string;
   startTime: string;
@@ -29,7 +31,7 @@ type EventFormValues = {
   awardsPoints: boolean;
 };
 
-type EventField = "title" | "category" | "startsOn" | "endsOn" | "startTime" | "endTime" | "location" | "description";
+type EventField = "title" | "category" | "sport" | "startsOn" | "endsOn" | "startTime" | "endTime" | "location" | "description";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,6 +39,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMPTY_FORM: EventFormValues = {
   title: "",
   category: "deportiva",
+  sport: null,
   startsOn: "",
   endsOn: "",
   startTime: "",
@@ -50,6 +53,7 @@ function valuesFromEvent(ev: CalendarEvent): EventFormValues {
   return {
     title: ev.title,
     category: ev.category,
+    sport: ev.sport ?? null,
     startsOn: ev.startsOn,
     endsOn: ev.endsOn,
     startTime: ev.startTime ?? "",
@@ -66,6 +70,7 @@ function initialYearId(years: SchoolYear[]): string {
 
 function serverEventFields(code: string): EventField[] {
   if (code === "invalid_category") return ["category"];
+  if (code === "invalid_sport") return ["sport"];
   if (code === "invalid_range") return ["startsOn", "endsOn"];
   return errorFields(code).filter((name): name is EventField =>
     ["title", "category", "startsOn", "endsOn", "startTime", "endTime", "location", "description"].includes(name),
@@ -139,6 +144,7 @@ function EventForm({ heading, submitLabel, initial, pending, externalStatusId, o
 
   const titleRef = useRef<HTMLInputElement>(null);
   const categoryRef = useRef<HTMLSelectElement>(null);
+  const sportRef = useRef<HTMLSelectElement>(null);
   const startsOnRef = useRef<HTMLInputElement>(null);
   const endsOnRef = useRef<HTMLInputElement>(null);
   const startTimeRef = useRef<HTMLInputElement>(null);
@@ -165,6 +171,8 @@ function EventForm({ heading, submitLabel, initial, pending, externalStatusId, o
         return titleRef.current;
       case "category":
         return categoryRef.current;
+      case "sport":
+        return sportRef.current ?? categoryRef.current;
       case "startsOn":
         return startsOnRef.current;
       case "endsOn":
@@ -181,7 +189,11 @@ function EventForm({ heading, submitLabel, initial, pending, externalStatusId, o
   }
 
   function updateField<K extends keyof EventFormValues>(key: K, value: EventFormValues[K]) {
-    setValues((prev) => ({ ...prev, [key]: value }));
+    setValues((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "category" && value !== "deportiva" ? { sport: null } : {}),
+    }));
     if (key in errors) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -219,6 +231,7 @@ function EventForm({ heading, submitLabel, initial, pending, externalStatusId, o
     const result = await onSubmit(values);
     if (!result.ok && result.code) {
       const affected = serverEventFields(result.code);
+      if (affected[0] === "sport" && !sportRef.current) affected[0] = "category";
       setRelated(affected);
       const target = affected[0] ? fieldRef(affected[0]) : null;
       if (target) {
@@ -268,6 +281,24 @@ function EventForm({ heading, submitLabel, initial, pending, externalStatusId, o
             </select>
             <FieldInlineError id={`${baseId}-category-error`} message={errors.category} />
           </div>
+
+          {values.category === "deportiva" && (
+            <div className="field">
+              <label htmlFor={`${baseId}-sport`}>Deporte (opcional)</label>
+              <select
+                ref={sportRef}
+                id={`${baseId}-sport`}
+                name="sport"
+                value={values.sport ?? ""}
+                aria-invalid={related.includes("sport") || undefined}
+                aria-describedby={describedBy("sport")}
+                onChange={(e) => updateField("sport", e.target.value === "football" ? "football" : null)}
+              >
+                <option value="">Sin especificar</option>
+                <option value="football">Fútbol</option>
+              </select>
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor={`${baseId}-location`}>Lugar (opcional)</label>
@@ -544,6 +575,7 @@ export function Calendar() {
       apiClient.POST("/events", {
         body: {
           ...(selectedYear?.id ? { schoolYearId: selectedYear.id } : {}),
+          ...(values.sport ? { sport: values.sport } : {}),
           title: values.title.trim(),
           category: values.category,
           startsOn: values.startsOn,
@@ -576,6 +608,7 @@ export function Calendar() {
       apiClient.PATCH("/events/{id}", {
         params: { path: { id: editing.id } },
         body: {
+          ...(values.sport !== (editing.sport ?? null) ? { sport: values.sport } : {}),
           title: values.title.trim(),
           category: values.category,
           startsOn: values.startsOn,
@@ -653,6 +686,16 @@ export function Calendar() {
     setFocusSeq((n) => n + 1);
   }
 
+  async function saveFeatured(schoolYearId: string, eventId: string | null) {
+    const result = await call(apiClient.PUT("/featured-event", { body: { schoolYearId, eventId } }));
+    if (!result.ok) {
+      handleAuthCode(result.code);
+      return errorMessage(result.code, "event");
+    }
+    if (selectedYearIdRef.current === schoolYearId) await loadEventsForYear(schoolYearId);
+    return null;
+  }
+
   function onYearChange(nextYearId: string) {
     selectedYearIdRef.current = nextYearId;
     setSelectedYearId(nextYearId);
@@ -692,6 +735,14 @@ export function Calendar() {
             Todavía no hay ningún ciclo lectivo creado. Creá uno en <Link to="/ciclos">Ciclos lectivos</Link> antes de cargar eventos.
           </p>
         </section>
+      )}
+
+      {canMutateSelectedYear && selectedYear && eventsData?.schoolYearId === selectedYear.id && (
+        <FeaturedEventControls
+          key={selectedYear.id}
+          events={eventsData.events}
+          onSave={(eventId) => saveFeatured(selectedYear.id, eventId)}
+        />
       )}
 
       {canMutateSelectedYear && editing && (
