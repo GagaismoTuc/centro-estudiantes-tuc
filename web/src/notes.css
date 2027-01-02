@@ -1,39 +1,60 @@
-.student-center-name {
+.student-center-name,
+.template-manager,
+.issue-note,
+.note-register {
   overflow-wrap: anywhere;
 }
 
 .student-center-name form,
-.student-center-name .field {
+.student-center-name .field,
+.template-manager form,
+.template-manager .field,
+.issue-note,
+.issue-note .field,
+.note-register {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .note-register {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
+  margin: 0.75rem 0 0;
+  padding-inline: 1rem;
   list-style: none;
-  overflow-wrap: anywhere;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.note-register > .panel {
+  padding: 1rem 0;
+  gap: 0.375rem;
+  border-radius: 0;
+}
+
+.note-register > li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.note-register .panel__actions {
+  margin-block-start: 0.5rem;
 }
 
 .template-manager {
   margin-block-start: 1.5rem;
-  overflow-wrap: anywhere;
 }
 
-.template-manager form,
-.template-manager .field,
-.issue-note,
-.issue-note .field {
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  overflow-wrap: anywhere;
+.template-manager input[type="file"] {
+  inline-size: 100%;
+  min-inline-size: 0;
+  font: inherit;
 }
 
-.template-manager input,
-.issue-note select {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
+.template-manager input::file-selector-button {
+  min-block-size: var(--target);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--size-label);
+  font-weight: 700;
 }

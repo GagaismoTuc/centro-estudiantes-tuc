@@ -6,7 +6,8 @@ import type { components } from "../api/schema.gen.ts";
 import { canReadContacts, hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { FormStatus, SubmitButton, type Status } from "../components/Form.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { formatDate, todayArgentina } from "../lib/datetime.ts";
 import { formatPesos, parsePesosNumber } from "../lib/money.ts";
 import { Link } from "../lib/router.tsx";
@@ -715,36 +716,32 @@ export function Contacts() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Comisión directiva">Contactos</PageTitle>
-          <p className="page-header__school">
-            Directorio de contactos del centro. Se mantiene entre gestiones.
-          </p>
-        </div>
-        <div className="page-actions">
-          <Link className="button button--secondary" to="/contactos/compartido">
-            Directorio compartido
-          </Link>
-          {canWrite && (
-            <>
-              <Link className="button button--secondary" to="/contactos/rubros">
-                Manejar rubros
-              </Link>
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => {
-                  setEditingId(null);
-                  setCreating((v) => !v);
-                }}
-              >
-                Nuevo contacto
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Comisión directiva"
+        title="Contactos"
+        description="Directorio de contactos del centro. Se mantiene entre gestiones."
+      >
+        <Link className="button button--secondary" to="/contactos/compartido">
+          Directorio compartido
+        </Link>
+        {canWrite && (
+          <>
+            <Link className="button button--secondary" to="/contactos/rubros">
+              Manejar rubros
+            </Link>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => {
+                setEditingId(null);
+                setCreating((v) => !v);
+              }}
+            >
+              Nuevo contacto
+            </button>
+          </>
+        )}
+      </SchoolPageHeader>
 
       <FormStatus status={status} ref={statusRef} />
 
