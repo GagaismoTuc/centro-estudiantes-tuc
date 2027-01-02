@@ -5,7 +5,8 @@ import { errorMessage } from "../api/errors.ts";
 import type { components } from "../api/schema.gen.ts";
 import { canReadContacts, hasRole, useMe, useSession } from "../auth/session.tsx";
 import { FormStatus, type Status } from "../components/Form.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { formatDate } from "../lib/datetime.ts";
 import { formatPesos } from "../lib/money.ts";
 import { Link } from "../lib/router.tsx";
@@ -112,19 +113,15 @@ export function SharedDirectory() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Comisión directiva">Directorio compartido</PageTitle>
-          <p className="page-header__school">
-            Contactos aprobados compartidos por escuelas de la red. Nunca muestran notas internas ni la escuela de origen.
-          </p>
-        </div>
-        <div className="page-actions">
-          <Link className="button button--secondary" to="/contactos">
-            Volver a contactos
-          </Link>
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Comisión directiva"
+        title="Directorio compartido"
+        description="Contactos aprobados compartidos por escuelas de la red. Nunca muestran notas internas ni la escuela de origen."
+      >
+        <Link className="button button--secondary" to="/contactos">
+          Volver a contactos
+        </Link>
+      </SchoolPageHeader>
 
       <FormStatus status={status} ref={statusRef} />
 

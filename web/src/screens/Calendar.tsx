@@ -7,7 +7,8 @@ import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { FormStatus, SubmitButton, type Status } from "../components/Form.tsx";
 import { Icon } from "../components/Icon.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { EVENT_CATEGORIES, EVENT_STATUS_LABELS, eventCategoryLabel, formatEventDateRange, formatEventTimeRange, type EventCategory, type EventStatus } from "../lib/events.ts";
 import { Link } from "../lib/router.tsx";
 
@@ -665,14 +666,11 @@ export function Calendar() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Vida estudiantil">Calendario anual</PageTitle>
-          <p className="page-header__school">
-            Organizá actividades del ciclo lectivo como borrador, publicalas en el portal escolar o cancelalas con motivo visible.
-          </p>
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Vida estudiantil"
+        title="Calendario anual"
+        description="Organizá actividades del ciclo lectivo como borrador, publicalas en el portal escolar o cancelalas con motivo visible."
+      />
 
       {yearsData && showAdminFallbackNote && (
         <p className="muted" role="note">
