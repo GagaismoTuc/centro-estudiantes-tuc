@@ -2053,6 +2053,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/featured-event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the active year's published highlight and calendar destination
+         * @description Private readers use their existing calendar. Other members only see public details for their own school's slug. Without either route, event is omitted. An eligible manual pick wins, then latest ongoing start, then earliest future start, breaking ties by title and ID. Times are in Tucumán; missing times mean local midnight at start or after the last day.
+         */
+        get: operations["getFeaturedEvent"];
+        /**
+         * Replace the active school year's manual pick (null restores automatic selection)
+         * @description Requires the same manager role and verified second factor as publishing.
+         */
+        put: operations["putFeaturedEvent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -3175,6 +3199,29 @@ export interface components {
         EventStatus: "draft" | "published" | "cancelled";
         /** @enum {string} */
         PublicEventStatus: "published" | "cancelled";
+        EventValidationError: {
+            /** @enum {string} */
+            error: "invalid_title" | "invalid_range" | "invalid_time" | "invalid_category" | "invalid_sport" | "invalid_location" | "invalid_description";
+        };
+        FeaturedEventResponse: {
+            privateCalendar: boolean;
+            publicSlug?: string;
+            event?: components["schemas"]["FeaturedEvent"];
+        };
+        FeaturedEvent: {
+            id: string;
+            title: string;
+            startsOn: string;
+            endsOn: string;
+            startTime: string | null;
+            endTime: string | null;
+            location: string | null;
+            category: components["schemas"]["EventCategory"];
+            /** @enum {string|null} */
+            sport: "football" | null;
+            /** @description Enabled schedule with at least one visible block. */
+            hasSchedule: boolean;
+        };
         CalendarEvent: {
             id: string;
             schoolYearId: string;
@@ -3186,10 +3233,14 @@ export interface components {
             location: string | null;
             description: string | null;
             category: components["schemas"]["EventCategory"];
+            /** @enum {string|null} */
+            sport?: "football" | null;
             awardsPoints: boolean;
             status: components["schemas"]["EventStatus"];
             cancellationReason: string | null;
             scheduleEnabled: boolean;
+            /** @description Stored manual choice; ineligible choices are ignored. */
+            featured?: boolean;
             hasBudget: boolean;
             budgetId: string | null;
             stageId: string | null;
@@ -3213,6 +3264,8 @@ export interface components {
             location?: string | null;
             description?: string | null;
             category: components["schemas"]["EventCategory"];
+            /** @enum {string|null} */
+            sport?: "football" | null;
             awardsPoints?: boolean;
             scheduleEnabled?: boolean;
         };
@@ -3225,6 +3278,8 @@ export interface components {
             location?: string | null;
             description?: string | null;
             category?: components["schemas"]["EventCategory"];
+            /** @enum {string|null} */
+            sport?: "football" | null;
             awardsPoints?: boolean;
             scheduleEnabled?: boolean;
         };
@@ -9070,6 +9125,85 @@ export interface operations {
             };
         };
     };
+    getFeaturedEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Destination remains available even without an eligible event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeaturedEventResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putFeaturedEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    schoolYearId: string;
+                    eventId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Selection saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Forbidden or MFA required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenError"];
+                };
+            };
+            /** @description Unknown school year or event outside this year's eligible published events. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description School year closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        error: "school_year_closed";
+                    };
+                };
+            };
+        };
+    };
     getEvents: {
         parameters: {
             query?: {
@@ -9176,13 +9310,13 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_sport`, `invalid_location`, `invalid_description`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["EventValidationError"];
                 };
             };
         };
@@ -9243,13 +9377,13 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`). */
+            /** @description Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_sport`, `invalid_location`, `invalid_description`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["EventValidationError"];
                 };
             };
         };

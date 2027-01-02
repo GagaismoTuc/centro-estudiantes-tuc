@@ -4328,6 +4328,62 @@ paths:
                   error:
                     type: string
                     enum: [school_year_closed]
+  /featured-event:
+    get:
+      operationId: getFeaturedEvent
+      summary: Read the active year's published highlight and calendar destination
+      description: >
+        Private readers use their existing calendar. Other members only see public
+        details for their own school's slug. Without either route, event is omitted.
+        An eligible manual pick wins, then latest ongoing start, then earliest
+        future start, breaking ties by title and ID. Times are in Tucumán;
+        missing times mean local midnight at start or after the last day.
+      responses:
+        "200":
+          description: Destination remains available even without an eligible event.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeaturedEventResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      operationId: putFeaturedEvent
+      summary: Replace the active school year's manual pick (null restores automatic selection)
+      description: Requires the same manager role and verified second factor as publishing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolYearId, eventId]
+              properties:
+                schoolYearId: { type: string }
+                eventId: { type: string, nullable: true }
+      responses:
+        "204": { description: Selection saved. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Forbidden or MFA required.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenError" }
+        "404":
+          description: Unknown school year or event outside this year's eligible published events.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundError" }
+        "409":
+          description: School year closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string, enum: [school_year_closed] }
   /events:
     get:
       operationId: getEvents
@@ -4426,11 +4482,11 @@ paths:
                     type: string
                     enum: [no_active_school_year, school_year_closed]
         "422":
-          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`).
+          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_sport`, `invalid_location`, `invalid_description`).
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/EventValidationError"
   /events/{id}:
     parameters:
       - name: id
@@ -4483,11 +4539,11 @@ paths:
                     type: string
                     enum: [event_cancelled, school_year_closed]
         "422":
-          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_location`, `invalid_description`).
+          description: Validation error (`invalid_title`, `invalid_range`, `invalid_time`, `invalid_category`, `invalid_sport`, `invalid_location`, `invalid_description`).
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/EventValidationError"
   /events/{id}/publish:
     parameters:
       - name: id
@@ -6749,6 +6805,36 @@ components:
     PublicEventStatus:
       type: string
       enum: [published, cancelled]
+    EventValidationError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_title, invalid_range, invalid_time, invalid_category, invalid_sport, invalid_location, invalid_description]
+    FeaturedEventResponse:
+      type: object
+      additionalProperties: false
+      required: [privateCalendar]
+      properties:
+        privateCalendar: { type: boolean }
+        publicSlug: { type: string }
+        event: { $ref: "#/components/schemas/FeaturedEvent" }
+    FeaturedEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title, startsOn, endsOn, startTime, endTime, location, category, sport, hasSchedule]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        startTime: { type: string, nullable: true }
+        endTime: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        category: { $ref: "#/components/schemas/EventCategory" }
+        sport: { type: string, nullable: true, enum: [football, null], x-go-type: string }
+        hasSchedule: { type: boolean, description: Enabled schedule with at least one visible block. }
     CalendarEvent:
       type: object
       additionalProperties: false
@@ -6783,10 +6869,12 @@ components:
         location: { type: string, nullable: true }
         description: { type: string, nullable: true }
         category: { $ref: "#/components/schemas/EventCategory" }
+        sport: { type: string, nullable: true, enum: [football, null], x-go-type: string }
         awardsPoints: { type: boolean }
         status: { $ref: "#/components/schemas/EventStatus" }
         cancellationReason: { type: string, nullable: true }
         scheduleEnabled: { type: boolean }
+        featured: { type: boolean, description: Stored manual choice; ineligible choices are ignored. }
         hasBudget: { type: boolean }
         budgetId: { type: string, nullable: true }
         stageId: { type: string, nullable: true }
@@ -6817,6 +6905,7 @@ components:
         location: { type: string, nullable: true, maxLength: 200 }
         description: { type: string, nullable: true, maxLength: 2000 }
         category: { $ref: "#/components/schemas/EventCategory" }
+        sport: { type: string, nullable: true, enum: [football, null], x-go-type: string }
         awardsPoints: { type: boolean }
         scheduleEnabled: { type: boolean }
     UpdateEventRequest:
@@ -6831,6 +6920,7 @@ components:
         location: { type: string, nullable: true, maxLength: 200 }
         description: { type: string, nullable: true, maxLength: 2000 }
         category: { $ref: "#/components/schemas/EventCategory" }
+        sport: { type: string, nullable: true, enum: [football, null], x-go-type: string }
         awardsPoints: { type: boolean }
         scheduleEnabled: { type: boolean }
     CancelEventRequest:

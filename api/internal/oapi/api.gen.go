@@ -205,6 +205,39 @@ func (e EventStatus) Valid() bool {
 	}
 }
 
+// Defines values for EventValidationErrorError.
+const (
+	EventValidationErrorErrorInvalidCategory    EventValidationErrorError = "invalid_category"
+	EventValidationErrorErrorInvalidDescription EventValidationErrorError = "invalid_description"
+	EventValidationErrorErrorInvalidLocation    EventValidationErrorError = "invalid_location"
+	EventValidationErrorErrorInvalidRange       EventValidationErrorError = "invalid_range"
+	EventValidationErrorErrorInvalidSport       EventValidationErrorError = "invalid_sport"
+	EventValidationErrorErrorInvalidTime        EventValidationErrorError = "invalid_time"
+	EventValidationErrorErrorInvalidTitle       EventValidationErrorError = "invalid_title"
+)
+
+// Valid indicates whether the value is a known member of the EventValidationErrorError enum.
+func (e EventValidationErrorError) Valid() bool {
+	switch e {
+	case EventValidationErrorErrorInvalidCategory:
+		return true
+	case EventValidationErrorErrorInvalidDescription:
+		return true
+	case EventValidationErrorErrorInvalidLocation:
+		return true
+	case EventValidationErrorErrorInvalidRange:
+		return true
+	case EventValidationErrorErrorInvalidSport:
+		return true
+	case EventValidationErrorErrorInvalidTime:
+		return true
+	case EventValidationErrorErrorInvalidTitle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FinanceCategoryTotalDirection.
 const (
 	FinanceCategoryTotalDirectionExpense FinanceCategoryTotalDirection = "expense"
@@ -1567,6 +1600,21 @@ func (e PatchScheduleBlock409JSONResponseBodyError) Valid() bool {
 	}
 }
 
+// Defines values for PutFeaturedEvent409JSONResponseBodyError.
+const (
+	PutFeaturedEvent409JSONResponseBodyErrorSchoolYearClosed PutFeaturedEvent409JSONResponseBodyError = "school_year_closed"
+)
+
+// Valid indicates whether the value is a known member of the PutFeaturedEvent409JSONResponseBodyError enum.
+func (e PutFeaturedEvent409JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PutFeaturedEvent409JSONResponseBodyErrorSchoolYearClosed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostFinanceAccountabilityReports422JSONResponseBodyError.
 const (
 	PostFinanceAccountabilityReports422JSONResponseBodyErrorFutureDate   PostFinanceAccountabilityReports422JSONResponseBodyError = "future_date"
@@ -2518,17 +2566,21 @@ type CalendarEvent struct {
 	Description        *string       `json:"description"`
 	EndTime            *string       `json:"endTime"`
 	EndsOn             string        `json:"endsOn"`
-	HasBudget          bool          `json:"hasBudget"`
-	Id                 string        `json:"id"`
-	Location           *string       `json:"location"`
-	ScheduleEnabled    bool          `json:"scheduleEnabled"`
-	SchoolYearId       string        `json:"schoolYearId"`
-	StageId            *string       `json:"stageId"`
-	StartTime          *string       `json:"startTime"`
-	StartsOn           string        `json:"startsOn"`
-	Status             EventStatus   `json:"status"`
-	Title              string        `json:"title"`
-	UpdatedAt          time.Time     `json:"updatedAt"`
+
+	// Featured Stored manual choice; ineligible choices are ignored.
+	Featured        *bool       `json:"featured,omitempty"`
+	HasBudget       bool        `json:"hasBudget"`
+	Id              string      `json:"id"`
+	Location        *string     `json:"location"`
+	ScheduleEnabled bool        `json:"scheduleEnabled"`
+	SchoolYearId    string      `json:"schoolYearId"`
+	Sport           *string     `json:"sport,omitempty"`
+	StageId         *string     `json:"stageId"`
+	StartTime       *string     `json:"startTime"`
+	StartsOn        string      `json:"startsOn"`
+	Status          EventStatus `json:"status"`
+	Title           string      `json:"title"`
+	UpdatedAt       time.Time   `json:"updatedAt"`
 }
 
 // CalendarEventsResponse defines model for CalendarEventsResponse.
@@ -2658,6 +2710,7 @@ type CreateEventRequest struct {
 	Location        *string       `json:"location,omitempty"`
 	ScheduleEnabled *bool         `json:"scheduleEnabled,omitempty"`
 	SchoolYearId    *string       `json:"schoolYearId,omitempty"`
+	Sport           *string       `json:"sport,omitempty"`
 	StartTime       *string       `json:"startTime,omitempty"`
 	StartsOn        string        `json:"startsOn"`
 	Title           string        `json:"title"`
@@ -2980,6 +3033,37 @@ type EventScheduleResponse struct {
 
 // EventStatus defines model for EventStatus.
 type EventStatus string
+
+// EventValidationError defines model for EventValidationError.
+type EventValidationError struct {
+	Error EventValidationErrorError `json:"error"`
+}
+
+// EventValidationErrorError defines model for EventValidationError.Error.
+type EventValidationErrorError string
+
+// FeaturedEvent defines model for FeaturedEvent.
+type FeaturedEvent struct {
+	Category EventCategory `json:"category"`
+	EndTime  *string       `json:"endTime"`
+	EndsOn   string        `json:"endsOn"`
+
+	// HasSchedule Enabled schedule with at least one visible block.
+	HasSchedule bool    `json:"hasSchedule"`
+	Id          string  `json:"id"`
+	Location    *string `json:"location"`
+	Sport       *string `json:"sport"`
+	StartTime   *string `json:"startTime"`
+	StartsOn    string  `json:"startsOn"`
+	Title       string  `json:"title"`
+}
+
+// FeaturedEventResponse defines model for FeaturedEventResponse.
+type FeaturedEventResponse struct {
+	Event           *FeaturedEvent `json:"event,omitempty"`
+	PrivateCalendar bool           `json:"privateCalendar"`
+	PublicSlug      *string        `json:"publicSlug,omitempty"`
+}
 
 // FinanceBalance defines model for FinanceBalance.
 type FinanceBalance struct {
@@ -3919,6 +4003,7 @@ type UpdateEventRequest struct {
 	EndsOn          *string        `json:"endsOn,omitempty"`
 	Location        *string        `json:"location,omitempty"`
 	ScheduleEnabled *bool          `json:"scheduleEnabled,omitempty"`
+	Sport           *string        `json:"sport,omitempty"`
 	StartTime       *string        `json:"startTime,omitempty"`
 	StartsOn        *string        `json:"startsOn,omitempty"`
 	Title           *string        `json:"title,omitempty"`
@@ -4245,6 +4330,15 @@ type DeleteScheduleBlock409JSONResponseBodyError string
 
 // PatchScheduleBlock409JSONResponseBodyError defines parameters for PatchScheduleBlock.
 type PatchScheduleBlock409JSONResponseBodyError string
+
+// PutFeaturedEventJSONBody defines parameters for PutFeaturedEvent.
+type PutFeaturedEventJSONBody struct {
+	EventId      *string `json:"eventId"`
+	SchoolYearId string  `json:"schoolYearId"`
+}
+
+// PutFeaturedEvent409JSONResponseBodyError defines parameters for PutFeaturedEvent.
+type PutFeaturedEvent409JSONResponseBodyError string
 
 // PostFinanceAccountabilityReports422JSONResponseBodyError defines parameters for PostFinanceAccountabilityReports.
 type PostFinanceAccountabilityReports422JSONResponseBodyError string
@@ -4637,6 +4731,9 @@ type PostScheduleBlockJSONRequestBody = CreateScheduleBlockRequest
 // PatchScheduleBlockJSONRequestBody defines body for PatchScheduleBlock for application/json ContentType.
 type PatchScheduleBlockJSONRequestBody = UpdateScheduleBlockRequest
 
+// PutFeaturedEventJSONRequestBody defines body for PutFeaturedEvent for application/json ContentType.
+type PutFeaturedEventJSONRequestBody PutFeaturedEventJSONBody
+
 // PostFinanceAccountabilityReportsJSONRequestBody defines body for PostFinanceAccountabilityReports for application/json ContentType.
 type PostFinanceAccountabilityReportsJSONRequestBody = NewAccountabilityReport
 
@@ -4992,6 +5089,12 @@ type ServerInterface interface {
 	// PatchScheduleBlock Update or quickly reschedule a schedule block in place
 	// (PATCH /events/{id}/schedule/blocks/{blockId})
 	PatchScheduleBlock(w http.ResponseWriter, r *http.Request, id string, blockId string)
+	// GetFeaturedEvent Read the active year's published highlight and calendar destination
+	// (GET /featured-event)
+	GetFeaturedEvent(w http.ResponseWriter, r *http.Request)
+	// PutFeaturedEvent Replace the active school year's manual pick (null restores automatic selection)
+	// (PUT /featured-event)
+	PutFeaturedEvent(w http.ResponseWriter, r *http.Request)
 	// GetFinanceAccountabilityReports Published Financial accountability reports (Rendiciones de cuentas), newest first
 	// (GET /finance/accountability-reports)
 	GetFinanceAccountabilityReports(w http.ResponseWriter, r *http.Request)
@@ -6971,6 +7074,34 @@ func (siw *ServerInterfaceWrapper) PatchScheduleBlock(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchScheduleBlock(w, r, id, blockId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFeaturedEvent operation middleware
+func (siw *ServerInterfaceWrapper) GetFeaturedEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFeaturedEvent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutFeaturedEvent operation middleware
+func (siw *ServerInterfaceWrapper) PutFeaturedEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutFeaturedEvent(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9150,6 +9281,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/school-years", wrapper.GetSchoolYears)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/school-years", wrapper.PostSchoolYear)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/school-years/{id}/close", wrapper.PostSchoolYearClose)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/featured-event", wrapper.GetFeaturedEvent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/featured-event", wrapper.PutFeaturedEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.GetEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/events", wrapper.PostEvent)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/events/{id}", wrapper.PatchEvent)
