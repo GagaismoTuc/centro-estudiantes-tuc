@@ -38,7 +38,6 @@ const publicEvents = [
 const root = resolve(import.meta.dirname, "..");
 const { output } = await build({
   root,
-  define: { __PATIO_PREVIEW__: JSON.stringify(publicEvents.find(event => event.id === "fair")) },
   configFile: false,
   envDir: false,
   logLevel: "error",
@@ -161,6 +160,14 @@ const replies = new Map([
   [portal + "/events", { schoolYearId, events: publicEvents }],
   [portal + "/ranking", { schoolYearId, standings, stages: [stage] }],
   ["/api/auth/me", me],
+  ["/api/featured-event", {
+    privateCalendar: true,
+    event: {
+      id: fair.id, title: fair.title, category: fair.category, sport: null, location: fair.location,
+      startsOn: fair.startsOn, endsOn: fair.endsOn, startTime: fair.startTime, endTime: fair.endTime,
+      hasSchedule: fair.hasSchedule,
+    },
+  }],
   ["/api/electoral-commission", { commission: null, isMember: false, canDesignate: false }],
   ["/api/school-years", { schoolYears: [{ ...publicYear, createdAt }], canManage: true }],
   ["/api/events", { ...management, events }],
