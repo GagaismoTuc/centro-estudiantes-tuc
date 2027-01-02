@@ -1320,7 +1320,7 @@ input[type="search"] {
 
 /* Recovery codes: only their box. */
 @media print {
-  body:has(.print-area) * {
+  :where(body:has(.print-area)) * {
     visibility: hidden;
   }
   .print-area,
