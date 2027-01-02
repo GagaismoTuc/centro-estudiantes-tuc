@@ -1,0 +1,938 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-02T13:42:35.225Z",
+  "title": "Design System: Centro de Estudiantes Tuc",
+  "extensions": {
+    "colorMeta": {
+      "navy": {
+        "role": "neutral",
+        "displayName": "Marino",
+        "canonical": "#101a38",
+        "tonalRamp": [
+          "oklch(15% 0.010 267.6)",
+          "oklch(26% 0.024 267.6)",
+          "oklch(38% 0.042 267.6)",
+          "oklch(49% 0.060 267.6)",
+          "oklch(61% 0.054 267.6)",
+          "oklch(72% 0.038 267.6)",
+          "oklch(84% 0.019 267.6)",
+          "oklch(95% 0.005 267.6)"
+        ]
+      },
+      "blue": {
+        "role": "neutral",
+        "displayName": "Azul",
+        "canonical": "#193cda",
+        "tonalRamp": [
+          "oklch(15% 0.038 265.7)",
+          "oklch(26% 0.096 265.7)",
+          "oklch(38% 0.168 265.7)",
+          "oklch(49% 0.239 265.7)",
+          "oklch(61% 0.216 265.7)",
+          "oklch(72% 0.151 265.7)",
+          "oklch(84% 0.077 265.7)",
+          "oklch(95% 0.019 265.7)"
+        ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "Crema",
+        "canonical": "#fff7df",
+        "tonalRamp": [
+          "oklch(15% 0.005 91.7)",
+          "oklch(26% 0.013 91.7)",
+          "oklch(38% 0.023 91.7)",
+          "oklch(49% 0.033 91.7)",
+          "oklch(61% 0.029 91.7)",
+          "oklch(72% 0.020 91.7)",
+          "oklch(84% 0.010 91.7)",
+          "oklch(95% 0.003 91.7)"
+        ]
+      },
+      "sun": {
+        "role": "neutral",
+        "displayName": "Sol",
+        "canonical": "#ffdf39",
+        "tonalRamp": [
+          "oklch(15% 0.028 97.5)",
+          "oklch(26% 0.069 97.5)",
+          "oklch(38% 0.121 97.5)",
+          "oklch(49% 0.173 97.5)",
+          "oklch(61% 0.155 97.5)",
+          "oklch(72% 0.109 97.5)",
+          "oklch(84% 0.055 97.5)",
+          "oklch(95% 0.014 97.5)"
+        ]
+      },
+      "art-ink": {
+        "role": "secondary",
+        "displayName": "Tinta",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "art-orange": {
+        "role": "secondary",
+        "displayName": "Naranja",
+        "canonical": "#fa572e",
+        "tonalRamp": [
+          "oklch(15% 0.033 34.9)",
+          "oklch(26% 0.082 34.9)",
+          "oklch(38% 0.144 34.9)",
+          "oklch(49% 0.206 34.9)",
+          "oklch(61% 0.185 34.9)",
+          "oklch(72% 0.130 34.9)",
+          "oklch(84% 0.066 34.9)",
+          "oklch(95% 0.016 34.9)"
+        ]
+      },
+      "art-butter": {
+        "role": "secondary",
+        "displayName": "Manteca fija",
+        "canonical": "#ffe790",
+        "tonalRamp": [
+          "oklch(15% 0.018 94.5)",
+          "oklch(26% 0.044 94.5)",
+          "oklch(38% 0.077 94.5)",
+          "oklch(49% 0.110 94.5)",
+          "oklch(61% 0.099 94.5)",
+          "oklch(72% 0.069 94.5)",
+          "oklch(84% 0.035 94.5)",
+          "oklch(95% 0.009 94.5)"
+        ]
+      },
+      "art-lilac": {
+        "role": "secondary",
+        "displayName": "Lila",
+        "canonical": "#bc9aed",
+        "tonalRamp": [
+          "oklch(15% 0.019 302.4)",
+          "oklch(26% 0.049 302.4)",
+          "oklch(38% 0.085 302.4)",
+          "oklch(49% 0.122 302.4)",
+          "oklch(61% 0.110 302.4)",
+          "oklch(72% 0.077 302.4)",
+          "oklch(84% 0.039 302.4)",
+          "oklch(95% 0.010 302.4)"
+        ]
+      },
+      "art-rose": {
+        "role": "secondary",
+        "displayName": "Rosa",
+        "canonical": "#ff89af",
+        "tonalRamp": [
+          "oklch(15% 0.024 0.6)",
+          "oklch(26% 0.059 0.6)",
+          "oklch(38% 0.103 0.6)",
+          "oklch(49% 0.148 0.6)",
+          "oklch(61% 0.133 0.6)",
+          "oklch(72% 0.093 0.6)",
+          "oklch(84% 0.047 0.6)",
+          "oklch(95% 0.012 0.6)"
+        ]
+      },
+      "art-berry": {
+        "role": "secondary",
+        "displayName": "Frambuesa",
+        "canonical": "#cc3261",
+        "tonalRamp": [
+          "oklch(15% 0.031 8.0)",
+          "oklch(26% 0.076 8.0)",
+          "oklch(38% 0.134 8.0)",
+          "oklch(49% 0.191 8.0)",
+          "oklch(61% 0.172 8.0)",
+          "oklch(72% 0.120 8.0)",
+          "oklch(84% 0.061 8.0)",
+          "oklch(95% 0.015 8.0)"
+        ]
+      },
+      "art-paper": {
+        "role": "secondary",
+        "displayName": "Papel",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "art-peach": {
+        "role": "secondary",
+        "displayName": "Durazno fijo",
+        "canonical": "#ffdfc9",
+        "tonalRamp": [
+          "oklch(15% 0.007 56.6)",
+          "oklch(26% 0.018 56.6)",
+          "oklch(38% 0.032 56.6)",
+          "oklch(49% 0.046 56.6)",
+          "oklch(61% 0.041 56.6)",
+          "oklch(72% 0.029 56.6)",
+          "oklch(84% 0.015 56.6)",
+          "oklch(95% 0.004 56.6)"
+        ]
+      },
+      "peach": {
+        "role": "neutral",
+        "displayName": "Durazno",
+        "canonical": "#ffdfc9",
+        "tonalRamp": [
+          "oklch(15% 0.007 56.6)",
+          "oklch(26% 0.018 56.6)",
+          "oklch(38% 0.032 56.6)",
+          "oklch(49% 0.046 56.6)",
+          "oklch(61% 0.041 56.6)",
+          "oklch(72% 0.029 56.6)",
+          "oklch(84% 0.015 56.6)",
+          "oklch(95% 0.004 56.6)"
+        ]
+      },
+      "peach-dark": {
+        "role": "neutral",
+        "displayName": "Durazno · oscuro",
+        "canonical": "#351e33",
+        "tonalRamp": [
+          "oklch(15% 0.008 329.9)",
+          "oklch(26% 0.020 329.9)",
+          "oklch(38% 0.035 329.9)",
+          "oklch(49% 0.050 329.9)",
+          "oklch(61% 0.045 329.9)",
+          "oklch(72% 0.031 329.9)",
+          "oklch(84% 0.016 329.9)",
+          "oklch(95% 0.004 329.9)"
+        ]
+      },
+      "butter": {
+        "role": "neutral",
+        "displayName": "Manteca",
+        "canonical": "#ffe790",
+        "tonalRamp": [
+          "oklch(15% 0.018 94.5)",
+          "oklch(26% 0.044 94.5)",
+          "oklch(38% 0.077 94.5)",
+          "oklch(49% 0.110 94.5)",
+          "oklch(61% 0.099 94.5)",
+          "oklch(72% 0.069 94.5)",
+          "oklch(84% 0.035 94.5)",
+          "oklch(95% 0.009 94.5)"
+        ]
+      },
+      "butter-dark": {
+        "role": "neutral",
+        "displayName": "Manteca · oscuro",
+        "canonical": "#231523",
+        "tonalRamp": [
+          "oklch(15% 0.005 326.6)",
+          "oklch(26% 0.014 326.6)",
+          "oklch(38% 0.024 326.6)",
+          "oklch(49% 0.034 326.6)",
+          "oklch(61% 0.030 326.6)",
+          "oklch(72% 0.021 326.6)",
+          "oklch(84% 0.011 326.6)",
+          "oklch(95% 0.003 326.6)"
+        ]
+      },
+      "plum": {
+        "role": "neutral",
+        "displayName": "Ciruela",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "plum-dark": {
+        "role": "neutral",
+        "displayName": "Ciruela · oscuro",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Página",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "page-dark": {
+        "role": "neutral",
+        "displayName": "Página · oscuro",
+        "canonical": "#1d121c",
+        "tonalRamp": [
+          "oklch(15% 0.004 329.6)",
+          "oklch(26% 0.010 329.6)",
+          "oklch(38% 0.018 329.6)",
+          "oklch(49% 0.026 329.6)",
+          "oklch(61% 0.023 329.6)",
+          "oklch(72% 0.016 329.6)",
+          "oklch(84% 0.008 329.6)",
+          "oklch(95% 0.002 329.6)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Superficie",
+        "canonical": "#fffcf7",
+        "tonalRamp": [
+          "oklch(15% 0.001 80.7)",
+          "oklch(26% 0.003 80.7)",
+          "oklch(38% 0.005 80.7)",
+          "oklch(49% 0.007 80.7)",
+          "oklch(61% 0.007 80.7)",
+          "oklch(72% 0.005 80.7)",
+          "oklch(84% 0.002 80.7)",
+          "oklch(95% 0.001 80.7)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Superficie · oscuro",
+        "canonical": "#2b1b29",
+        "tonalRamp": [
+          "oklch(15% 0.006 331.0)",
+          "oklch(26% 0.014 331.0)",
+          "oklch(38% 0.024 331.0)",
+          "oklch(49% 0.035 331.0)",
+          "oklch(61% 0.031 331.0)",
+          "oklch(72% 0.022 331.0)",
+          "oklch(84% 0.011 331.0)",
+          "oklch(95% 0.003 331.0)"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Superficie secundaria",
+        "canonical": "#ffebdd",
+        "tonalRamp": [
+          "oklch(15% 0.005 57.4)",
+          "oklch(26% 0.011 57.4)",
+          "oklch(38% 0.020 57.4)",
+          "oklch(49% 0.029 57.4)",
+          "oklch(61% 0.026 57.4)",
+          "oklch(72% 0.018 57.4)",
+          "oklch(84% 0.009 57.4)",
+          "oklch(95% 0.002 57.4)"
+        ]
+      },
+      "surface-2-dark": {
+        "role": "neutral",
+        "displayName": "Superficie secundaria · oscuro",
+        "canonical": "#40283a",
+        "tonalRamp": [
+          "oklch(15% 0.007 336.2)",
+          "oklch(26% 0.018 336.2)",
+          "oklch(38% 0.032 336.2)",
+          "oklch(49% 0.046 336.2)",
+          "oklch(61% 0.041 336.2)",
+          "oklch(72% 0.029 336.2)",
+          "oklch(84% 0.015 336.2)",
+          "oklch(95% 0.004 336.2)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Divisor",
+        "canonical": "#dbbfb4",
+        "tonalRamp": [
+          "oklch(15% 0.006 42.7)",
+          "oklch(26% 0.014 42.7)",
+          "oklch(38% 0.025 42.7)",
+          "oklch(49% 0.036 42.7)",
+          "oklch(61% 0.032 42.7)",
+          "oklch(72% 0.022 42.7)",
+          "oklch(84% 0.011 42.7)",
+          "oklch(95% 0.003 42.7)"
+        ]
+      },
+      "border-dark": {
+        "role": "neutral",
+        "displayName": "Divisor · oscuro",
+        "canonical": "#684958",
+        "tonalRamp": [
+          "oklch(15% 0.008 348.7)",
+          "oklch(26% 0.019 348.7)",
+          "oklch(38% 0.033 348.7)",
+          "oklch(49% 0.048 348.7)",
+          "oklch(61% 0.043 348.7)",
+          "oklch(72% 0.030 348.7)",
+          "oklch(84% 0.015 348.7)",
+          "oklch(95% 0.004 348.7)"
+        ]
+      },
+      "input-border": {
+        "role": "neutral",
+        "displayName": "Borde de control",
+        "canonical": "#896574",
+        "tonalRamp": [
+          "oklch(15% 0.008 352.1)",
+          "oklch(26% 0.020 352.1)",
+          "oklch(38% 0.036 352.1)",
+          "oklch(49% 0.051 352.1)",
+          "oklch(61% 0.046 352.1)",
+          "oklch(72% 0.032 352.1)",
+          "oklch(84% 0.016 352.1)",
+          "oklch(95% 0.004 352.1)"
+        ]
+      },
+      "input-border-dark": {
+        "role": "neutral",
+        "displayName": "Borde de control · oscuro",
+        "canonical": "#be94a7",
+        "tonalRamp": [
+          "oklch(15% 0.009 349.7)",
+          "oklch(26% 0.023 349.7)",
+          "oklch(38% 0.039 349.7)",
+          "oklch(49% 0.056 349.7)",
+          "oklch(61% 0.051 349.7)",
+          "oklch(72% 0.035 349.7)",
+          "oklch(84% 0.018 349.7)",
+          "oklch(95% 0.005 349.7)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Texto",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Texto · oscuro",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Texto secundario",
+        "canonical": "#684655",
+        "tonalRamp": [
+          "oklch(15% 0.008 351.3)",
+          "oklch(26% 0.021 351.3)",
+          "oklch(38% 0.036 351.3)",
+          "oklch(49% 0.051 351.3)",
+          "oklch(61% 0.046 351.3)",
+          "oklch(72% 0.032 351.3)",
+          "oklch(84% 0.016 351.3)",
+          "oklch(95% 0.004 351.3)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Texto secundario · oscuro",
+        "canonical": "#e0c2cb",
+        "tonalRamp": [
+          "oklch(15% 0.006 357.9)",
+          "oklch(26% 0.014 357.9)",
+          "oklch(38% 0.025 357.9)",
+          "oklch(49% 0.036 357.9)",
+          "oklch(61% 0.032 357.9)",
+          "oklch(72% 0.023 357.9)",
+          "oklch(84% 0.012 357.9)",
+          "oklch(95% 0.003 357.9)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Acción",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Acción · oscuro",
+        "canonical": "#ff89af",
+        "tonalRamp": [
+          "oklch(15% 0.024 0.6)",
+          "oklch(26% 0.059 0.6)",
+          "oklch(38% 0.103 0.6)",
+          "oklch(49% 0.148 0.6)",
+          "oklch(61% 0.133 0.6)",
+          "oklch(72% 0.093 0.6)",
+          "oklch(84% 0.047 0.6)",
+          "oklch(95% 0.012 0.6)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Acción bajo el puntero",
+        "canonical": "#77163e",
+        "tonalRamp": [
+          "oklch(15% 0.021 1.5)",
+          "oklch(26% 0.054 1.5)",
+          "oklch(38% 0.094 1.5)",
+          "oklch(49% 0.134 1.5)",
+          "oklch(61% 0.121 1.5)",
+          "oklch(72% 0.084 1.5)",
+          "oklch(84% 0.043 1.5)",
+          "oklch(95% 0.011 1.5)"
+        ]
+      },
+      "primary-hover-dark": {
+        "role": "primary",
+        "displayName": "Acción bajo el puntero · oscuro",
+        "canonical": "#ffb0ca",
+        "tonalRamp": [
+          "oklch(15% 0.016 358.0)",
+          "oklch(26% 0.039 358.0)",
+          "oklch(38% 0.068 358.0)",
+          "oklch(49% 0.097 358.0)",
+          "oklch(61% 0.088 358.0)",
+          "oklch(72% 0.061 358.0)",
+          "oklch(84% 0.031 358.0)",
+          "oklch(95% 0.008 358.0)"
+        ]
+      },
+      "on-primary": {
+        "role": "neutral",
+        "displayName": "Sobre acción",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "on-primary-dark": {
+        "role": "neutral",
+        "displayName": "Sobre acción · oscuro",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "Acento",
+        "canonical": "#931344",
+        "tonalRamp": [
+          "oklch(15% 0.026 5.6)",
+          "oklch(26% 0.065 5.6)",
+          "oklch(38% 0.113 5.6)",
+          "oklch(49% 0.162 5.6)",
+          "oklch(61% 0.146 5.6)",
+          "oklch(72% 0.102 5.6)",
+          "oklch(84% 0.052 5.6)",
+          "oklch(95% 0.013 5.6)"
+        ]
+      },
+      "accent-dark": {
+        "role": "secondary",
+        "displayName": "Acento · oscuro",
+        "canonical": "#ff9bbe",
+        "tonalRamp": [
+          "oklch(15% 0.020 357.8)",
+          "oklch(26% 0.050 357.8)",
+          "oklch(38% 0.088 357.8)",
+          "oklch(49% 0.126 357.8)",
+          "oklch(61% 0.113 357.8)",
+          "oklch(72% 0.079 357.8)",
+          "oklch(84% 0.040 357.8)",
+          "oklch(95% 0.010 357.8)"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Foco",
+        "canonical": "#361731",
+        "tonalRamp": [
+          "oklch(15% 0.010 333.6)",
+          "oklch(26% 0.025 333.6)",
+          "oklch(38% 0.045 333.6)",
+          "oklch(49% 0.064 333.6)",
+          "oklch(61% 0.057 333.6)",
+          "oklch(72% 0.040 333.6)",
+          "oklch(84% 0.020 333.6)",
+          "oklch(95% 0.005 333.6)"
+        ]
+      },
+      "focus-dark": {
+        "role": "neutral",
+        "displayName": "Foco · oscuro",
+        "canonical": "#fff6e8",
+        "tonalRamp": [
+          "oklch(15% 0.003 79.1)",
+          "oklch(26% 0.008 79.1)",
+          "oklch(38% 0.015 79.1)",
+          "oklch(49% 0.021 79.1)",
+          "oklch(61% 0.019 79.1)",
+          "oklch(72% 0.013 79.1)",
+          "oklch(84% 0.007 79.1)",
+          "oklch(95% 0.002 79.1)"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Error",
+        "canonical": "#9e2023",
+        "tonalRamp": [
+          "oklch(15% 0.026 25.4)",
+          "oklch(26% 0.065 25.4)",
+          "oklch(38% 0.113 25.4)",
+          "oklch(49% 0.162 25.4)",
+          "oklch(61% 0.146 25.4)",
+          "oklch(72% 0.102 25.4)",
+          "oklch(84% 0.052 25.4)",
+          "oklch(95% 0.013 25.4)"
+        ]
+      },
+      "danger-dark": {
+        "role": "neutral",
+        "displayName": "Error · oscuro",
+        "canonical": "#ffaca2",
+        "tonalRamp": [
+          "oklch(15% 0.016 27.0)",
+          "oklch(26% 0.040 27.0)",
+          "oklch(38% 0.070 27.0)",
+          "oklch(49% 0.099 27.0)",
+          "oklch(61% 0.090 27.0)",
+          "oklch(72% 0.063 27.0)",
+          "oklch(84% 0.032 27.0)",
+          "oklch(95% 0.008 27.0)"
+        ]
+      },
+      "danger-bg": {
+        "role": "neutral",
+        "displayName": "Fondo de error",
+        "canonical": "#ffe2da",
+        "tonalRamp": [
+          "oklch(15% 0.005 35.9)",
+          "oklch(26% 0.014 35.9)",
+          "oklch(38% 0.024 35.9)",
+          "oklch(49% 0.034 35.9)",
+          "oklch(61% 0.031 35.9)",
+          "oklch(72% 0.021 35.9)",
+          "oklch(84% 0.011 35.9)",
+          "oklch(95% 0.003 35.9)"
+        ]
+      },
+      "danger-bg-dark": {
+        "role": "neutral",
+        "displayName": "Fondo de error · oscuro",
+        "canonical": "#491f28",
+        "tonalRamp": [
+          "oklch(15% 0.010 8.2)",
+          "oklch(26% 0.026 8.2)",
+          "oklch(38% 0.045 8.2)",
+          "oklch(49% 0.065 8.2)",
+          "oklch(61% 0.058 8.2)",
+          "oklch(72% 0.041 8.2)",
+          "oklch(84% 0.021 8.2)",
+          "oklch(95% 0.005 8.2)"
+        ]
+      },
+      "ok": {
+        "role": "neutral",
+        "displayName": "Confirmación",
+        "canonical": "#165939",
+        "tonalRamp": [
+          "oklch(15% 0.014 158.0)",
+          "oklch(26% 0.034 158.0)",
+          "oklch(38% 0.060 158.0)",
+          "oklch(49% 0.085 158.0)",
+          "oklch(61% 0.077 158.0)",
+          "oklch(72% 0.054 158.0)",
+          "oklch(84% 0.027 158.0)",
+          "oklch(95% 0.007 158.0)"
+        ]
+      },
+      "ok-dark": {
+        "role": "neutral",
+        "displayName": "Confirmación · oscuro",
+        "canonical": "#98e2b5",
+        "tonalRamp": [
+          "oklch(15% 0.016 156.9)",
+          "oklch(26% 0.039 156.9)",
+          "oklch(38% 0.068 156.9)",
+          "oklch(49% 0.097 156.9)",
+          "oklch(61% 0.087 156.9)",
+          "oklch(72% 0.061 156.9)",
+          "oklch(84% 0.031 156.9)",
+          "oklch(95% 0.008 156.9)"
+        ]
+      },
+      "ok-bg": {
+        "role": "neutral",
+        "displayName": "Fondo de confirmación",
+        "canonical": "#e1f4dd",
+        "tonalRamp": [
+          "oklch(15% 0.006 140.2)",
+          "oklch(26% 0.015 140.2)",
+          "oklch(38% 0.026 140.2)",
+          "oklch(49% 0.037 140.2)",
+          "oklch(61% 0.033 140.2)",
+          "oklch(72% 0.023 140.2)",
+          "oklch(84% 0.012 140.2)",
+          "oklch(95% 0.003 140.2)"
+        ]
+      },
+      "ok-bg-dark": {
+        "role": "neutral",
+        "displayName": "Fondo de confirmación · oscuro",
+        "canonical": "#17372c",
+        "tonalRamp": [
+          "oklch(15% 0.007 168.7)",
+          "oklch(26% 0.017 168.7)",
+          "oklch(38% 0.030 168.7)",
+          "oklch(49% 0.043 168.7)",
+          "oklch(61% 0.039 168.7)",
+          "oklch(72% 0.027 168.7)",
+          "oklch(84% 0.014 168.7)",
+          "oklch(95% 0.003 168.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Inicio",
+        "purpose": "Saludo en escritorio."
+      },
+      "school": {
+        "displayName": "Escuela",
+        "purpose": "Nombre de la escuela en el portal."
+      },
+      "headline": {
+        "displayName": "Página",
+        "purpose": "Título interior."
+      },
+      "title": {
+        "displayName": "Sección",
+        "purpose": "Título de bloque."
+      },
+      "body": {
+        "displayName": "Cuerpo",
+        "purpose": "Texto de lectura."
+      },
+      "label": {
+        "displayName": "Etiqueta",
+        "purpose": "Campos y botones."
+      },
+      "eyebrow": {
+        "displayName": "Contexto",
+        "purpose": "Referencia de la página."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "0 12px 36px light-dark(rgb(54 23 49 / 0.16), rgb(0 0 0 / 0.4))",
+        "purpose": "Diálogo de confirmación."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Presión del botón durante 160 ms, salvo movimiento reducido."
+      },
+      {
+        "name": "color",
+        "value": "150ms ease",
+        "purpose": "Fondo y borde de botones."
+      },
+      {
+        "name": "drawer",
+        "value": "linear",
+        "purpose": "Opacidad vinculada al desplazamiento."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "codes",
+        "value": "24rem"
+      },
+      {
+        "name": "auth",
+        "value": "30rem"
+      },
+      {
+        "name": "tasks",
+        "value": "36rem"
+      },
+      {
+        "name": "table-container",
+        "value": "40rem"
+      },
+      {
+        "name": "patio",
+        "value": "46rem"
+      },
+      {
+        "name": "finance-ledger",
+        "value": "48rem"
+      },
+      {
+        "name": "drawer",
+        "value": "60rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal de la tarea.",
+      "html": "<button class=\"ds-button ds-button--primary\" type=\"button\">Guardar</button>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --target: 2.75rem; --input-border: light-dark(#896574, #be94a7); --radius-sm: 8px; --surface: light-dark(#fffcf7, #2b1b29); --size-label: 0.9375rem; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --primary: light-dark(var(--art-ink), var(--art-rose)); --art-rose: #ff89af; --on-primary: light-dark(var(--art-paper), var(--art-ink)); --primary-hover: light-dark(#77163e, #ffb0ca); --focus: var(--plum); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0.5rem;\n  min-block-size: var(--target);\n  max-inline-size: 100%;\n  padding: 0.5rem 1rem;\n  border: 1px solid var(--input-border);\n  border-radius: var(--radius-sm);\n  background: var(--surface);\n  color: var(--text);\n  font: inherit;\n  font-size: var(--size-label);\n  font-weight: 700;\n  text-align: center;\n  text-decoration: none;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  transition:\n    transform 160ms var(--ease-out),\n    background-color 150ms ease,\n    border-color 150ms ease;\n}\n\n.ds-button:active:not(:disabled) {\n  transform: scale(0.97);\n}\n:is(.ds-button):disabled {\n  cursor: not-allowed;\n  opacity: 0.65;\n}\n.ds-button:disabled[aria-busy=\"true\"] {\n  cursor: progress;\n}\n.ds-button--primary {\n  border-color: var(--primary);\n  background: var(--primary);\n  color: var(--on-primary);\n  font-weight: 700;\n}\n@media (hover: hover) and (pointer: fine) {\n  .ds-button--primary:hover:not(:disabled) {\n    background: var(--primary-hover);\n    border-color: var(--primary-hover);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .ds-button {\n    transition: background-color 150ms ease, border-color 150ms ease;\n  }\n  .ds-button:active:not(:disabled) {\n    transform: none;\n  }\n}\n:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Botón secundario",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acción alternativa con borde.",
+      "html": "<button class=\"ds-button ds-button--secondary\" type=\"button\">Reintentar</button>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --target: 2.75rem; --input-border: light-dark(#896574, #be94a7); --radius-sm: 8px; --surface: light-dark(#fffcf7, #2b1b29); --size-label: 0.9375rem; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --peach: light-dark(var(--art-peach), #351e33); --art-peach: #ffdfc9; --focus: var(--plum); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0.5rem;\n  min-block-size: var(--target);\n  max-inline-size: 100%;\n  padding: 0.5rem 1rem;\n  border: 1px solid var(--input-border);\n  border-radius: var(--radius-sm);\n  background: var(--surface);\n  color: var(--text);\n  font: inherit;\n  font-size: var(--size-label);\n  font-weight: 700;\n  text-align: center;\n  text-decoration: none;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  transition:\n    transform 160ms var(--ease-out),\n    background-color 150ms ease,\n    border-color 150ms ease;\n}\n\n.ds-button:active:not(:disabled) {\n  transform: scale(0.97);\n}\n:is(.ds-button):disabled {\n  cursor: not-allowed;\n  opacity: 0.65;\n}\n.ds-button:disabled[aria-busy=\"true\"] {\n  cursor: progress;\n}\n@media (hover: hover) and (pointer: fine) {\n  .ds-button--secondary:hover:not(:disabled) {\n    background: var(--peach);\n    color: var(--text);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .ds-button {\n    transition: background-color 150ms ease, border-color 150ms ease;\n  }\n  .ds-button:active:not(:disabled) {\n    transform: none;\n  }\n}\n:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Botón discreto",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Acción de menor énfasis.",
+      "html": "<button class=\"ds-button ds-button--ghost\" type=\"button\">Cancelar</button>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --target: 2.75rem; --input-border: light-dark(#896574, #be94a7); --radius-sm: 8px; --surface: light-dark(#fffcf7, #2b1b29); --size-label: 0.9375rem; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --muted: light-dark(#684655, #e0c2cb); --peach: light-dark(var(--art-peach), #351e33); --art-peach: #ffdfc9; --focus: var(--plum); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0.5rem;\n  min-block-size: var(--target);\n  max-inline-size: 100%;\n  padding: 0.5rem 1rem;\n  border: 1px solid var(--input-border);\n  border-radius: var(--radius-sm);\n  background: var(--surface);\n  color: var(--text);\n  font: inherit;\n  font-size: var(--size-label);\n  font-weight: 700;\n  text-align: center;\n  text-decoration: none;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  transition:\n    transform 160ms var(--ease-out),\n    background-color 150ms ease,\n    border-color 150ms ease;\n}\n\n.ds-button:active:not(:disabled) {\n  transform: scale(0.97);\n}\n:is(.ds-button):disabled {\n  cursor: not-allowed;\n  opacity: 0.65;\n}\n.ds-button:disabled[aria-busy=\"true\"] {\n  cursor: progress;\n}\n.ds-button--ghost {\n  background: transparent;\n  border-color: transparent;\n  color: var(--muted);\n}\n\n@media (hover: hover) and (pointer: fine) {\n  .ds-button--ghost:hover:not(:disabled) {\n    background: var(--peach);\n    color: var(--text);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .ds-button {\n    transition: background-color 150ms ease, border-color 150ms ease;\n  }\n  .ds-button:active:not(:disabled) {\n    transform: none;\n  }\n}\n:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Entrada con etiqueta visible.",
+      "html": "<div class=\"ds-field\"><label for=\"ds-topic\">Concepto</label><input id=\"ds-topic\" type=\"text\"></div>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --size-label: 0.9375rem; --input-border: light-dark(#896574, #be94a7); --radius-sm: 8px; --surface: light-dark(#fffcf7, #2b1b29); --accent: light-dark(#931344, #ff9bbe); --danger: light-dark(#9e2023, #ffaca2); --focus: var(--plum); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-field {\n  display: grid;\n  min-inline-size: 0;\n  overflow-wrap: anywhere;\n  gap: 0.375rem;\n}\n.ds-field label {\n  font-size: var(--size-label);\n  font-weight: 700;\n}\n\ninput[type=\"text\"] {\n  inline-size: 100%;\n  min-inline-size: 0;\n  min-block-size: 2.875rem;\n  padding: 0.625rem 0.75rem;\n  border: 1px solid var(--input-border);\n  border-radius: var(--radius-sm);\n  background: var(--surface);\n  color: var(--text);\n  font: inherit;\n  font-size: max(1rem, 1em);\n  transition: border-color 150ms ease;\n\n  @media (pointer: coarse) {\n    min-block-size: 3.25rem;\n  }\n}\n\n\ninput { box-sizing: border-box; caret-color: var(--accent); }\ninput[aria-invalid=\"true\"] { border-color: var(--danger); }\n:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Firma",
+      "kind": "custom",
+      "refersTo": "portal-brand",
+      "description": "Recorte del portal y acceso.",
+      "html": "<div class=\"ds-portal-brand\"><svg class=\"ds-brand-mark\" viewBox=\"0 0 40 40\" aria-hidden=\"true\" focusable=\"false\">\n      <path fill=\"var(--sun)\" d=\"M10 1h15l7 7v17H10z\" />\n      <path fill=\"var(--cream)\" d=\"M25 1v7h7z\" />\n      <path fill=\"none\" stroke=\"var(--navy)\" stroke-width=\"3\" d=\"m15 12 4 4 7-7\" />\n      <path fill=\"var(--blue)\" d=\"M2 20h36v14H14l-9 6v-6H2z\" />\n      <path stroke=\"var(--cream)\" stroke-width=\"3\" d=\"M8 24h24\" />\n    </svg>\n      <span class=\"ds-wordmark\">Centro de Estudiantes <span>Tuc</span></span></div>",
+      "css": ":host { --sun: #ffdf39; --cream: #fff7df; --navy: #101a38; --blue: #193cda; --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-portal-brand {\n  display: inline-flex;\n  align-items: center;\n  gap: 0.5rem;\n  min-inline-size: 0;\n  padding: 0.7rem 1.4rem 0.7rem 0.9rem;\n  background: var(--navy);\n  color: var(--cream);\n  clip-path: polygon(0 2%, 100% 0, 97% 100%, 1% 97%);\n}\n.ds-brand-mark {\n  flex: none;\n  inline-size: 2.25rem;\n  block-size: 2.25rem;\n}\n.ds-wordmark {\n  font-weight: 720;\n  letter-spacing: -0.025em;\n  line-height: 1.15;\n}\n.ds-wordmark span {\n  display: inline-block;\n  padding: 0.125em 0.35em;\n  background: var(--sun);\n  color: var(--navy);\n  font-size: 0.8em;\n  letter-spacing: 0;\n  transform: rotate(-4deg);\n}"
+    },
+    {
+      "name": "Página actual",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "Destino activo de la barra lateral.",
+      "html": "<nav id=\"ds-start\"><a class=\"ds-nav__item\" aria-current=\"page\" href=\"#ds-start\">Inicio</a></nav>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --target: 2.75rem; --radius-sm: 8px; --size-label: 0.9375rem; --art-butter: #ffe790; --surface: light-dark(#fffcf7, #2b1b29); --focus: var(--plum); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-nav__item {\n  display: flex;\n  align-items: center;\n  gap: 0.625rem;\n  min-block-size: var(--target);\n  padding: 0.375rem 0.625rem;\n  border-radius: var(--radius-sm);\n  color: var(--text);\n  font-size: var(--size-label);\n  text-decoration: none;\n  overflow-wrap: anywhere;\n  transition: background-color 150ms ease;\n}\n.ds-nav__item[aria-current=\"page\"] {\n  background: var(--art-ink);\n  color: var(--art-butter);\n  font-weight: 700;\n  text-decoration: underline;\n  text-underline-offset: 0.25em;\n  border: 1px solid var(--art-butter);\n}\n@media (hover: hover) and (pointer: fine) {\n  a.ds-nav__item:not([aria-current=\"page\"]):hover {\n    background: var(--surface);\n    text-decoration: underline;\n  }\n}\n:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Estado",
+      "kind": "chip",
+      "refersTo": "badge-ok",
+      "description": "Confirmación breve en una fila.",
+      "html": "<span class=\"ds-badge\" data-tone=\"ok\">Listo</span>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --peach: light-dark(var(--art-peach), #351e33); --art-peach: #ffdfc9; --size-small: 0.875rem; --ok-bg: light-dark(#e1f4dd, #17372c); --ok: light-dark(#165939, #98e2b5); color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-badge {\n  display: inline-flex;\n  align-items: center;\n  max-inline-size: 100%;\n  padding: 0.125rem 0.5rem;\n  border-radius: 0.375rem;\n  background: var(--peach);\n  color: var(--text);\n  font-size: var(--size-small);\n  font-weight: 700;\n  overflow-wrap: anywhere;\n}\n\n.ds-badge[data-tone=\"ok\"] { background: var(--ok-bg); color: var(--ok); }"
+    },
+    {
+      "name": "Acceso",
+      "kind": "card",
+      "refersTo": "auth-card",
+      "description": "Superficie plana para ingresar.",
+      "html": "<section class=\"ds-auth__card\"><h2>Ingresá a tu cuenta</h2></section>",
+      "css": ":host { --size-body: 1rem; --font-sans: \"Trebuchet MS\", \"Segoe UI\", sans-serif; --text: var(--plum); --plum: light-dark(var(--art-ink), var(--art-paper)); --art-ink: #361731; --art-paper: #fff6e8; --radius: 12px; --page: light-dark(var(--art-paper), #1d121c); --size-section: 1.25rem; color-scheme: light dark; font: var(--size-body)/1.45 var(--font-sans); color: var(--text); }\n.ds-auth__card {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: 1.5rem;\n  overflow-wrap: anywhere;\n}\n.ds-auth__card {\n  padding: clamp(1rem, 5vw, 2rem);\n  border-radius: var(--radius);\n  background: var(--page);\n}\nh2 {\n  font-size: var(--size-section);\n  line-height: 1.25;\n  font-weight: 700;\n  letter-spacing: -0.01em;\n}\n\nh2 { margin: 0; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Patio",
+    "overview": "El lapacho, las galerías y la mesa de libros reciben a quien entra. La curva del piso lleva la vista a los accesos ilustrados. La escuela y el rol quedan junto a la firma, fuera del dibujo.\n\nAl abrir una tarea, el dibujo cede lugar a filas fáciles de comparar. El mismo fondo cálido, la tinta ciruela y las instrucciones breves en voseo conectan el portal público, el acceso y las pantallas de gestión.",
+    "keyCharacteristics": [
+      "Firma azul recortada con «Tuc» inclinado sobre amarillo.",
+      "Ilustraciones de colores fijos sobre fondos que cambian con el tema.",
+      "Acciones en negrita, tareas separadas por líneas y estados con texto."
+    ],
+    "rules": [
+      {
+        "name": "The Contrast Rule",
+        "body": "Emparejá danger con danger-bg y ok con ok-bg. Escribí el resultado y quitá el tono de error cuando la lista se recupere.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do dejá que los títulos largos ocupen varias líneas.",
+      "Do ofrecé el reintento junto a la lista que falló."
+    ],
+    "donts": [
+      "Don't uses el azul de la firma como relleno de la acción principal.",
+      "Don't uses nombres de estudiantes, DNI ni códigos reales en ejemplos."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "2cf614bc53f8001c4f474d63a2484ca094e5a69b7595af2b3cace6cf49824db5"
+  }
+}
