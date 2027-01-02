@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import type { Role } from "./auth/session.tsx";
@@ -269,6 +269,46 @@ test("PRESERVE navigation includes Cuotas link and navigates to /cuotas", async 
 
 const officerMe = () => me({ role: "officer", roles: ["student", "officer"], mfa: "satisfied" });
 
+test.each(["success", "error"])("#217 ignores a late dues list %s after creation", async (outcome) => {
+  const stale = outcome === "success" ? ok([{ ...dueSummary, id: "old", name: "Cuota anterior" }]) : fail(500, "internal_error");
+  const sent = mockApi({
+    "GET /auth/me": ok(officerMe()),
+    "GET /finance/dues": [stale, ok([dueSummary])],
+    "GET /finance/dues/mine": ok([]),
+    "POST /finance/dues": ok(dueDetail, 201),
+  });
+  const handler = vi.mocked(fetch).getMockImplementation()!;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const response = await handler(input, init);
+    const request = input as Request;
+    if (request.method === "GET" && new URL(request.url).pathname === "/api/finance/dues" &&
+        sentTo(sent, "GET /finance/dues").length === 1) await pending;
+    return response;
+  });
+
+  window.history.replaceState(null, "", "/cuotas");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Nueva cuota" }));
+  expect(sentTo(sent, "GET /finance/dues")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: dueSummary.name } });
+  fireEvent.change(screen.getByLabelText("Monto en pesos"), { target: { value: "2000" } });
+  fireEvent.change(screen.getByLabelText("Vencimiento"), { target: { value: dueSummary.dueDate } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+  const detail = { name: "Ver detalle de Cuota de noviembre" };
+  await screen.findByRole("button", detail);
+  await act(async () => { release(); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", detail)).toBeTruthy();
+  expect(screen.queryByText("Cuota anterior")).toBeNull();
+  expect(screen.getByText("Se creó la cuota.")).toBeTruthy();
+  expect(sentTo(sent, "GET /finance/dues")).toHaveLength(2);
+  expect(sentTo(sent, "GET /finance/dues/mine")).toHaveLength(2);
+  expect(sentTo(sent, "POST /finance/dues")).toHaveLength(1);
+});
+
 const openPayment = async () => {
   window.history.replaceState(null, "", "/cuotas");
   render(<App />);
@@ -470,6 +510,52 @@ test("#130 R1 R2 Cuotas accepts 1.234,56 in Nueva cuota and Registrar pago and r
 const march = { ...dueSummary, name: "Cuota de marzo", dueDate: "2026-03-10" };
 const myMarch = { ...myDue, name: "Cuota de marzo", dueDate: "2026-03-10" };
 const sectionOf = (heading: string) => screen.getByRole("heading", { name: heading }).closest("section")!;
+
+for (const personal of [true, false]) {
+  const heading = personal ? "Mis cuotas" : "Listado de cuotas";
+  test(`${heading} retries only its failed read and keeps the other list visible`, async () => {
+    const failure = fail(500, "internal_error");
+    const sent = mockApi({
+      "GET /auth/me": ok(officerMe()),
+      "GET /finance/dues": personal ? ok([march]) : [failure, ok([march])],
+      "GET /finance/dues/mine": personal ? [failure, ok([myDue])] : ok([myDue]),
+    });
+    window.history.replaceState(null, "", "/cuotas");
+    render(<App />);
+    const otherName = personal ? march.name : myDue.name;
+    await screen.findByText(otherName);
+    const section = within(sectionOf(heading));
+    await waitFor(() => expect(section.queryByText("Cargando…")).toBeNull());
+    expect(section.getByRole("alert").textContent).toContain(personal ? "tus cuotas" : "el listado de cuotas");
+    fireEvent.click(section.getByRole("button", { name: /Reintentar/ }));
+    expect(screen.getByText(otherName)).toBeTruthy();
+    await section.findByText(personal ? myDue.name : march.name);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sentTo(sent, "GET /finance/dues")).toHaveLength(personal ? 1 : 2);
+    expect(sentTo(sent, "GET /finance/dues/mine")).toHaveLength(personal ? 2 : 1);
+  });
+}
+
+test("retry after a failed edit refresh preserves the list and never repeats the write", async () => {
+  const sent = mockApi({
+    "GET /auth/me": ok(officerMe()),
+    "GET /finance/dues": [ok([dueSummary]), fail(500, "internal_error"), ok([march])],
+    "GET /finance/dues/mine": ok([]),
+    "PATCH /finance/dues/d1": ok({ ...dueDetail, name: march.name }),
+  });
+  window.history.replaceState(null, "", "/cuotas");
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Editar Cuota de noviembre" }));
+  fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: march.name } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await screen.findByRole("alert");
+  expect(screen.getByText("Se actualizó la cuota.")).toBeTruthy();
+  expect(screen.getByText(dueSummary.name)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
+  await screen.findByText(march.name);
+  expect(sentTo(sent, "PATCH /finance/dues/d1")).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 test("#135 R4 an unpaid due past its date says Vencida — venció el 10/03/2026 in Mis cuotas and in the commission list", async () => {
   pinArgentinaEvening();

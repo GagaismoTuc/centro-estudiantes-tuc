@@ -309,6 +309,39 @@ describe("two-factor authentication", () => {
     await expectPath("/");
   });
 
+  test("#217 print isolates the recovery list and hides its actions", async () => {
+    mockApi({
+      "GET /auth/me": ok(me({ role: "school_admin", mfa: "enrollment_required" })),
+      "POST /auth/mfa/enrollment": ok({ secret: "QA", otpauthUri: "otpauth://totp/QA" }),
+      "POST /auth/mfa/enrollment/confirm": ok({ recoveryCodes: ["QA"] }),
+    });
+    renderAt("/seguridad/activar");
+    await screen.findByLabelText("Código de 6 dígitos");
+    type("Código de 6 dígitos", "123456");
+    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
+
+    const list = await screen.findByRole("list", { name: "Códigos de recuperación" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    const area = list.closest(".print-area");
+    expect(area).not.toBeNull();
+    expect(list.closest(".secret__actions")).toBeNull();
+    const actions = area!.querySelector<HTMLElement>(".secret__actions")!;
+    expect(within(actions).getByRole("button", { name: "Copiar códigos" })).toBeTruthy();
+    expect(within(actions).getByRole("button", { name: "Imprimir" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continuar" }).closest(".print-area")).toBeNull();
+
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    const rules = Array.from(sheet.cssRules)
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText === "print")
+      .flatMap((rule) => Array.from(rule.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
+    const style = (selector: string) => rules.find((rule) => rule.selectorText === selector)?.style;
+    expect(style(":where(body:has(.print-area)) *")?.visibility).toBe("hidden");
+    expect(style(".print-area, .print-area *")?.visibility).toBe("visible");
+    expect(style(".print-area .secret__actions")?.display).toBe("none");
+  });
+
   test("a pending session can verify with a recovery code", async () => {
     const sent = mockApi({
       "GET /auth/me": [ok(me({ role: "officer", mfa: "pending" })), ok(me({ role: "officer", mfa: "satisfied" }))],

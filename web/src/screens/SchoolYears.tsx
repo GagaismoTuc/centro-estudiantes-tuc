@@ -6,7 +6,8 @@ import type { components } from "../api/schema.gen.ts";
 import { hasRole, useMe, useSession } from "../auth/session.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Field, FormStatus, SubmitButton, useFormErrors, type Status } from "../components/Form.tsx";
-import { PageTitle, useDocumentTitle } from "../components/Page.tsx";
+import { useDocumentTitle } from "../components/Page.tsx";
+import { SchoolPageHeader } from "../components/SchoolPageHeader.tsx";
 import { formatDateTime } from "../lib/datetime.ts";
 
 type SchoolYear = components["schemas"]["SchoolYear"];
@@ -140,14 +141,11 @@ export function SchoolYears() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <PageTitle eyebrow="Vida estudiantil">Ciclos lectivos</PageTitle>
-          <p className="page-header__school">
-            Cada ciclo anual agrupa cursos, calendario, ranking y cronogramas sin depender del mandato de la comisión.
-          </p>
-        </div>
-      </header>
+      <SchoolPageHeader
+        eyebrow="Vida estudiantil"
+        title="Ciclos lectivos"
+        description="Cada ciclo anual agrupa cursos, calendario, ranking y cronogramas sin depender del mandato de la comisión."
+      />
 
       {data && showAdminFallbackNote && (
         <p className="muted" role="note">

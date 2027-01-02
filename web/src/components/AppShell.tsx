@@ -3,7 +3,7 @@ import { canReadContacts, canReadNotes, hasRole, roleLabels, useMe } from "../au
 import { LeaveConfirmHost, Link } from "../lib/router.tsx";
 import { loadCommissionStatus, resetCommissionStatus, useCommissionStatus } from "../screens/electionShared.ts";
 import { Icon } from "./Icon.tsx";
-import { BrandMark } from "./Page.tsx";
+import { BrandMark, Wordmark } from "./Page.tsx";
 import { SignOutButton } from "./SignOut.tsx";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
 
@@ -15,7 +15,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="sidebar__brand">
         <BrandMark />
         <div>
-          <p className="sidebar__title">Centro de Estudiantes</p>
+          <Wordmark />
           {me.tenantName !== null && (
             <p className="sidebar__school">
               <bdi>{me.tenantName}</bdi>
@@ -277,7 +277,7 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
           <span className="topbar__brand">
             <BrandMark />
             <span className="topbar__names">
-              Centro de Estudiantes
+              <Wordmark />
               {me.tenantName !== null && (
                 <span className="topbar__school">
                   <bdi>{me.tenantName}</bdi>

@@ -17,6 +17,10 @@ export function SecretBallotGuarantee() {
   return (
     <section className="panel" aria-labelledby="secret-ballot-title">
       <h2 id="secret-ballot-title">Cómo es el voto secreto</h2>
+      <p>
+        Las autoridades de tu escuela y quienes administran la plataforma en la escuela no pueden ver qué votaste.
+        Mientras la elección está abierta, un operador con control total del servidor sí puede verlo.
+      </p>
       <p className="small">{SECRET_BALLOT_GUARANTEE}</p>
     </section>
   );
@@ -168,8 +172,9 @@ export function VotePanel({ election, lists, canVote = true }: { election: Elect
             ))}
             {choiceError && <FieldError id={`${id}-choice-error`}>{choiceError}</FieldError>}
           </fieldset>
+          <p className="small" id={`${id}-review`}>Al seguir, podés revisar tu voto antes de confirmarlo.</p>
           <div className="panel__actions">
-            <button type="submit" className="button button--primary">
+            <button type="submit" className="button button--primary" aria-describedby={`${id}-review`}>
               Seguir
             </button>
           </div>

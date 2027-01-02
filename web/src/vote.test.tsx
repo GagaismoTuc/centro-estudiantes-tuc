@@ -75,6 +75,18 @@ async function pick(name: string) {
   return screen.findByRole("heading", { name: "Confirmá tu voto" });
 }
 
+test("the open ballot explains who can see the choice and offers review before submission", async () => {
+  const sent = openElection({ "GET /elections/e1/turnout": turnout(3, false) });
+  const privacy = await screen.findByRole("region", { name: "Cómo es el voto secreto" });
+  const summary = within(privacy).getByText(
+    "Las autoridades de tu escuela y quienes administran la plataforma en la escuela no pueden ver qué votaste. Mientras la elección está abierta, un operador con control total del servidor sí puede verlo.",
+  );
+  expect(summary.compareDocumentPosition(within(privacy).getByText(GUARANTEE))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await screen.findByRole("button", { name: "Seguir", description: "Al seguir, podés revisar tu voto antes de confirmarlo." });
+  await pick("Lista Azul");
+  expect(sentTo(sent, "POST /elections/e1/vote")).toHaveLength(0);
+});
+
 test("S16: a student votes for an approved list after confirming it, in voseo, and then sees Ya votaste", async () => {
   const sent = openElection({
     "GET /elections/e1/turnout": [turnout(3, false), turnout(4, true)],
