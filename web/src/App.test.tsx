@@ -351,6 +351,75 @@ describe("Inicio", () => {
     }
   });
 
+  test("visible Inicio picks up a newer ongoing event within a minute while the first is still running", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2027-01-05T12:59:00Z"));
+    const destination = { privateCalendar: false, publicSlug: "sur" };
+    const ongoing = { ...cup, startsOn: fair.startsOn, endsOn: fair.endsOn, startTime: "09:00", endTime: "13:00" };
+    const sent = mockApi({
+      "GET /auth/me": ok(me()),
+      "GET /featured-event": [ok({ ...destination, event: ongoing }), ok({ ...destination, event: fair })],
+    });
+    await act(async () => { renderAt("/"); });
+    expect(screen.getByRole("heading", { level: 1, name: cup.title })).toBeTruthy();
+    expectAction("Ver fixture", "/escuela/sur/eventos/cup/cronograma");
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(sentTo(sent, "GET /featured-event").length).toBeGreaterThan(1);
+    expect(screen.getByRole("heading", { level: 1, name: fair.title })).toBeTruthy();
+    expectScene("books");
+    expectAction("Ver calendario", "/escuela/sur/calendario");
+    expect(screen.getByRole("main").textContent).not.toMatch(/Torneo|Cancha norte|Ver fixture/);
+  });
+
+  test("restoring Inicio after another tab switches schools never mixes the old identity with the new fixture", async () => {
+    const officer = me({ tenantName: "Escuela Norte", role: "officer", mfa: "satisfied" });
+    const student = me({ userId: "u2", tenantId: "t2", tenantName: "Escuela Sur", email: "sur@example.invalid" });
+    const routes = {
+      "GET /auth/me": ok(officer),
+      "GET /featured-event": ok({ privateCalendar: true, event: fair }),
+    };
+    const sent = mockApi(routes);
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: fair.title });
+    expect(within(screen.getByRole("main")).getByText("Escuela Norte")).toBeTruthy();
+    expectAction("Ver calendario", "/calendario");
+
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    let mixed = false;
+    const observer = new MutationObserver(() => {
+      const main = screen.queryByRole("main");
+      if (!main) return;
+      const text = main.textContent ?? "";
+      const links = within(main).queryAllByRole("link").map(link => link.getAttribute("href"));
+      if (text.includes("Escuela Norte") && (text.includes(cup.title) || links.some(to => to?.startsWith("/escuela/sur/")))) mixed = true;
+      if (text.includes("Escuela Sur") && (text.includes(fair.title) || links.includes("/calendario"))) mixed = true;
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    try {
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      routes["GET /auth/me"] = ok(student);
+      routes["GET /featured-event"] = ok({ privateCalendar: false, publicSlug: "sur", event: cup });
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      await screen.findByRole("heading", { level: 1, name: cup.title });
+      expect(mixed).toBe(false);
+      expect(sentTo(sent, "GET /auth/me").length).toBeGreaterThan(1);
+      const main = screen.getByRole("main");
+      expect(byText(main, "Escuela Sur · Alumno")).toBeTruthy();
+      expect(main.textContent).not.toMatch(/Escuela Norte|Feria del libro|Patio central|Calendario/);
+      expectAction("Ver fixture", "/escuela/sur/eventos/cup/cronograma");
+      expect(within(main).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+        "/escuela/sur/eventos/cup/cronograma", "/eleccion", "/caja",
+      ]);
+    } finally {
+      observer.disconnect();
+      visibility.mockRestore();
+    }
+  });
+
   test("a football title without the sport marker keeps generic sports artwork", async () => {
     mockApi({
       "GET /auth/me": ok(me()),
