@@ -344,11 +344,14 @@ export function Finance() {
       <a className="button button--secondary" href="/api/finance/entries.csv" download>Descargar CSV</a>
     </div>
     <FormStatus status={status} {...form.statusProps} />
-    <button type="button" className="button button--secondary" onClick={() => setShowCategories(!showCategories)}>{"Categor\u00edas"}</button>
+    <button type="button" className="button button--secondary finance-action" onClick={() => setShowCategories(!showCategories)}>{"Categor\u00edas"}</button>
     {showCategories && <FinanceCategories categories={categories} used={entries === null ? null : new Set(entries.map((e) => e.categoryId))} officer={isOfficer} reload={load} authError={(code) => { if (code === "mfa_required" || code === "unauthenticated") void refresh(); }} />}
-    <section className="panel"><h2>Saldo</h2><p>{balance === null ? "Cargando..." : formatPesos(balance)}</p></section>
+    <section className="panel finance-balance">
+      <h2>Saldo</h2>
+      <p className={balance === null ? undefined : "finance-balance__value"}>{balance === null ? "Cargando..." : formatPesos(balance)}</p>
+    </section>
     {isOfficer && <section className="panel">
-      {!open ? <button type="button" className="button button--primary" onClick={() => setOpen(true)}>Nuevo movimiento</button> : <>
+      {!open ? <button type="button" className="button button--primary finance-action" onClick={() => setOpen(true)}>Nuevo movimiento</button> : <>
         <h2>Nuevo movimiento</h2>
         <form {...form.formProps} onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <div className="field"><label htmlFor="finance-direction">Tipo</label><select id="finance-direction" value={direction} onChange={(event) => { setDirection(event.target.value); setCategory(""); }}><option value="income">Ingreso</option><option value="expense">Gasto</option></select></div>
@@ -443,8 +446,14 @@ export function Finance() {
       </>}
     </section>}
     <section className="panel"><h2>Movimientos</h2>
-      {entries === null ? <p>Cargando...</p> : entries.length === 0 ? <p>{"Todav\u00eda no hay movimientos."}</p> : <ul>{entries.map((entry) => <li className="fund-category" key={entry.id}>
-        <strong>{entry.description}</strong> {"\u2014"} <span className="amount">{formatPesos(entry.amountCents)}</span> ({entry.direction === "income" ? "Ingreso" : "Gasto"})<br />
+      {entries === null ? <p>Cargando...</p> : entries.length === 0 ? <p>{"Todav\u00eda no hay movimientos."}</p> : <ul className="finance-ledger" role="list">{entries.map((entry) => <li className="fund-category" key={entry.id}>
+        <span className="finance-ledger__summary">
+          <span><strong>{entry.description}</strong> {"\u2014"}</span>{" "}
+          <span className="finance-ledger__value">
+            <span className="amount">{formatPesos(entry.amountCents)}</span>{" "}
+            <span>({entry.direction === "income" ? "Ingreso" : "Gasto"})</span>
+          </span>
+        </span><br />
         {categories.find((c) => c.id === entry.categoryId)?.name} {"\u2014"} {formatDate(entry.date)}<br />
         Registrado por {entry.recordedBy} {"\u2014"} {formatDateTime(entry.recordedAt)}
         {(entry.eventTitle || entry.eventBudgetName) && <><br /><span>Evento: {entry.eventTitle ?? entry.eventBudgetName}{entry.headingName ? ` \u2014 ${entry.headingName}` : ""}</span></>}
